@@ -1,6 +1,8 @@
 // Note repository. Every write also refreshes the note's rows in the
 // LinkIndex, in the same transaction, so the index can't fall out of date.
+// Every new note goes through the automation rules in src/lib/automation.ts.
 
+import { fieldsForPinnedNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote } from './campaigns';
 import { deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
@@ -13,6 +15,8 @@ export interface NewNote {
   aliases?: string[];
   fields?: Record<string, FieldValue>;
   body?: string;
+  /** Set when the note is created from a pin on this map, so it can start out located there. */
+  pinnedOnMapId?: string;
 }
 
 /** The parts of a note a user can edit. */
@@ -33,6 +37,30 @@ function buildNote(input: NewNote): Note {
   };
 }
 
+/**
+ * Applies the automation rules to a note that is about to be created: a note
+ * made from a pin starts out at the map's location, and a note made during a
+ * session links to that session. Fields passed in by the caller win over the
+ * defaults. Must run inside a transaction over campaigns and notes.
+ */
+async function applyCreationRules(note: Note, pinnedOnMapId: string | undefined): Promise<Note> {
+  let { fields, body } = note;
+
+  if (pinnedOnMapId !== undefined) {
+    const locations = await db.notes.where('[campaignId+template]').equals([note.campaignId, 'location']).toArray();
+    const location = locationOfMap(pinnedOnMapId, locations);
+    fields = { ...fieldsForPinnedNote(note.template, location?.id), ...fields };
+  }
+
+  const campaign = await db.campaigns.get(note.campaignId);
+  const session = campaign?.activeSessionId === undefined ? undefined : await db.notes.get(campaign.activeSessionId);
+  if (isSessionNote(session)) {
+    body = withSessionIntro(body, session.id);
+  }
+
+  return { ...note, fields, body };
+}
+
 /** Writes a note and its links. Must run inside a transaction over notes and linkIndex. */
 async function writeNote(note: Note): Promise<void> {
   await db.notes.put(note);
@@ -40,9 +68,11 @@ async function writeNote(note: Note): Promise<void> {
 }
 
 export async function createNote(input: NewNote): Promise<Note> {
-  const note = buildNote(input);
-  await db.transaction('rw', db.notes, db.linkIndex, () => writeNote(note));
-  return note;
+  return db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
+    const note = await applyCreationRules(buildNote(input), input.pinnedOnMapId);
+    await writeNote(note);
+    return note;
+  });
 }
 
 export function getNote(id: string): Promise<Note | undefined> {
@@ -77,7 +107,7 @@ export async function createStubForLink(sourceNoteId: string, name: string): Pro
   const title = name.trim();
   if (title === '') throw new Error('A stub note needs a title');
 
-  return db.transaction('rw', db.notes, db.linkIndex, async () => {
+  return db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
     const source = await db.notes.get(sourceNoteId);
     if (!source) throw new Error(`Note not found: ${sourceNoteId}`);
 
@@ -85,7 +115,8 @@ export async function createStubForLink(sourceNoteId: string, name: string): Pro
     const match = resolveName(buildNameIndex(campaignNotes), title);
     let target = match ? await db.notes.get(match.id) : undefined;
     if (!target) {
-      target = buildNote({ campaignId: source.campaignId, title, template: 'blank' });
+      const stub = buildNote({ campaignId: source.campaignId, title, template: 'blank' });
+      target = await applyCreationRules(stub, undefined);
       await writeNote(target);
       campaignNotes.push(target);
     }

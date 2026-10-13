@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CampaignPage } from './components/CampaignPage';
 import { CommandPalette } from './components/CommandPalette';
 import { MapPage } from './components/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/NewMapDialog';
 import { NotePage } from './components/NotePage';
 import { Sidebar } from './components/Sidebar';
 import { TemplatePicker } from './components/TemplatePicker';
+import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
 import { createNote } from './db/notes';
 import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
 import { useRoute } from './hooks/useRoute';
+import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
+import { activeSession } from './lib/automation';
 import { makeTitleLookup } from './lib/noteSummary';
-import { openMap, openNote } from './lib/routes';
+import { loadPreference, savePreference } from './lib/preferences';
+import { CAMPAIGN_HREF, openMap, openNote } from './lib/routes';
 
 /**
  * Ctrl+N (Cmd+N on a Mac). Browser tabs usually keep Ctrl+N for "new window",
@@ -37,8 +42,20 @@ interface MapDialogState extends NewMapRequest {
 const NO_NOTES: Note[] = [];
 const NO_NOTES_BY_ID = new Map<string, Note>();
 
+/** Preference key for the campaign that was open last. */
+const OPEN_CAMPAIGN_KEY = 'campaignId';
+
 export default function App() {
-  const { campaign, error } = useCampaign();
+  const [preferredId, setPreferredId] = useState(() => loadPreference(OPEN_CAMPAIGN_KEY));
+  const { campaign, error } = useCampaign(preferredId);
+  const storage = useStorageStatus();
+
+  // Reopen the same campaign next time.
+  const openId = campaign?.id;
+  useEffect(() => {
+    if (openId) savePreference(OPEN_CAMPAIGN_KEY, openId);
+  }, [openId]);
+
   if (error) {
     return (
       <div className="page-message">
@@ -48,10 +65,17 @@ export default function App() {
     );
   }
   if (!campaign) return <p className="page-message">Loading…</p>;
-  return <CampaignView campaign={campaign} />;
+  return <CampaignView key={campaign.id} campaign={campaign} storage={storage} onSwitchCampaign={setPreferredId} />;
 }
 
-function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
+interface CampaignViewProps {
+  campaign: Campaign;
+  storage: StorageStatus;
+  onSwitchCampaign: (campaignId: string) => void;
+}
+
+/** Everything for one campaign. Mount with `key={campaign.id}`. */
+function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: CampaignViewProps) {
   const route = useRoute();
   const campaign = useLiveCampaign(initialCampaign);
   const lookup = useNoteLookup(campaign.id);
@@ -65,6 +89,7 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
     () => makeTitleLookup(notesById ?? NO_NOTES_BY_ID, new Map(maps.map((map) => [map.id, map]))),
     [notesById, maps],
   );
+  const session = activeSession(campaign, notesById ?? NO_NOTES_BY_ID);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -110,11 +135,14 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
         favoriteNoteIds={campaign.favoriteNoteIds}
         recentNoteIds={campaign.recentNoteIds}
         maps={maps}
+        activeSession={session}
+        storage={storage}
         activeNoteId={route.page === 'note' ? route.noteId : undefined}
         activeMapId={route.page === 'map' ? route.mapId : undefined}
         onNewNote={() => setPickerOpen(true)}
         onNewMap={() => setMapDialog({})}
         onSearch={() => setPaletteOpen(true)}
+        onEndSession={() => void setActiveSession(campaign.id, undefined)}
       />
       <main className="main-pane">
         {!lookup ? (
@@ -123,17 +151,30 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
           <NotePage
             key={route.noteId}
             noteId={route.noteId}
+            campaignId={campaign.id}
+            onSwitchCampaign={onSwitchCampaign}
             lookup={lookup}
             maps={maps}
             favoriteNoteIds={campaign.favoriteNoteIds}
+            activeSessionId={session?.id}
           />
         ) : route.page === 'map' ? (
           <MapPage
             key={route.mapId}
             mapId={route.mapId}
+            campaignId={campaign.id}
+            onSwitchCampaign={onSwitchCampaign}
             lookup={lookup}
             maps={maps}
             onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
+          />
+        ) : route.page === 'campaign' ? (
+          <CampaignPage
+            campaign={campaign}
+            noteCount={lookup.notes.length}
+            mapCount={maps.length}
+            storage={storage}
+            onSwitchCampaign={onSwitchCampaign}
           />
         ) : (
           <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} />
@@ -166,9 +207,15 @@ function HomePage({ campaignName, noteCount }: { campaignName: string; noteCount
   );
   return (
     <div className="page-message">
-      <h1>{campaignName}</h1>
+      <h1>{campaignName || 'Untitled campaign'}</h1>
       {noteCount === 0 ? (
-        <p>No notes yet. Press {shortcut} to create your first one.</p>
+        <>
+          <p>No notes yet. Press {shortcut} to create your first one.</p>
+          <p>
+            Or add the sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> to see how things fit
+            together.
+          </p>
+        </>
       ) : (
         <p>
           Press <kbd>Ctrl+K</kbd> to find a note, pick one from the sidebar, or press {shortcut} to create one.

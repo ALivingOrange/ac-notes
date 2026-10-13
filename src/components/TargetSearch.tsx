@@ -1,7 +1,8 @@
 import { useId, useState, type KeyboardEvent } from 'react';
-import type { LinkRef } from '../db/schema';
+import { LOCATION_FIELD_KEYS, TEMPLATES, type LinkRef, type TemplateType } from '../db/schema';
 import { hasExactName, searchByName, type Searchable } from '../lib/search';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from './SuggestionList';
+import { TEMPLATE_BLURBS, TemplateChoices } from './TemplateChoices';
 
 /** A note or map a pin can point at. */
 export interface TargetOption extends Searchable {
@@ -18,22 +19,32 @@ export function targetOptionId(ref: LinkRef): string {
 interface TargetSearchProps {
   options: TargetOption[];
   onPick: (target: LinkRef) => void;
-  /** Creates a blank note with the typed title. */
-  onCreateNote: (title: string) => void;
+  /** Creates a note with the typed title and the chosen template. */
+  onCreateNote: (title: string, template: TemplateType) => void;
   /** Starts creating a map with the typed title (it still needs an image). */
   onCreateMap: (title: string) => void;
   onCancel: () => void;
+  /**
+   * Title of the location the map shows, if it has one. New notes start out
+   * there, and the template list says so.
+   */
+  mapLocationTitle?: string;
 }
 
 const MAX_SUGGESTIONS = 8;
 
 type Choice = { type: 'existing'; ref: LinkRef } | { type: 'newNote' } | { type: 'newMap' };
 
-/** Search box with an always-open list, for choosing what a pin points at. */
-export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCancel }: TargetSearchProps) {
+/**
+ * Search box with an always-open list, for choosing what a pin points at.
+ * Choosing "New note" then asks for the note's template.
+ */
+export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCancel, mapLocationTitle }: TargetSearchProps) {
   const listId = useId();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  /** Set once "New note" is chosen: the title of the note waiting for a template. */
+  const [newNoteTitle, setNewNoteTitle] = useState<string>();
 
   const title = query.trim();
   const results = searchByName(options, query, MAX_SUGGESTIONS);
@@ -46,7 +57,7 @@ export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCan
   if (title !== '' && !hasExactName(options, title)) {
     choices.push({ type: 'newNote' }, { type: 'newMap' });
     suggestions.push(
-      { key: 'new-note', label: `New note “${title}”`, detail: 'Creates a blank note' },
+      { key: 'new-note', label: `New note “${title}”…`, detail: 'Asks for a template' },
       { key: 'new-map', label: `New map “${title}”…`, detail: 'Asks for an image' },
     );
   }
@@ -54,7 +65,7 @@ export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCan
   function pick(index: number) {
     const choice = choices[index];
     if (choice?.type === 'existing') onPick(choice.ref);
-    else if (choice?.type === 'newNote') onCreateNote(title);
+    else if (choice?.type === 'newNote') setNewNoteTitle(title);
     else if (choice?.type === 'newMap') onCreateMap(title);
   }
 
@@ -70,6 +81,31 @@ export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCan
       event.stopPropagation();
       onCancel();
     }
+  }
+
+  /** What each template shows in the template step: where the note will start out, if anywhere. */
+  function describeTemplate(template: TemplateType): string {
+    const fieldKey = LOCATION_FIELD_KEYS[template];
+    const field = TEMPLATES[template].find((candidate) => candidate.key === fieldKey);
+    return field && mapLocationTitle !== undefined ? `${field.label}: ${mapLocationTitle}` : TEMPLATE_BLURBS[template];
+  }
+
+  if (newNoteTitle !== undefined) {
+    return (
+      <div className="target-search">
+        <p className="target-step-title">
+          New note “{newNoteTitle}”
+          <button type="button" className="small-button" onClick={() => setNewNoteTitle(undefined)}>
+            Back
+          </button>
+        </p>
+        <TemplateChoices
+          autoFocus
+          describe={describeTemplate}
+          onPick={(template) => onCreateNote(newNoteTitle, template)}
+        />
+      </div>
+    );
   }
 
   const hasResults = suggestions.length > 0;

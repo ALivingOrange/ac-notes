@@ -19,7 +19,8 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - **LinkRef**: `{ kind: 'note' | 'map', id: string }` — links are stored by **id**, never by title
 - **LinkIndex**: derived table (sourceKind, sourceId, targetKind, targetId, via: `wikilink|field|pin`).
   Rebuilt from a note/map/pin whenever it is saved. Never edited directly.
-- **Campaign**: id, name, favoriteNoteIds[], recentNoteIds[] (most recent first, max 8; both shown in the sidebar)
+- **Campaign**: id, name, favoriteNoteIds[], recentNoteIds[] (most recent first, max 8; both shown in the sidebar),
+  activeSessionId? (the session note being played; set by Start/End session)
 
 ## Invariants (never break these; write tests for them)
 1. Links are stored by id. Renaming a note never breaks links; displayed text updates everywhere.
@@ -46,10 +47,24 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
 
 ## Deterministic automation
+Rules live in `src/lib/automation.ts` and are applied by `createNote` in the repository.
 - Note created from a map pin → its location field defaults to that map's linked location (if any).
-- Note created while a session note is "active" → the session gets a backlink automatically.
-- Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders.
+  The map's location is the location note whose Region map is that map (first by title). The location field is
+  `LOCATION_FIELD_KEYS` in schema.ts: NPC/item location, location's parent location, faction's headquarters.
+  Creating a note from a pin asks for its template so this can apply.
+- Note created while a session note is "active" → the session gets a backlink automatically: the new note's body
+  ends with "Introduced in [[the session]]." (a wikilink). A session is active from Start session until End session.
+- Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
+  groups by template, location (`LOCATION_FIELD_KEYS`), or faction (NPCs only).
 - Stubs with template `blank` appear in a "Needs a template" list.
+
+## Backups and storage
+- Export writes one campaign to a .zip: `campaign.json` (records as stored, plus format/version) and
+  `images/<id>.<ext>`. LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
+  with the same id (after confirming); it refuses if any id belongs to another campaign.
+- Persistent storage is requested on startup; if denied, the sidebar warns. Usage is shown in the sidebar footer
+  and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
+  (`src/db/seed.ts`).
 
 ## Map navigation
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCampaign } from './campaigns';
+import { createCampaign, getCampaign, setActiveSession } from './campaigns';
 import { buildNameIndex, toEditor, toStorage } from '../lib/wikilinks';
 import { getBacklinks, getOutgoingLinks } from './linkIndex';
+import { createMap } from './maps';
 import { createNote, createStubForLink, deleteNote, getNote, listNotes, updateNote } from './notes';
 
 describe('notes repository', () => {
@@ -140,5 +141,75 @@ describe('notes repository', () => {
     expect(target.id).toBe(volo.id);
     expect(await listNotes(campaign.id)).toHaveLength(2);
     expect((await getNote(diary.id))?.body).toBe(`[[id:${volo.id}|Volo]]`);
+  });
+
+  describe('automation rules', () => {
+    it("a note created from a pin starts at the map's location, if the map has one", async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const cityMap = await createMap({ campaignId: campaign.id, title: 'City', image: new Blob(['c']) });
+      const sewers = await createMap({ campaignId: campaign.id, title: 'Sewers', image: new Blob(['s']) });
+      const city = await createNote({
+        campaignId: campaign.id,
+        title: 'Waterdeep',
+        template: 'location',
+        fields: { regionMap: { kind: 'map', id: cityMap.id } },
+      });
+      const here = { kind: 'note', id: city.id };
+
+      const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc', pinnedOnMapId: cityMap.id });
+      const tavern = await createNote({ campaignId: campaign.id, title: 'Tavern', template: 'location', pinnedOnMapId: cityMap.id });
+      const stub = await createNote({ campaignId: campaign.id, title: 'Stub', template: 'blank', pinnedOnMapId: cityMap.id });
+      const lost = await createNote({ campaignId: campaign.id, title: 'Rat', template: 'npc', pinnedOnMapId: sewers.id });
+      const chosen = await createNote({
+        campaignId: campaign.id,
+        title: 'Volo',
+        template: 'npc',
+        fields: { location: { kind: 'note', id: tavern.id } },
+        pinnedOnMapId: cityMap.id,
+      });
+
+      expect(durnan.fields).toEqual({ location: here });
+      expect(tavern.fields).toEqual({ parentLocation: here });
+      expect(stub.fields).toEqual({});
+      expect(lost.fields).toEqual({}); // the sewers map has no location note
+      expect(chosen.fields).toEqual({ location: { kind: 'note', id: tavern.id } }); // what the caller passed wins
+      // The defaults are real field links, so they show up as backlinks.
+      expect((await getBacklinks('note', city.id)).map((link) => link.sourceId).sort()).toEqual(
+        [durnan.id, tavern.id].sort(),
+      );
+    });
+
+    it('notes created during a session link to it, so the session gets backlinks', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const session = await createNote({ campaignId: campaign.id, title: 'Session 3', template: 'session' });
+      const before = await createNote({ campaignId: campaign.id, title: 'Before', template: 'npc' });
+      await setActiveSession(campaign.id, session.id);
+
+      const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc', body: 'Runs the inn.' });
+      const source = await createNote({ campaignId: campaign.id, title: 'Rumors', template: 'blank', body: '[[Xanathar]]' });
+      const stub = await createStubForLink(source.id, 'Xanathar');
+
+      expect(before.body).toBe('');
+      expect(durnan.body).toBe(`Runs the inn.\n\nIntroduced in [[id:${session.id}]].`);
+      expect(stub.body).toBe(`Introduced in [[id:${session.id}]].`);
+      const backlinks = (await getBacklinks('note', session.id)).map((link) => link.sourceId);
+      expect(backlinks.sort()).toEqual([durnan.id, source.id, stub.id].sort());
+
+      await setActiveSession(campaign.id, undefined);
+      const after = await createNote({ campaignId: campaign.id, title: 'After', template: 'npc' });
+      expect(after.body).toBe('');
+    });
+
+    it('a session stops being active when its note is deleted or stops being a session', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const session = await createNote({ campaignId: campaign.id, title: 'Session 3', template: 'session' });
+      await setActiveSession(campaign.id, session.id);
+
+      await updateNote(session.id, { template: 'blank' });
+      expect((await createNote({ campaignId: campaign.id, title: 'A', template: 'npc' })).body).toBe('');
+
+      await deleteNote(session.id);
+      expect((await getCampaign(campaign.id))?.activeSessionId).toBeUndefined();
+    });
   });
 });

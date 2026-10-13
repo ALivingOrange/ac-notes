@@ -4,29 +4,28 @@ import { getBacklinks } from '../db/linkIndex';
 import { deleteMap, getMap, getMapContext, updateMap } from '../db/maps';
 import { createNote } from '../db/notes';
 import { listPinsForMap } from '../db/pins';
-import { isLinkRef, TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Pin } from '../db/schema';
-import { useAutosave, type SaveStatus } from '../hooks/useAutosave';
+import { isLinkRef, TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../db/schema';
+import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { useMapImage } from '../hooks/useMapImage';
+import { locationOfMap } from '../lib/automation';
 import { prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
 import { makeTitleLookup } from '../lib/noteSummary';
-import { goHome, mapHref, openMap, openNote } from '../lib/routes';
+import { goHome, mapHref, noteHref, openMap, openNote } from '../lib/routes';
 import { BacklinksPanel } from './BacklinksPanel';
 import { MapViewer, type Leaving } from './MapViewer';
+import { OtherCampaignMessage } from './OtherCampaignMessage';
+import { SaveStatusText } from './SaveStatusText';
 import { targetOptionId, type TargetOption } from './TargetSearch';
 
 /** How long the old map takes to animate away before the next one opens. Keep in sync with index.css. */
 const LEAVE_ANIMATION_MS = 180;
 
-const STATUS_TEXT: Record<SaveStatus, string> = {
-  saved: 'Saved',
-  unsaved: 'Editing…',
-  saving: 'Saving…',
-  failed: 'Couldn’t save. Will retry on the next edit.',
-};
-
 interface MapPageProps {
   mapId: string;
+  /** The open campaign. */
+  campaignId: string;
+  onSwitchCampaign: (campaignId: string) => void;
   lookup: NoteLookup;
   /** Every map in the campaign, sorted by title. */
   maps: CampaignMap[];
@@ -34,7 +33,7 @@ interface MapPageProps {
   onNewMap: (title: string, onCreated: (map: CampaignMap) => void) => void;
 }
 
-export function MapPage({ mapId, lookup, maps, onNewMap }: MapPageProps) {
+export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, maps, onNewMap }: MapPageProps) {
   const map = useLiveQuery(async () => (await getMap(mapId)) ?? null, [mapId]);
 
   if (map === undefined) return <p className="page-message">Loading…</p>;
@@ -46,10 +45,14 @@ export function MapPage({ mapId, lookup, maps, onNewMap }: MapPageProps) {
       </div>
     );
   }
+  if (map.campaignId !== campaignId) {
+    const otherCampaignId = map.campaignId;
+    return <OtherCampaignMessage kind="map" onOpenCampaign={() => onSwitchCampaign(otherCampaignId)} />;
+  }
   return <MapEditor key={map.id} map={map} lookup={lookup} maps={maps} onNewMap={onNewMap} />;
 }
 
-interface MapEditorProps extends Omit<MapPageProps, 'mapId'> {
+interface MapEditorProps extends Omit<MapPageProps, 'mapId' | 'campaignId' | 'onSwitchCampaign'> {
   map: CampaignMap;
 }
 
@@ -116,8 +119,9 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     goToMap(ancestorId, { direction: 'out' });
   }
 
-  async function createNoteTarget(noteTitle: string): Promise<LinkRef> {
-    const note = await createNote({ campaignId: map.campaignId, title: noteTitle, template: 'blank' });
+  /** A note made from a pin on this map; it starts out at the map's location (see src/lib/automation.ts). */
+  async function createNoteTarget(noteTitle: string, template: TemplateType): Promise<LinkRef> {
+    const note = await createNote({ campaignId: map.campaignId, title: noteTitle, template, pinnedOnMapId: map.id });
     return { kind: 'note', id: note.id };
   }
 
@@ -147,6 +151,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     else goHome();
   }
 
+  const mapLocation = locationOfMap(map.id, lookup.notes);
   const primaryParentMissing = map.primaryParentMapId !== undefined && !mapsById.has(map.primaryParentMapId);
 
   return (
@@ -174,9 +179,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
             autosave.schedule(event.target.value);
           }}
         />
-        <span className={`save-status save-status-${autosave.status}`} role="status">
-          {STATUS_TEXT[autosave.status]}
-        </span>
+        <SaveStatusText status={autosave.status} />
         <button type="button" className="danger-button" onClick={() => void handleDelete()}>
           Delete
         </button>
@@ -199,6 +202,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
             notesById={lookup.notesById}
             titleOf={titleOf}
             targetOptions={targetOptions}
+            mapLocationTitle={mapLocation ? mapLocation.title || 'Untitled' : undefined}
             leaving={leaving}
             onZoomOut={parent ? () => goToMap(parent.id, { direction: 'out' }) : undefined}
             onFollowPin={followPin}
@@ -229,6 +233,21 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
             </select>
             <p className="field-hint">
               Automatic uses the first map (by title) with a pin to this one.
+            </p>
+          </div>
+          <div className="field">
+            <span className="field-label">Location</span>
+            {mapLocation ? (
+              <a className="link-chip" href={noteHref(mapLocation.id)}>
+                {mapLocation.title || 'Untitled'}
+              </a>
+            ) : (
+              <span className="muted">None</span>
+            )}
+            <p className="field-hint">
+              {mapLocation
+                ? 'Notes created from pins here start out in this location.'
+                : 'Set this map as a location’s Region map, and notes created from pins here will start out there.'}
             </p>
           </div>
           <BacklinksPanel target={{ kind: 'map', id: map.id }} notesById={lookup.notesById} mapsById={mapsById} />

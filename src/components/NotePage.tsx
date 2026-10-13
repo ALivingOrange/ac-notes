@@ -9,19 +9,32 @@ import { clearMapTransition, peekMapTransition, prefersReducedMotion, startMapTr
 import { openMap } from '../lib/routes';
 import { MapBackdrop } from './MapBackdrop';
 import { NoteEditor } from './NoteEditor';
+import { OtherCampaignMessage } from './OtherCampaignMessage';
 
 /** How long the note takes to animate away before its map opens. Keep in sync with index.css. */
 const LEAVE_ANIMATION_MS = 180;
 
 interface NotePageProps {
   noteId: string;
+  /** The open campaign. */
+  campaignId: string;
+  onSwitchCampaign: (campaignId: string) => void;
   lookup: NoteLookup;
   maps: CampaignMap[];
   favoriteNoteIds: readonly string[];
+  activeSessionId: string | undefined;
 }
 
 /** Mount with `key={noteId}`. */
-export function NotePage({ noteId, lookup, maps, favoriteNoteIds }: NotePageProps) {
+export function NotePage({
+  noteId,
+  campaignId,
+  onSwitchCampaign,
+  lookup,
+  maps,
+  favoriteNoteIds,
+  activeSessionId,
+}: NotePageProps) {
   // Opened by clicking a pin: remember the pin, so the note shows over its map.
   const [fromPin] = useState(() => peekMapTransition({ kind: 'note', id: noteId })?.pin);
   useEffect(() => clearMapTransition(), []);
@@ -31,10 +44,9 @@ export function NotePage({ noteId, lookup, maps, favoriteNoteIds }: NotePageProp
   const note = useLiveQuery(async () => (await getNote(noteId)) ?? null, [noteId]);
 
   // Once the note is found, it goes to the top of the sidebar's recent list.
-  const foundId = note?.id;
-  const campaignId = note?.campaignId;
+  const foundId = note?.campaignId === campaignId ? note.id : undefined;
   useEffect(() => {
-    if (foundId && campaignId) void recordRecentNote(campaignId, foundId);
+    if (foundId) void recordRecentNote(campaignId, foundId);
   }, [foundId, campaignId]);
 
   if (note === undefined) return <p className="page-message">Loading…</p>;
@@ -46,6 +58,10 @@ export function NotePage({ noteId, lookup, maps, favoriteNoteIds }: NotePageProp
       </div>
     );
   }
+  if (note.campaignId !== campaignId) {
+    const otherCampaignId = note.campaignId;
+    return <OtherCampaignMessage kind="note" onOpenCampaign={() => onSwitchCampaign(otherCampaignId)} />;
+  }
   const editor = (
     <NoteEditor
       key={note.id}
@@ -53,6 +69,7 @@ export function NotePage({ noteId, lookup, maps, favoriteNoteIds }: NotePageProp
       lookup={lookup}
       maps={maps}
       favorite={favoriteNoteIds.includes(note.id)}
+      sessionActive={activeSessionId === note.id}
     />
   );
   return fromPin ? (

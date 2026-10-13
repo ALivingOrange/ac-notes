@@ -18,12 +18,13 @@ export default defineConfig({
         theme_color: '#1f2933',
         background_color: '#1f2933',
         display: 'standalone',
+        // The PNGs are rendered from favicon.svg. Browsers need 192px and
+        // 512px PNG icons to offer installing the app.
         icons: [
-          {
-            src: 'favicon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-          },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
       workbox: {

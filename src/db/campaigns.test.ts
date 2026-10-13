@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countCampaignRecords,
   createCampaign,
+  deleteCampaign,
   getCampaign,
+  getCampaignToOpen,
   listCampaigns,
   recordRecentNote,
   RECENT_NOTES_LIMIT,
   renameCampaign,
+  setActiveSession,
   setFavoriteNote,
 } from './campaigns';
+import { getAllLinks } from './linkIndex';
+import { createMap } from './maps';
 import { createNote, deleteNote } from './notes';
+import { createPin } from './pins';
+import { db } from './schema';
 
 describe('campaigns repository', () => {
   it('creates, lists, and renames campaigns', async () => {
@@ -68,5 +76,49 @@ describe('campaigns repository', () => {
     const after = await getCampaign(campaign.id);
     expect(after?.favoriteNoteIds).toEqual([durnan.id]);
     expect(after?.recentNoteIds).toEqual([durnan.id]);
+  });
+
+  it('opens the preferred campaign if it exists, else the first by name, else a new one', async () => {
+    const first = await getCampaignToOpen(undefined);
+    expect(first.name).toBe('My Campaign');
+    expect(await getCampaignToOpen('deleted')).toEqual(first);
+
+    const zeta = await createCampaign('Zeta');
+    expect((await getCampaignToOpen(zeta.id)).id).toBe(zeta.id);
+    expect(await listCampaigns()).toHaveLength(2);
+  });
+
+  it('starts and ends a session', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    expect((await setActiveSession(campaign.id, 'session-1')).activeSessionId).toBe('session-1');
+    const ended = await setActiveSession(campaign.id, undefined);
+    expect(ended).toEqual({ ...campaign });
+    expect('activeSessionId' in ended).toBe(false);
+  });
+
+  it('deleting a campaign deletes everything in it and nothing else', async () => {
+    const doomed = await createCampaign('Doomed');
+    const kept = await createCampaign('Kept');
+    for (const campaign of [doomed, kept]) {
+      const map = await createMap({ campaignId: campaign.id, title: 'Map', image: new Blob(['m']) });
+      const note = await createNote({ campaignId: campaign.id, title: 'Note', template: 'location' });
+      const location = { kind: 'note' as const, id: note.id };
+      await createNote({ campaignId: campaign.id, title: 'Other', template: 'npc', fields: { location } });
+      await createPin({ mapId: map.id, x: 1, y: 1, target: { kind: 'note', id: note.id } });
+    }
+    expect(await countCampaignRecords(doomed.id)).toEqual({ notes: 2, maps: 1 });
+
+    await deleteCampaign(doomed.id);
+
+    expect(await getCampaign(doomed.id)).toBeUndefined();
+    expect(await countCampaignRecords(doomed.id)).toEqual({ notes: 0, maps: 0 });
+    expect(await countCampaignRecords(kept.id)).toEqual({ notes: 2, maps: 1 });
+    expect(await db.pins.count()).toBe(1);
+    expect(await db.images.count()).toBe(1);
+    // Only the kept campaign's links are left: its field link and its pin.
+    const keptIds = new Set([...(await db.notes.toArray()), ...(await db.maps.toArray())].map((record) => record.id));
+    const links = await getAllLinks();
+    expect(links).toHaveLength(2);
+    expect(links.every((link) => keptIds.has(link.sourceId))).toBe(true);
   });
 });

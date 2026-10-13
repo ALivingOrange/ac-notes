@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { setFavoriteNote } from '../db/campaigns';
+import { setActiveSession, setFavoriteNote } from '../db/campaigns';
 import { getBacklinks } from '../db/linkIndex';
 import { createNote, createStubForLink, deleteNote, updateNote } from '../db/notes';
 import {
@@ -13,8 +13,9 @@ import {
   type Note,
   type TemplateType,
 } from '../db/schema';
-import { useAutosave, type SaveStatus } from '../hooks/useAutosave';
+import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
+import { isUnwrittenBody } from '../lib/automation';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib/noteDraft';
 import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, openNote } from '../lib/routes';
@@ -24,13 +25,7 @@ import { BodyEditor } from './BodyEditor';
 import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
 import { MarkdownView } from './MarkdownView';
 import { NotePreview } from './NotePreview';
-
-const STATUS_TEXT: Record<SaveStatus, string> = {
-  saved: 'Saved',
-  unsaved: 'Editing…',
-  saving: 'Saving…',
-  failed: 'Couldn’t save. Will retry on the next edit.',
-};
+import { SaveStatusText } from './SaveStatusText';
 
 interface NoteEditorProps {
   /** The note as it was when the editor opened. Later changes come from the draft. */
@@ -39,16 +34,19 @@ interface NoteEditorProps {
   maps: CampaignMap[];
   /** Whether the note is in the campaign's favorites. */
   favorite: boolean;
+  /** Whether this note is the campaign's active session. */
+  sessionActive: boolean;
 }
 
 /**
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
-export function NoteEditor({ note, lookup, maps, favorite }: NoteEditorProps) {
+export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex));
   const draftRef = useRef(draft);
-  const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(note.body.trim() === '' ? 'write' : 'preview');
+  // Notes open ready to read, unless nothing has been written in them yet.
+  const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
 
   const autosave = useAutosave(async (value: NoteDraft) => {
     await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
@@ -89,6 +87,12 @@ export function NoteEditor({ note, lookup, maps, favorite }: NoteEditorProps) {
     await autosave.flush();
     const target = await createStubForLink(note.id, name);
     openNote(target.id);
+  }
+
+  async function toggleSession() {
+    // Save a template change first, so the note is stored as a session.
+    await autosave.flush();
+    await setActiveSession(note.campaignId, sessionActive ? undefined : note.id);
   }
 
   async function handleDelete() {
@@ -150,9 +154,22 @@ export function NoteEditor({ note, lookup, maps, favorite }: NoteEditorProps) {
           autoFocus={note.title === ''}
           onChange={(event) => change({ title: event.target.value })}
         />
-        <span className={`save-status save-status-${autosave.status}`} role="status">
-          {STATUS_TEXT[autosave.status]}
-        </span>
+        <SaveStatusText status={autosave.status} />
+        {draft.template === 'session' && (
+          <button
+            type="button"
+            className={sessionActive ? 'small-button session-button session-button-active' : 'small-button session-button'}
+            aria-pressed={sessionActive}
+            title={
+              sessionActive
+                ? 'Stop linking new notes to this session'
+                : 'While the session runs, every new note links back to it'
+            }
+            onClick={() => void toggleSession()}
+          >
+            {sessionActive ? 'End session' : 'Start session'}
+          </button>
+        )}
         <button
           type="button"
           className="favorite-button"

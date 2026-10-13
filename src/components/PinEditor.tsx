@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { deletePin, updatePin } from '../db/pins';
-import { isLinkRef, type LinkRef, type Pin } from '../db/schema';
+import { isLinkRef, type LinkRef, type Pin, type TemplateType } from '../db/schema';
 import { useAutosave } from '../hooks/useAutosave';
 import type { TitleLookup } from '../lib/noteSummary';
 import { TargetSearch, type TargetOption } from './TargetSearch';
@@ -21,7 +21,9 @@ interface PinEditorProps {
   pin: Pin;
   titleOf: TitleLookup;
   targetOptions: TargetOption[];
-  onCreateNote: (title: string) => Promise<LinkRef>;
+  /** See MapViewerProps.mapLocationTitle. */
+  mapLocationTitle?: string;
+  onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;
   /** Asks for an image for a new map; `onCreated` runs if the user goes through with it. */
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
   onOpen: (pin: Pin) => void;
@@ -32,7 +34,16 @@ interface PinEditorProps {
  * Edits one pin: its label (autosaved), what it points at, or deletes it.
  * Mount with `key={pin.id}`.
  */
-export function PinEditor({ pin, titleOf, targetOptions, onCreateNote, onCreateMap, onOpen, onClose }: PinEditorProps) {
+export function PinEditor({
+  pin,
+  titleOf,
+  targetOptions,
+  mapLocationTitle,
+  onCreateNote,
+  onCreateMap,
+  onOpen,
+  onClose,
+}: PinEditorProps) {
   const broken = isBrokenPin(pin, titleOf);
   const [label, setLabel] = useState(pin.label ?? '');
   const [retargeting, setRetargeting] = useState(broken);
@@ -73,8 +84,9 @@ export function PinEditor({ pin, titleOf, targetOptions, onCreateNote, onCreateM
       {retargeting ? (
         <TargetSearch
           options={targetOptions}
+          mapLocationTitle={mapLocationTitle}
           onPick={retarget}
-          onCreateNote={(title) => void onCreateNote(title).then(retarget)}
+          onCreateNote={(title, template) => void onCreateNote(title, template).then(retarget)}
           onCreateMap={(title) => onCreateMap(title, retarget)}
           onCancel={() => (broken ? onClose() : setRetargeting(false))}
         />

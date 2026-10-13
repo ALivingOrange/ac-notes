@@ -1,0 +1,78 @@
+// The deterministic automation rules from CLAUDE.md. Each rule fills in part
+// of a new note from where and when it was created. The same inputs always
+// give the same note; nothing is guessed.
+//
+// 1. A note created from a map pin: its location field (LOCATION_FIELD_KEYS)
+//    defaults to the map's location, which is the location note whose
+//    "Region map" is that map.
+// 2. A note created while a session is active: its body starts with
+//    "Introduced in [[the session]].", so the session gets a backlink.
+
+import {
+  isLinkRef,
+  LOCATION_FIELD_KEYS,
+  type Campaign,
+  type FieldValue,
+  type Note,
+  type TemplateType,
+} from '../db/schema';
+
+function compareByTitle(a: Note, b: Note): number {
+  return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+}
+
+/**
+ * The location note whose "Region map" field points at the map. If several
+ * do, the first by title (then id) wins, so the answer doesn't depend on
+ * storage order.
+ */
+export function locationOfMap(mapId: string, notes: readonly Note[]): Note | undefined {
+  return notes
+    .filter((note) => {
+      const regionMap = note.fields.regionMap;
+      return note.template === 'location' && isLinkRef(regionMap) && regionMap.kind === 'map' && regionMap.id === mapId;
+    })
+    .sort(compareByTitle)[0];
+}
+
+/**
+ * The fields a note starts with when it is created from a pin: the template's
+ * location field set to `locationId`. Templates without a location field, or
+ * maps without a location, start with no fields.
+ */
+export function fieldsForPinnedNote(template: TemplateType, locationId: string | undefined): Record<string, FieldValue> {
+  const key = LOCATION_FIELD_KEYS[template];
+  if (key === undefined || locationId === undefined) return {};
+  return { [key]: { kind: 'note', id: locationId } };
+}
+
+/** Whether a note can be the active session: it exists and uses the session template. */
+export function isSessionNote(note: Note | undefined): note is Note {
+  return note?.template === 'session';
+}
+
+/**
+ * The campaign's active session note. Undefined if none is set, or if that
+ * note was deleted or no longer uses the session template.
+ */
+export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string, Note>): Note | undefined {
+  if (campaign.activeSessionId === undefined) return undefined;
+  const note = notesById.get(campaign.activeSessionId);
+  return isSessionNote(note) ? note : undefined;
+}
+
+/** The line a note created during a session starts with (stored format). */
+export function sessionIntroLine(sessionId: string): string {
+  return `Introduced in [[id:${sessionId}]].`;
+}
+
+/** Adds the session line to the end of a new note's body. */
+export function withSessionIntro(body: string, sessionId: string): string {
+  const line = sessionIntroLine(sessionId);
+  return body.trim() === '' ? line : `${body.trimEnd()}\n\n${line}`;
+}
+
+/** True if the body is empty or holds nothing but the session line, i.e. the user hasn't written anything yet. */
+export function isUnwrittenBody(body: string): boolean {
+  return body.trim() === '' || /^Introduced in \[\[id:[^\[\]|\n]+\]\]\.$/.test(body.trim());
+}

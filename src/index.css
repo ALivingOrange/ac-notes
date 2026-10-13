@@ -20,6 +20,8 @@
   --danger: #c0392b;
   --broken: #c0392b;
   --favorite: #d69e00;
+  --warning: #9a5b00;
+  --warning-soft: #fdf0d8;
   --radius: 6px;
 }
 
@@ -38,6 +40,8 @@
     --danger: #ef7d70;
     --broken: #ef7d70;
     --favorite: #f2c94c;
+    --warning: #f0b450;
+    --warning-soft: #3a2f1c;
   }
 }
 
@@ -194,6 +198,71 @@ kbd {
 .campaign-name {
   color: var(--text-muted);
   font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.campaign-name:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Boxes in the sidebar: the storage warning and the running session. */
+.sidebar-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+
+.sidebar-notice p {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+
+.sidebar-warning {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+
+.session-notice {
+  align-items: center;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.session-notice a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.session-notice-label {
+  display: block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: auto;
+  padding: 0.75rem 0.25rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sidebar-footer-warning {
+  color: var(--warning);
 }
 
 .sidebar-actions {
@@ -223,6 +292,49 @@ kbd {
 
 .note-list .count {
   font-weight: normal;
+}
+
+.note-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.group-select {
+  padding: 0.1rem 0.3rem;
+  font-size: 0.75rem;
+}
+
+.note-list-hint {
+  margin: 0 0.25rem 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.note-group h3 {
+  margin: 0.6rem 0.25rem 0.1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.note-group h3 a {
+  display: inline;
+  padding: 0;
+  color: var(--text);
+}
+
+.note-group h3 a:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+.note-group h3 .count {
+  color: var(--text-muted);
+}
+
+.note-group-broken {
+  color: var(--broken);
 }
 
 .note-list ul {
@@ -338,10 +450,32 @@ kbd {
   grid-column: span 2;
 }
 
-.field label {
+.field label,
+.field-label {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+.field .link-chip {
+  align-self: flex-start;
+}
+
+.session-button {
+  padding: 0.3rem 0.75rem;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.session-button-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.session-button-active:hover {
+  background: var(--accent);
+  opacity: 0.85;
 }
 
 /* Link fields */
@@ -556,8 +690,9 @@ button.wikilink {
 
 .backlink-group li {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
+  column-gap: 0.5rem;
   padding: 0.15rem 0;
 }
 
@@ -690,7 +825,7 @@ button.wikilink {
   font-size: 1.2rem;
 }
 
-.template-picker ul {
+.template-choices {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -698,7 +833,7 @@ button.wikilink {
   gap: 0.25rem;
 }
 
-.template-picker button {
+.template-choices button {
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: auto auto;
@@ -713,13 +848,13 @@ button.wikilink {
   cursor: pointer;
 }
 
-.template-picker button:hover,
-.template-picker button:focus-visible {
+.template-choices button:hover,
+.template-choices button:focus-visible {
   background: var(--accent-soft);
   outline: none;
 }
 
-.template-picker button kbd {
+.template-choices button kbd {
   grid-row: span 2;
 }
 
@@ -797,6 +932,10 @@ button.wikilink {
   padding: 1rem;
   border-left: 1px solid var(--border);
   overflow-y: auto;
+}
+
+.map-details .field + .field {
+  margin-top: 1rem;
 }
 
 .map-details .backlinks {
@@ -1015,6 +1154,24 @@ button.wikilink {
   box-shadow: none;
 }
 
+.target-step-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.target-step-title button {
+  flex-shrink: 0;
+}
+
+.pin-popover .template-choices button {
+  padding: 0.35rem 0.5rem;
+}
+
 .target-empty {
   margin: 0.5rem 0.25rem 0;
   font-size: 0.85rem;
@@ -1192,7 +1349,88 @@ button.wikilink {
   font-size: inherit;
 }
 
-.primary-button:disabled {
+button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------------
+   Campaign page
+   --------------------------------------------------------------------------- */
+
+.campaign-page {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+.campaign-page > .muted {
+  margin: 0.25rem 0 0;
+}
+
+.campaign-message {
+  margin: 1rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.campaign-message.form-error {
+  background: var(--warning-soft);
+}
+
+.settings-section {
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.settings-section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.settings-section p {
+  margin: 0.5rem 0;
+}
+
+.campaign-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.campaign-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  max-width: 28rem;
+  padding: 0.3rem 0;
+}
+
+.inline-form,
+.button-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inline-form input {
+  width: 18rem;
+}
+
+.inline-form .small-button,
+.button-row .small-button {
+  padding: 0.4rem 0.75rem;
+  font-size: inherit;
+}
+
+.storage-meter {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.storage-warning {
+  color: var(--warning);
 }

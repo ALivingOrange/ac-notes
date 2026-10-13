@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { createPin, updatePin } from '../db/pins';
-import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin } from '../db/schema';
+import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../db/schema';
 import { useLinkHover } from '../hooks/useLinkHover';
 import type { LoadedImage } from '../hooks/useMapImage';
 import {
@@ -69,12 +69,14 @@ export interface MapViewerProps {
   notesById: ReadonlyMap<string, Note>;
   titleOf: TitleLookup;
   targetOptions: TargetOption[];
+  /** Title of the location note whose region map this is; new notes made from pins start out there. */
+  mapLocationTitle?: string;
   leaving?: Leaving;
   /** Undefined when there is nothing to zoom out to. */
   onZoomOut?: () => void;
   /** Follows a working pin: opens its note, enters its map, or opens its web link. */
   onFollowPin: (pin: Pin) => void;
-  onCreateNote: (title: string) => Promise<LinkRef>;
+  onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
 }
 
@@ -108,6 +110,7 @@ export function MapViewer({
   notesById,
   titleOf,
   targetOptions,
+  mapLocationTitle,
   leaving,
   onZoomOut,
   onFollowPin,
@@ -450,10 +453,11 @@ export function MapViewer({
         >
           <TargetSearch
             options={targetOptions}
+            mapLocationTitle={mapLocationTitle}
             onPick={(target) => addPin(popover.at, target)}
-            onCreateNote={(title) => {
+            onCreateNote={(title, template) => {
               const at = popover.at;
-              void onCreateNote(title).then((target) => addPin(at, target));
+              void onCreateNote(title, template).then((target) => addPin(at, target));
             }}
             onCreateMap={(title) => {
               const at = popover.at;
@@ -482,6 +486,7 @@ export function MapViewer({
             pin={editedPin}
             titleOf={titleOf}
             targetOptions={targetOptions}
+            mapLocationTitle={mapLocationTitle}
             onCreateNote={onCreateNote}
             onCreateMap={onCreateMap}
             onOpen={(pin) => {

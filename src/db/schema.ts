@@ -36,6 +36,11 @@ export interface Campaign {
   favoriteNoteIds: string[];
   /** Recently opened notes, most recent first, at most RECENT_NOTES_LIMIT. */
   recentNoteIds: string[];
+  /**
+   * The session note being played right now, if any. Notes created while it
+   * is set link to it (see src/lib/automation.ts).
+   */
+  activeSessionId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +109,23 @@ export const TEMPLATES: Record<TemplateType, FieldDef[]> = {
   ],
   session: [{ key: 'date', label: 'Date', type: 'text' }],
   blank: [],
+};
+
+/**
+ * The link field that says where a note is, for templates that have one.
+ * Notes created from a map pin get it filled in, and the sidebar's "by
+ * location" view groups by it.
+ */
+export const LOCATION_FIELD_KEYS: Partial<Record<TemplateType, string>> = {
+  npc: 'location',
+  item: 'location',
+  location: 'parentLocation',
+  faction: 'headquarters',
+};
+
+/** The link field that says which faction a note belongs to. Only NPCs have one. */
+export const FACTION_FIELD_KEYS: Partial<Record<TemplateType, string>> = {
+  npc: 'faction',
 };
 
 // ---------------------------------------------------------------------------

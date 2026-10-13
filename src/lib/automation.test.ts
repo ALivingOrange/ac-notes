@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import type { Campaign, Note } from '../db/schema';
+import {
+  activeSession,
+  fieldsForPinnedNote,
+  isUnwrittenBody,
+  locationOfMap,
+  sessionIntroLine,
+  withSessionIntro,
+} from './automation';
+
+function note(overrides: Partial<Note>): Note {
+  return {
+    id: 'n',
+    campaignId: 'c',
+    title: '',
+    aliases: [],
+    template: 'blank',
+    fields: {},
+    body: '',
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  };
+}
+
+describe('automation rules', () => {
+  it("finds a map's location by its Region map field, first by title when several match", () => {
+    const onMap = { regionMap: { kind: 'map' as const, id: 'city-map' } };
+    const notes = [
+      note({ id: 'z', title: 'Waterdeep', template: 'location', fields: onMap }),
+      note({ id: 'a', title: 'waterdeep', template: 'location', fields: onMap }),
+      note({ id: 'b', title: 'Dock Ward', template: 'location', fields: { regionMap: { kind: 'map', id: 'other' } } }),
+      // Only location notes count, even if another note has a field with the same key.
+      note({ id: 'c', title: 'A blank note', template: 'blank', fields: onMap }),
+    ];
+    expect(locationOfMap('city-map', notes)?.id).toBe('a');
+    expect(locationOfMap('city-map', [...notes].reverse())?.id).toBe('a');
+    expect(locationOfMap('nowhere', notes)).toBeUndefined();
+  });
+
+  it("fills in each template's location field for notes created from a pin", () => {
+    const at = { kind: 'note', id: 'waterdeep' };
+    expect(fieldsForPinnedNote('npc', 'waterdeep')).toEqual({ location: at });
+    expect(fieldsForPinnedNote('item', 'waterdeep')).toEqual({ location: at });
+    expect(fieldsForPinnedNote('location', 'waterdeep')).toEqual({ parentLocation: at });
+    expect(fieldsForPinnedNote('faction', 'waterdeep')).toEqual({ headquarters: at });
+    expect(fieldsForPinnedNote('session', 'waterdeep')).toEqual({});
+    expect(fieldsForPinnedNote('blank', 'waterdeep')).toEqual({});
+    expect(fieldsForPinnedNote('npc', undefined)).toEqual({});
+  });
+
+  it('only treats a session note that still exists as the active session', () => {
+    const session = note({ id: 's', template: 'session' });
+    const notesById = new Map([[session.id, session]]);
+    const campaign: Campaign = { id: 'c', name: 'C', favoriteNoteIds: [], recentNoteIds: [] };
+
+    expect(activeSession(campaign, notesById)).toBeUndefined();
+    expect(activeSession({ ...campaign, activeSessionId: 's' }, notesById)).toBe(session);
+    expect(activeSession({ ...campaign, activeSessionId: 'deleted' }, notesById)).toBeUndefined();
+    const retemplated = new Map([[session.id, { ...session, template: 'blank' as const }]]);
+    expect(activeSession({ ...campaign, activeSessionId: 's' }, retemplated)).toBeUndefined();
+  });
+
+  it('adds the session line after any body text, and recognizes a body with nothing else in it', () => {
+    expect(withSessionIntro('', 's')).toBe('Introduced in [[id:s]].');
+    expect(withSessionIntro('Runs the inn.\n', 's')).toBe('Runs the inn.\n\nIntroduced in [[id:s]].');
+
+    expect(isUnwrittenBody('')).toBe(true);
+    expect(isUnwrittenBody(sessionIntroLine('s'))).toBe(true);
+    expect(isUnwrittenBody(withSessionIntro('Runs the inn.', 's'))).toBe(false);
+  });
+});

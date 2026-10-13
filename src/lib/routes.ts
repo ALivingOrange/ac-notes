@@ -2,10 +2,18 @@
 //   #/            home
 //   #/note/<id>   a note
 //   #/map/<id>    a map
+//   #/campaign    campaign settings: switch campaigns, backups, storage
 
-export type Route = { page: 'home' } | { page: 'note'; noteId: string } | { page: 'map'; mapId: string };
+export type Route =
+  | { page: 'home' }
+  | { page: 'campaign' }
+  | { page: 'note'; noteId: string }
+  | { page: 'map'; mapId: string };
+
+export const CAMPAIGN_HREF = '#/campaign';
 
 export function parseRoute(hash: string): Route {
+  if (hash === CAMPAIGN_HREF) return { page: 'campaign' };
   const match = /^#\/(note|map)\/([^/]+)$/.exec(hash);
   const id = match?.[2] ? decodeURIComponent(match[2]) : undefined;
   if (id === undefined) return { page: 'home' };

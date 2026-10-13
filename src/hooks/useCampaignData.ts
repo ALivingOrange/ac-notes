@@ -1,17 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
-import { getCampaign, getOrCreateFirstCampaign } from '../db/campaigns';
+import { getCampaign, getCampaignToOpen } from '../db/campaigns';
 import { listMaps } from '../db/maps';
 import { listNotes } from '../db/notes';
 import type { Campaign, CampaignMap, Note } from '../db/schema';
 import { buildNameIndex, type NameIndex } from '../lib/wikilinks';
 
-/** The campaign to show, or an error if the database can't be opened. */
-export function useCampaign(): { campaign?: Campaign; error?: Error } {
+/**
+ * The campaign to show: `preferredId` if it exists, else the first one. Or an
+ * error if the database can't be opened.
+ */
+export function useCampaign(preferredId: string | undefined): { campaign?: Campaign; error?: Error } {
   const [state, setState] = useState<{ campaign?: Campaign; error?: Error }>({});
   useEffect(() => {
     let cancelled = false;
-    getOrCreateFirstCampaign().then(
+    getCampaignToOpen(preferredId).then(
       (campaign) => {
         if (!cancelled) setState({ campaign });
       },
@@ -22,7 +25,7 @@ export function useCampaign(): { campaign?: Campaign; error?: Error } {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [preferredId]);
   return state;
 }
 
