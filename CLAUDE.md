@@ -1,0 +1,64 @@
+# DM Notes — Project Guide
+
+Offline-first, DM-focused D&D notes web app. Solo SWE class project, MVP due in ~4 weeks.
+Core values: **fast retrieval at the table**, **deterministic (predictable) automation**, no sorting busywork.
+
+## Stack (do not change without asking)
+- Vite + React + TypeScript (strict mode)
+- Dexie.js over IndexedDB for all persistence; images stored as Blobs
+- PWA via vite-plugin-pwa (works fully offline after first load)
+- Vitest for unit tests
+- No backend, no auth, no network calls at runtime
+- Desktop browser only for MVP (no touch/tablet work yet)
+
+## Data model (source of truth — keep `src/db/schema.ts` in sync)
+- **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|blank`),
+  fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
+- **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
+- **Pin**: id, mapId, x, y (**percentages 0–100 of image size, never pixels**), target (LinkRef | url), label?
+- **LinkRef**: `{ kind: 'note' | 'map', id: string }` — links are stored by **id**, never by title
+- **LinkIndex**: derived table (sourceKind, sourceId, targetKind, targetId, via: `wikilink|field|pin`).
+  Rebuilt from a note/map/pin whenever it is saved. Never edited directly.
+- **Campaign**: id, name
+
+## Invariants (never break these; write tests for them)
+1. Links are stored by id. Renaming a note never breaks links; displayed text updates everywhere.
+2. LinkIndex is always derivable from notes + pins. A `rebuildLinkIndex()` function must exist and match incremental updates.
+3. Pin coordinates are percentages. Pins stay in place when the image is rendered at any size.
+4. Deleting a note/map never silently deletes other data; dangling links/pins render as "broken", not crash.
+5. All automation is deterministic: same inputs → same structure. No guessing/classification.
+6. Every user edit autosaves (debounced ~500ms). There is no save button.
+
+## Wikilink syntax
+- `[[Title]]` and `[[Title|display text]]`, matched against titles **and aliases** (case-insensitive).
+- In storage, body text keeps `[[id:<uuid>|display]]`; the editor shows/accepts titles and converts.
+- Unknown `[[Thing]]` → clicking creates a `blank` stub note titled "Thing".
+
+## Templates (fixed for MVP)
+- npc: location (link), faction (link), status (text)
+- location: parent location (link), region map (link)
+- faction: headquarters (link), leader (link)
+- item: owner (link), location (link)
+- session: date (text), body is the log
+- blank: no fields
+Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
+
+## Deterministic automation
+- Note created from a map pin → its location field defaults to that map's linked location (if any).
+- Note created while a session note is "active" → the session gets a backlink automatically.
+- Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders.
+- Stubs with template `blank` appear in a "Needs a template" list.
+
+## Map navigation
+- Zoom-out target = `primaryParentMapId`, else the first map containing a pin to this map.
+- On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
+  position. Image only, no parent pins. Animated zoom transition on navigate.
+- Zoom-out triggers: Escape, breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
+  **Never** on plain clicks inside the canvas (drag-release must not navigate).
+
+## Working rules for Claude
+- Work in small, reviewable steps; stop at the end of each phase and summarize what changed.
+- Run `npm run typecheck` and `npm test` before saying a step is done.
+- Don't add dependencies beyond the stack without asking.
+- Keep data access in `src/db/` behind functions (repository layer) so sync/auth could be added later.
+- Prefer boring, readable code over clever code; this will be graded and presented.
