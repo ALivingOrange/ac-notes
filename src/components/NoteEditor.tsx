@@ -97,7 +97,7 @@ export function NoteEditor({ note, lookup, maps, favorite }: NoteEditorProps) {
     const name = draft.title.trim() || 'Untitled';
     const warning =
       sources.size > 0
-        ? `\n\n${sources.size} other ${sources.size === 1 ? 'note links' : 'notes link'} here. ` +
+        ? `\n\n${sources.size} other ${sources.size === 1 ? 'note or map links' : 'notes or maps link'} here. ` +
           'Those links will show as broken.'
         : '';
     if (!window.confirm(`Delete “${name}”?${warning}`)) return;

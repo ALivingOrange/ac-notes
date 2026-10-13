@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { getBacklinks } from '../db/linkIndex';
 import type { CampaignMap, LinkRef, LinkVia, Note } from '../db/schema';
 import { groupBacklinks } from '../lib/backlinks';
-import { noteHref } from '../lib/routes';
+import { mapHref, noteHref } from '../lib/routes';
 
 const GROUP_HEADINGS: Record<LinkVia, string> = {
   wikilink: 'Mentioned in',
@@ -38,12 +38,7 @@ export function BacklinksPanel({ target, notesById, mapsById }: BacklinksPanelPr
             <ul>
               {group.sources.map((source) => (
                 <li key={`${source.kind}:${source.id}`}>
-                  {source.kind === 'note' ? (
-                    <a href={noteHref(source.id)}>{source.title}</a>
-                  ) : (
-                    // Maps get their own page in Phase 3.
-                    <span>{source.title}</span>
-                  )}
+                  <a href={source.kind === 'note' ? noteHref(source.id) : mapHref(source.id)}>{source.title}</a>
                   {source.kind === 'map' && <span className="template-tag">Map</span>}
                   {source.detail && <span className="backlink-detail">{source.detail}</span>}
                 </li>

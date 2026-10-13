@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CommandPalette } from './components/CommandPalette';
+import { MapPage } from './components/MapPage';
+import { NewMapDialog, type NewMapRequest } from './components/NewMapDialog';
 import { NotePage } from './components/NotePage';
 import { Sidebar } from './components/Sidebar';
 import { TemplatePicker } from './components/TemplatePicker';
+import { createMap } from './db/maps';
 import { createNote } from './db/notes';
-import type { Campaign, Note, TemplateType } from './db/schema';
+import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
 import { useRoute } from './hooks/useRoute';
 import { makeTitleLookup } from './lib/noteSummary';
-import { openNote } from './lib/routes';
+import { openMap, openNote } from './lib/routes';
 
 /**
  * Ctrl+N (Cmd+N on a Mac). Browser tabs usually keep Ctrl+N for "new window",
@@ -23,6 +26,11 @@ function isNewNoteShortcut(event: KeyboardEvent): boolean {
 /** Ctrl+K (Cmd+K on a Mac) opens the command palette. */
 function isSearchShortcut(event: KeyboardEvent): boolean {
   return event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+}
+
+/** An open new-map dialog, and what to do with the map once it's created (default: open it). */
+interface MapDialogState extends NewMapRequest {
+  onCreated?: (map: CampaignMap) => void;
 }
 
 // Stand-ins while the notes load, kept stable so memoized children don't recompute.
@@ -50,6 +58,7 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
   const maps = useMaps(campaign.id);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mapDialog, setMapDialog] = useState<MapDialogState | null>(null);
 
   const notesById = lookup?.notesById;
   const titleOf = useMemo(
@@ -78,6 +87,14 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
     openNote(note.id);
   }
 
+  async function createMapFromDialog(title: string, image: File) {
+    const map = await createMap({ campaignId: campaign.id, title, image });
+    const onCreated = mapDialog?.onCreated;
+    setMapDialog(null);
+    if (onCreated) onCreated(map);
+    else openMap(map.id);
+  }
+
   async function createFromTemplate(template: TemplateType) {
     setPickerOpen(false);
     const note = await createNote({ campaignId: campaign.id, title: '', template });
@@ -92,8 +109,11 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
         notesById={notesById ?? NO_NOTES_BY_ID}
         favoriteNoteIds={campaign.favoriteNoteIds}
         recentNoteIds={campaign.recentNoteIds}
+        maps={maps}
         activeNoteId={route.page === 'note' ? route.noteId : undefined}
+        activeMapId={route.page === 'map' ? route.mapId : undefined}
         onNewNote={() => setPickerOpen(true)}
+        onNewMap={() => setMapDialog({})}
         onSearch={() => setPaletteOpen(true)}
       />
       <main className="main-pane">
@@ -101,6 +121,14 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
           <p className="page-message">Loading…</p>
         ) : route.page === 'note' ? (
           <NotePage noteId={route.noteId} lookup={lookup} maps={maps} favoriteNoteIds={campaign.favoriteNoteIds} />
+        ) : route.page === 'map' ? (
+          <MapPage
+            key={route.mapId}
+            mapId={route.mapId}
+            lookup={lookup}
+            maps={maps}
+            onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
+          />
         ) : (
           <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} />
         )}
@@ -110,6 +138,7 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
         onPick={(template) => void createFromTemplate(template)}
         onClose={() => setPickerOpen(false)}
       />
+      <NewMapDialog request={mapDialog} onCreate={createMapFromDialog} onClose={() => setMapDialog(null)} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

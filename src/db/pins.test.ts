@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
+import { getBacklinks, getOutgoingLinks } from './linkIndex';
 import { createMap } from './maps';
 import { createPin, deletePin, getPin, listPinsForMap, updatePin } from './pins';
 
@@ -49,5 +50,26 @@ describe('pins repository', () => {
     await expect(createPin({ mapId: 'missing', x: 1, y: 1, target: { kind: 'map', id: 'x' } })).rejects.toThrow(
       'Map not found',
     );
+  });
+
+  it("keeps the map's pin links in the LinkIndex up to date", async () => {
+    const map = await makeMap();
+    const links = async () =>
+      (await getOutgoingLinks('map', map.id)).map((link) => `${link.targetKind}:${link.targetId}:${link.via}`);
+
+    const pin = await createPin({ mapId: map.id, x: 10, y: 10, target: { kind: 'note', id: 'neverwinter' } });
+    await createPin({ mapId: map.id, x: 20, y: 20, target: { kind: 'note', id: 'neverwinter' } });
+    await createPin({ mapId: map.id, x: 30, y: 30, target: { kind: 'url', url: 'https://example.com' } });
+    expect(await links()).toEqual(['note:neverwinter:pin']);
+    expect(await getBacklinks('note', 'neverwinter')).toHaveLength(1);
+
+    await updatePin(pin.id, { target: { kind: 'map', id: 'luskan-map' } });
+    expect(await links()).toEqual(['map:luskan-map:pin', 'note:neverwinter:pin']);
+
+    await updatePin(pin.id, { x: 50 }); // moving a pin doesn't change its links
+    expect(await links()).toEqual(['map:luskan-map:pin', 'note:neverwinter:pin']);
+
+    await deletePin(pin.id);
+    expect(await links()).toEqual(['note:neverwinter:pin']);
   });
 });

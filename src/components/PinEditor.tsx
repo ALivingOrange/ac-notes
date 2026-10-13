@@ -1,0 +1,109 @@
+import { useState } from 'react';
+import { deletePin, updatePin } from '../db/pins';
+import { isLinkRef, type LinkRef, type Pin } from '../db/schema';
+import { useAutosave } from '../hooks/useAutosave';
+import type { TitleLookup } from '../lib/noteSummary';
+import { TargetSearch, type TargetOption } from './TargetSearch';
+
+/** The name a pin shows on the map: its label, or else what it points at. */
+export function pinLabel(pin: Pin, titleOf: TitleLookup): string {
+  if (pin.label) return pin.label;
+  if (!isLinkRef(pin.target)) return pin.target.url;
+  return titleOf(pin.target) ?? `Missing ${pin.target.kind}`;
+}
+
+/** True if the pin points at a note or map that no longer exists. */
+export function isBrokenPin(pin: Pin, titleOf: TitleLookup): boolean {
+  return isLinkRef(pin.target) && titleOf(pin.target) === undefined;
+}
+
+interface PinEditorProps {
+  pin: Pin;
+  titleOf: TitleLookup;
+  targetOptions: TargetOption[];
+  onCreateNote: (title: string) => Promise<LinkRef>;
+  /** Asks for an image for a new map; `onCreated` runs if the user goes through with it. */
+  onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
+  onOpen: (pin: Pin) => void;
+  onClose: () => void;
+}
+
+/**
+ * Edits one pin: its label (autosaved), what it points at, or deletes it.
+ * Mount with `key={pin.id}`.
+ */
+export function PinEditor({ pin, titleOf, targetOptions, onCreateNote, onCreateMap, onOpen, onClose }: PinEditorProps) {
+  const broken = isBrokenPin(pin, titleOf);
+  const [label, setLabel] = useState(pin.label ?? '');
+  const [retargeting, setRetargeting] = useState(broken);
+  const autosave = useAutosave(async (value: string) => {
+    await updatePin(pin.id, { label: value.trim() === '' ? undefined : value.trim() });
+  });
+
+  const retarget = (target: LinkRef) => {
+    setRetargeting(false);
+    void updatePin(pin.id, { target });
+  };
+
+  async function handleDelete() {
+    autosave.cancel();
+    await autosave.flush(); // wait for a label save that is already running
+    await deletePin(pin.id);
+    onClose();
+  }
+
+  const targetText = isLinkRef(pin.target)
+    ? (titleOf(pin.target) ?? `Missing ${pin.target.kind} (deleted)`)
+    : pin.target.url;
+  const targetKind = isLinkRef(pin.target) ? (pin.target.kind === 'map' ? 'Map' : 'Note') : 'Web link';
+
+  return (
+    <div className="pin-editor">
+      <div className="pin-editor-target">
+        <span className="template-tag">{targetKind}</span>
+        {broken ? (
+          <span className="link-chip link-chip-broken">{targetText}</span>
+        ) : (
+          <button type="button" className="link-button" onClick={() => onOpen(pin)}>
+            {targetText}
+          </button>
+        )}
+      </div>
+
+      {retargeting ? (
+        <TargetSearch
+          options={targetOptions}
+          onPick={retarget}
+          onCreateNote={(title) => void onCreateNote(title).then(retarget)}
+          onCreateMap={(title) => onCreateMap(title, retarget)}
+          onCancel={() => (broken ? onClose() : setRetargeting(false))}
+        />
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="pin-label">Label</label>
+            <input
+              id="pin-label"
+              type="text"
+              value={label}
+              placeholder={isLinkRef(pin.target) ? (titleOf(pin.target) ?? '') : pin.target.url}
+              autoComplete="off"
+              onChange={(event) => {
+                setLabel(event.target.value);
+                autosave.schedule(event.target.value);
+              }}
+            />
+          </div>
+          <div className="pin-editor-buttons">
+            <button type="button" className="small-button" onClick={() => setRetargeting(true)}>
+              Change target
+            </button>
+            <button type="button" className="danger-button" onClick={() => void handleDelete()}>
+              Delete pin
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

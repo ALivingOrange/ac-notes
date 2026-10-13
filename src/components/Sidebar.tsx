@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import { TEMPLATE_LABELS, type Note } from '../db/schema';
-import { noteHref } from '../lib/routes';
+import { TEMPLATE_LABELS, type CampaignMap, type Note } from '../db/schema';
+import { mapHref, noteHref } from '../lib/routes';
 
 interface SidebarProps {
   campaignName: string;
@@ -10,8 +10,12 @@ interface SidebarProps {
   favoriteNoteIds: readonly string[];
   /** Most recent first. */
   recentNoteIds: readonly string[];
+  /** Sorted by title. */
+  maps: CampaignMap[];
   activeNoteId: string | undefined;
+  activeMapId: string | undefined;
   onNewNote: () => void;
+  onNewMap: () => void;
   onSearch: () => void;
 }
 
@@ -21,8 +25,11 @@ export function Sidebar({
   notesById,
   favoriteNoteIds,
   recentNoteIds,
+  maps,
   activeNoteId,
+  activeMapId,
   onNewNote,
+  onNewMap,
   onSearch,
 }: SidebarProps) {
   // Ids of deleted notes are skipped. `notes` is sorted by title, so favorites are too.
@@ -47,10 +54,14 @@ export function Sidebar({
         <button type="button" className="small-button sidebar-button" onClick={onSearch} title="Ctrl+K">
           Search <kbd>Ctrl+K</kbd>
         </button>
+        <button type="button" className="small-button sidebar-button" onClick={onNewMap}>
+          New map
+        </button>
       </div>
 
       {favorites.length > 0 && <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} />}
       {recents.length > 0 && <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} />}
+      <MapList maps={maps} activeMapId={activeMapId} />
       {needsTemplate.length > 0 && (
         <NoteList heading="Needs a template" notes={needsTemplate} activeNoteId={activeNoteId} showCount />
       )}
@@ -91,6 +102,30 @@ function NoteList({ heading, notes, activeNoteId, showCount, showTemplate, empty
               <a href={noteHref(note.id)} aria-current={note.id === activeNoteId ? 'page' : undefined}>
                 <span className="note-list-title">{note.title || 'Untitled'}</span>
                 {showTemplate && <span className="template-tag">{TEMPLATE_LABELS[note.template]}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </nav>
+  );
+}
+
+function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: string | undefined }) {
+  const headingId = useId();
+  return (
+    <nav className="note-list" aria-labelledby={headingId}>
+      <h2 id={headingId}>
+        Maps <span className="count">{maps.length}</span>
+      </h2>
+      {maps.length === 0 ? (
+        <p className="muted">No maps yet.</p>
+      ) : (
+        <ul>
+          {maps.map((map) => (
+            <li key={map.id}>
+              <a href={mapHref(map.id)} aria-current={map.id === activeMapId ? 'page' : undefined}>
+                <span className="note-list-title">{map.title || 'Untitled'}</span>
               </a>
             </li>
           ))}

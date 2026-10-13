@@ -1,0 +1,125 @@
+// Geometry for the map viewer. Pins are stored as percentages of the image
+// (invariant 3); these functions convert them to and from pixels at whatever
+// size the image is drawn, and handle panning and zooming.
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * How the image is drawn inside the viewport: its top-left corner sits at
+ * (x, y) viewport pixels, and it is drawn at `scale` times its natural size.
+ */
+export interface View {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/** Space left around the image when it is zoomed all the way out, in pixels. */
+export const FIT_PADDING_PX = 48;
+
+/** How far past "fits the viewport" the user can zoom in. */
+export const MAX_ZOOM_FACTOR = 8;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** A position in percent (0–100) of the image, converted to pixels for an image drawn at `size`. */
+export function percentToPixel(percent: Point, size: Size): Point {
+  return { x: (percent.x / 100) * size.width, y: (percent.y / 100) * size.height };
+}
+
+/** A pixel position on an image drawn at `size`, converted to percent and clamped to 0–100. */
+export function pixelToPercent(pixel: Point, size: Size): Point {
+  return {
+    x: clamp((pixel.x / size.width) * 100, 0, 100),
+    y: clamp((pixel.y / size.height) * 100, 0, 100),
+  };
+}
+
+/** The image's size on screen. */
+export function drawnSize(image: Size, view: View): Size {
+  return { width: image.width * view.scale, height: image.height * view.scale };
+}
+
+/** Where a pin (in percent) appears in the viewport, in pixels. */
+export function percentToViewport(percent: Point, image: Size, view: View): Point {
+  const offset = percentToPixel(percent, drawnSize(image, view));
+  return { x: view.x + offset.x, y: view.y + offset.y };
+}
+
+/** The percent position under a viewport point, or undefined if the point is outside the image. */
+export function viewportToPercent(point: Point, image: Size, view: View): Point | undefined {
+  const size = drawnSize(image, view);
+  const offset = { x: point.x - view.x, y: point.y - view.y };
+  if (offset.x < 0 || offset.y < 0 || offset.x > size.width || offset.y > size.height) return undefined;
+  return pixelToPercent(offset, size);
+}
+
+/** The smallest zoom: the whole image fits in the viewport with padding around it. */
+export function minScale(viewport: Size, image: Size): number {
+  const width = Math.max(1, viewport.width - 2 * FIT_PADDING_PX);
+  const height = Math.max(1, viewport.height - 2 * FIT_PADDING_PX);
+  return Math.min(width / image.width, height / image.height);
+}
+
+export function maxScale(viewport: Size, image: Size): number {
+  return Math.max(1, minScale(viewport, image) * MAX_ZOOM_FACTOR);
+}
+
+/** The whole image, centered and zoomed all the way out. */
+export function fitView(viewport: Size, image: Size): View {
+  const scale = minScale(viewport, image);
+  return {
+    scale,
+    x: (viewport.width - image.width * scale) / 2,
+    y: (viewport.height - image.height * scale) / 2,
+  };
+}
+
+/**
+ * Keeps the image on screen. Along an axis where it is smaller than the
+ * viewport it is centered; where it is larger, its edges can't be pulled
+ * further in than the fit padding.
+ */
+export function clampView(view: View, viewport: Size, image: Size): View {
+  const scale = clamp(view.scale, minScale(viewport, image), maxScale(viewport, image));
+  const size = drawnSize(image, { ...view, scale });
+  const clampAxis = (position: number, drawn: number, available: number) =>
+    drawn + 2 * FIT_PADDING_PX <= available
+      ? (available - drawn) / 2
+      : clamp(position, available - drawn - FIT_PADDING_PX, FIT_PADDING_PX);
+  return {
+    scale,
+    x: clampAxis(view.x, size.width, viewport.width),
+    y: clampAxis(view.y, size.height, viewport.height),
+  };
+}
+
+/** Zooms by `factor`, keeping the image point under `anchor` (a viewport point) where it is. */
+export function zoomAt(view: View, factor: number, anchor: Point, viewport: Size, image: Size): View {
+  const scale = clamp(view.scale * factor, minScale(viewport, image), maxScale(viewport, image));
+  const applied = scale / view.scale;
+  return clampView(
+    { scale, x: anchor.x - (anchor.x - view.x) * applied, y: anchor.y - (anchor.y - view.y) * applied },
+    viewport,
+    image,
+  );
+}
+
+export function isZoomedOut(view: View, viewport: Size, image: Size): boolean {
+  return view.scale <= minScale(viewport, image) * 1.0001;
+}
+
+/** Moves the view by a drag of (dx, dy) pixels. */
+export function panBy(view: View, dx: number, dy: number, viewport: Size, image: Size): View {
+  return clampView({ ...view, x: view.x + dx, y: view.y + dy }, viewport, image);
+}

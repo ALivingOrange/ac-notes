@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clampView,
+  fitView,
+  FIT_PADDING_PX,
+  isZoomedOut,
+  minScale,
+  panBy,
+  percentToPixel,
+  percentToViewport,
+  pixelToPercent,
+  viewportToPercent,
+  zoomAt,
+  type Size,
+} from './mapView';
+
+const SIZES: Size[] = [
+  { width: 100, height: 100 },
+  { width: 1920, height: 1080 },
+  { width: 640, height: 4000 },
+  { width: 37.5, height: 12.25 }, // a tiny, fractional on-screen size
+];
+
+describe('percent ↔ pixel conversion', () => {
+  it('puts the same percentage at the same relative spot at every image size', () => {
+    const pin = { x: 25, y: 80 };
+    for (const size of SIZES) {
+      const pixel = percentToPixel(pin, size);
+      expect(pixel.x / size.width).toBeCloseTo(0.25);
+      expect(pixel.y / size.height).toBeCloseTo(0.8);
+      const back = pixelToPercent(pixel, size);
+      expect(back.x).toBeCloseTo(pin.x);
+      expect(back.y).toBeCloseTo(pin.y);
+    }
+  });
+
+  it('maps corners and the center exactly', () => {
+    for (const size of SIZES) {
+      expect(percentToPixel({ x: 0, y: 0 }, size)).toEqual({ x: 0, y: 0 });
+      expect(percentToPixel({ x: 100, y: 100 }, size)).toEqual({ x: size.width, y: size.height });
+      expect(percentToPixel({ x: 50, y: 50 }, size)).toEqual({ x: size.width / 2, y: size.height / 2 });
+    }
+  });
+
+  it('clamps pixels outside the image to 0–100', () => {
+    expect(pixelToPercent({ x: -10, y: 2000 }, { width: 1000, height: 500 })).toEqual({ x: 0, y: 100 });
+  });
+
+  it('keeps a pin on the same image spot after zooming and panning', () => {
+    const image = { width: 2000, height: 1000 };
+    const pin = { x: 30, y: 60 };
+    for (const view of [
+      { x: 0, y: 0, scale: 1 },
+      { x: 48, y: 120, scale: 0.25 },
+      { x: -900, y: -350, scale: 3 },
+    ]) {
+      const onScreen = percentToViewport(pin, image, view);
+      const back = viewportToPercent(onScreen, image, view);
+      expect(back?.x).toBeCloseTo(pin.x);
+      expect(back?.y).toBeCloseTo(pin.y);
+    }
+  });
+
+  it('reports points outside the drawn image as outside', () => {
+    const view = { x: 100, y: 100, scale: 0.5 };
+    const image = { width: 400, height: 200 };
+    expect(viewportToPercent({ x: 99, y: 150 }, image, view)).toBeUndefined();
+    expect(viewportToPercent({ x: 150, y: 201 }, image, view)).toBeUndefined();
+    expect(viewportToPercent({ x: 300, y: 200 }, image, view)).toEqual({ x: 100, y: 100 });
+  });
+});
+
+describe('pan and zoom', () => {
+  const viewport = { width: 1000, height: 800 };
+  const image = { width: 4000, height: 2000 };
+
+  it('fits the whole image, centered, with padding', () => {
+    const view = fitView(viewport, image);
+    expect(view.scale).toBeCloseTo((1000 - 2 * FIT_PADDING_PX) / 4000);
+    expect(view.x).toBeCloseTo(FIT_PADDING_PX);
+    expect(view.y + (image.height * view.scale) / 2).toBeCloseTo(viewport.height / 2);
+    expect(isZoomedOut(view, viewport, image)).toBe(true);
+  });
+
+  it('zooming keeps the point under the cursor in place', () => {
+    const start = fitView(viewport, image);
+    const anchor = { x: 300, y: 420 };
+    const under = viewportToPercent(anchor, image, start);
+    const zoomed = zoomAt(start, 2, anchor, viewport, image);
+    expect(zoomed.scale).toBeCloseTo(start.scale * 2);
+    const after = percentToViewport(under!, image, zoomed);
+    expect(after.x).toBeCloseTo(anchor.x);
+    expect(after.y).toBeCloseTo(anchor.y);
+    expect(isZoomedOut(zoomed, viewport, image)).toBe(false);
+  });
+
+  it("can't zoom out past fitting the viewport", () => {
+    const start = fitView(viewport, image);
+    const zoomed = zoomAt(start, 0.1, { x: 10, y: 10 }, viewport, image);
+    expect(zoomed).toEqual(start);
+  });
+
+  it("keeps the image's edges from being dragged past the padding", () => {
+    const zoomed = zoomAt(fitView(viewport, image), 4, { x: 500, y: 400 }, viewport, image);
+    const draggedFar = panBy(zoomed, 10_000, 10_000, viewport, image);
+    expect(draggedFar.x).toBe(FIT_PADDING_PX);
+    expect(draggedFar.y).toBe(FIT_PADDING_PX);
+    const other = panBy(zoomed, -10_000, -10_000, viewport, image);
+    expect(other.x + image.width * other.scale).toBeCloseTo(viewport.width - FIT_PADDING_PX);
+  });
+
+  it('centers the image along an axis where it is smaller than the viewport', () => {
+    const view = clampView({ x: 0, y: 0, scale: minScale(viewport, image) }, viewport, image);
+    expect(view.y + (image.height * view.scale) / 2).toBeCloseTo(viewport.height / 2);
+  });
+});

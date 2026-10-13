@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { LinkKind, LinkRef } from '../db/schema';
-import { noteHref } from '../lib/routes';
+import { mapHref, noteHref } from '../lib/routes';
 import { hasExactName, searchByName, type Searchable } from '../lib/search';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from './SuggestionList';
 
@@ -94,12 +94,10 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
           <span className="link-chip link-chip-broken" title="The linked record was deleted.">
             Missing {kind}
           </span>
-        ) : kind === 'note' ? (
-          <a className="link-chip" href={noteHref(linked.id)}>
+        ) : (
+          <a className="link-chip" href={kind === 'note' ? noteHref(linked.id) : mapHref(linked.id)}>
             {linked.title || 'Untitled'}
           </a>
-        ) : (
-          <span className="link-chip">{linked.title || 'Untitled'}</span>
         )}
         <button type="button" className="small-button" id={id} onClick={startSearch}>
           Change

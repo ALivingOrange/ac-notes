@@ -1,6 +1,9 @@
 // Pin repository. Pin coordinates are percentages (0–100) of the map image,
-// never pixels, so pins stay put however large the image is drawn.
+// never pixels, so pins stay put however large the image is drawn. Every
+// write also refreshes the LinkIndex rows of the pin's map, in the same
+// transaction (a pin's links come from the map it sits on).
 
+import { refreshPinLinks } from './linkIndex';
 import { db, newId, type Pin, type PinTarget } from './schema';
 
 export interface NewPin {
@@ -29,10 +32,11 @@ export async function createPin(input: NewPin): Promise<Pin> {
     pin.label = input.label;
   }
 
-  await db.transaction('rw', db.maps, db.pins, async () => {
+  await db.transaction('rw', db.maps, db.pins, db.linkIndex, async () => {
     const map = await db.maps.get(input.mapId);
     if (!map) throw new Error(`Map not found: ${input.mapId}`);
     await db.pins.add(pin);
+    await refreshPinLinks(pin.mapId);
   });
   return pin;
 }
@@ -46,7 +50,7 @@ export function listPinsForMap(mapId: string): Promise<Pin[]> {
 }
 
 export async function updatePin(id: string, changes: PinChanges): Promise<Pin> {
-  return db.transaction('rw', db.pins, async () => {
+  return db.transaction('rw', db.pins, db.linkIndex, async () => {
     const existing = await db.pins.get(id);
     if (!existing) throw new Error(`Pin not found: ${id}`);
     const updated: Pin = { ...existing, ...changes };
@@ -56,10 +60,16 @@ export async function updatePin(id: string, changes: PinChanges): Promise<Pin> {
       delete updated.label;
     }
     await db.pins.put(updated);
+    await refreshPinLinks(updated.mapId);
     return updated;
   });
 }
 
 export async function deletePin(id: string): Promise<void> {
-  await db.pins.delete(id);
+  await db.transaction('rw', db.pins, db.linkIndex, async () => {
+    const pin = await db.pins.get(id);
+    if (!pin) return;
+    await db.pins.delete(id);
+    await refreshPinLinks(pin.mapId);
+  });
 }

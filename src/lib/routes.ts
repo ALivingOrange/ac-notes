@@ -1,20 +1,31 @@
 // Hash-based routes, so the back button and reloads work without a server.
 //   #/            home
 //   #/note/<id>   a note
+//   #/map/<id>    a map
 
-export type Route = { page: 'home' } | { page: 'note'; noteId: string };
+export type Route = { page: 'home' } | { page: 'note'; noteId: string } | { page: 'map'; mapId: string };
 
 export function parseRoute(hash: string): Route {
-  const match = /^#\/note\/([^/]+)$/.exec(hash);
-  return match?.[1] ? { page: 'note', noteId: decodeURIComponent(match[1]) } : { page: 'home' };
+  const match = /^#\/(note|map)\/([^/]+)$/.exec(hash);
+  const id = match?.[2] ? decodeURIComponent(match[2]) : undefined;
+  if (id === undefined) return { page: 'home' };
+  return match?.[1] === 'map' ? { page: 'map', mapId: id } : { page: 'note', noteId: id };
 }
 
 export function noteHref(noteId: string): string {
   return `#/note/${encodeURIComponent(noteId)}`;
 }
 
+export function mapHref(mapId: string): string {
+  return `#/map/${encodeURIComponent(mapId)}`;
+}
+
 export function openNote(noteId: string): void {
   window.location.hash = noteHref(noteId);
+}
+
+export function openMap(mapId: string): void {
+  window.location.hash = mapHref(mapId);
 }
 
 export function goHome(): void {

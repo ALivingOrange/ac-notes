@@ -52,7 +52,7 @@ Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex wi
 - Stubs with template `blank` appear in a "Needs a template" list.
 
 ## Map navigation
-- Zoom-out target = `primaryParentMapId`, else the first map containing a pin to this map.
+- Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
   position. Image only, no parent pins. Animated zoom transition on navigate.
 - Zoom-out triggers: Escape, breadcrumb, scrolling out past minimum zoom, clicking the blurred border.

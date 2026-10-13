@@ -11,7 +11,9 @@ import {
   rebuildLinkIndex,
   setLinksForSource,
 } from './linkIndex';
+import { createMap, deleteMap } from './maps';
 import { createNote, createStubForLink, deleteNote, listNotes, updateNote } from './notes';
+import { createPin, deletePin, updatePin } from './pins';
 import type { Note } from './schema';
 
 describe('linkIndex repository', () => {
@@ -98,10 +100,26 @@ describe('linkIndex repository', () => {
     await updateNote(harpers.id, { template: 'blank' }); // hides its link fields
     await updateNote(harpers.id, { template: 'faction' }); // and brings them back
     await updateNote(volo.id, { template: 'item' }); // keeps "location", hides "faction"
+    // Pins: a map that pins notes and another map, then changes and deletes some.
+    const world = await createMap({ campaignId: campaign.id, title: 'World', image: new Blob(['w']) });
+    const coast = await createMap({ campaignId: campaign.id, title: 'Coast', image: new Blob(['c']) });
+    const toCoast = await createPin({ mapId: world.id, x: 40, y: 40, target: { kind: 'map', id: coast.id } });
+    await createPin({ mapId: world.id, x: 45, y: 45, target: { kind: 'note', id: city.id } });
+    await createPin({ mapId: coast.id, x: 1, y: 1, target: { kind: 'note', id: volo.id } });
+    await createPin({ mapId: coast.id, x: 2, y: 2, target: { kind: 'url', url: 'https://example.com' } });
+    const temporary = await createPin({ mapId: coast.id, x: 3, y: 3, target: { kind: 'note', id: harpers.id } });
+    await updatePin(toCoast.id, { label: 'The coast', x: 41 });
+    await deletePin(temporary.id);
+    const doomed = await createMap({ campaignId: campaign.id, title: 'Doomed', image: new Blob(['d']) });
+    await createPin({ mapId: doomed.id, x: 5, y: 5, target: { kind: 'note', id: volo.id } });
+    await deleteMap(doomed.id);
+    await updateNote(city.id, { fields: { regionMap: { kind: 'map', id: world.id } } });
+
     await deleteNote(city.id); // links to it stay, links from it go
 
     const incremental = await getAllLinks();
     expect(incremental.length).toBeGreaterThanOrEqual(5);
+    expect(incremental.filter((link) => link.via === 'pin')).toHaveLength(3);
 
     await rebuildLinkIndex();
     expect(await getAllLinks()).toEqual(incremental);

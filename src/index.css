@@ -570,7 +570,7 @@ button.wikilink {
    Hover previews
    --------------------------------------------------------------------------- */
 
-/* Width and max-height are mirrored in MarkdownView.tsx for positioning. */
+/* Width and max-height are mirrored in HoverCard.tsx for positioning. */
 .hover-card {
   position: fixed;
   z-index: 20;
@@ -736,4 +736,435 @@ button.wikilink {
   margin: 1rem 0 0;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   Maps
+   --------------------------------------------------------------------------- */
+
+.map-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.map-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: baseline;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.breadcrumb a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.breadcrumb-separator {
+  margin: 0 0.4rem;
+  color: var(--text-muted);
+}
+
+.map-title-input {
+  font-size: 1.3rem;
+  min-width: 10rem;
+}
+
+.map-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.map-details {
+  width: 17rem;
+  flex-shrink: 0;
+  padding: 1rem;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.map-details .backlinks {
+  margin-top: 1.25rem;
+}
+
+.field-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Viewer */
+
+.map-viewer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.map-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+  user-select: none;
+  touch-action: none;
+}
+
+/* Clicking around the map (the blurred border) zooms out. */
+.map-viewport-has-parent {
+  cursor: zoom-out;
+}
+
+.map-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  filter: blur(10px) brightness(0.65) saturate(0.8);
+  pointer-events: none;
+}
+
+.map-backdrop img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.map-layer {
+  position: absolute;
+  inset: 0;
+  transition: transform 120ms ease-out;
+}
+
+.map-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  cursor: crosshair;
+  box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
+}
+
+.map-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A pin's top-left corner sits on its point; this centers the marker on it instead. */
+.map-pin {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -9px);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.map-pin:focus-visible {
+  outline: none;
+}
+
+.map-pin-marker {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #2f6fdf;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+
+.map-pin:hover .map-pin-marker,
+.map-pin:focus-visible .map-pin-marker {
+  outline: 3px solid rgb(47 111 223 / 0.45);
+}
+
+/* Map pins lead into another map. */
+.map-pin-map .map-pin-marker {
+  border-radius: 4px;
+  background: #2e8b57;
+}
+
+.map-pin-map .map-pin-marker::after {
+  content: '+';
+}
+
+.map-pin-url .map-pin-marker {
+  background: #7b4fc9;
+}
+
+.map-pin-url .map-pin-marker::after {
+  content: '↗';
+  font-size: 10px;
+}
+
+/* Points at a note or map that was deleted. */
+.map-pin-broken .map-pin-marker {
+  border: 2px dashed #c0392b;
+  background: #ffffff;
+  color: #c0392b;
+}
+
+.map-pin-broken .map-pin-marker::after {
+  content: '?';
+}
+
+.map-pin-broken .map-pin-label {
+  color: #c0392b;
+  text-decoration: line-through;
+}
+
+.map-pin-draft {
+  pointer-events: none;
+}
+
+.map-pin-draft .map-pin-marker {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.map-pin-dragging {
+  cursor: grabbing;
+}
+
+.map-pin-label {
+  margin-top: 2px;
+  max-width: 12rem;
+  padding: 0 0.35rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.88);
+  color: #1f2933;
+}
+
+.map-hint {
+  position: absolute;
+  bottom: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.2rem 0.75rem;
+  max-width: calc(100% - 2rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #ffffff;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+/* Pin popover. Width and height are mirrored in MapViewer.tsx for positioning. */
+.pin-popover {
+  position: absolute;
+  z-index: 15;
+  width: 18rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  padding: 0.6rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.3);
+}
+
+.target-search input {
+  width: 100%;
+}
+
+.target-results {
+  position: static;
+  width: auto;
+  max-height: 14rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.target-empty {
+  margin: 0.5rem 0.25rem 0;
+  font-size: 0.85rem;
+}
+
+.pin-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pin-editor-target {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.pin-editor-buttons {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/* Zoom transitions between maps. Leave durations are mirrored in MapPage.tsx. */
+@keyframes map-enter-in {
+  from {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+}
+
+@keyframes map-enter-out {
+  from {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+@keyframes map-leave-in {
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+@keyframes map-leave-out {
+  to {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+}
+
+.map-entering-in {
+  animation: map-enter-in 260ms ease-out;
+}
+
+.map-entering-out {
+  animation: map-enter-out 260ms ease-out;
+}
+
+.map-leaving-in {
+  animation: map-leave-in 180ms ease-in forwards;
+  pointer-events: none;
+}
+
+.map-leaving-out {
+  animation: map-leave-out 180ms ease-in forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-layer {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* New map dialog */
+
+.new-map-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.drop-zone {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 10rem;
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.drop-zone:hover,
+.drop-zone-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-zone-preview {
+  max-width: 100%;
+  max-height: 14rem;
+}
+
+.drop-zone-name {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+}
+
+.form-error {
+  margin: 0.5rem 0 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.dialog-buttons .small-button {
+  padding: 0.4rem 0.75rem;
+  font-size: inherit;
+}
+
+.primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

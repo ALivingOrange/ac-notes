@@ -1,7 +1,9 @@
 // Map repository. A map owns its image and the pins placed on it.
 
+import Dexie from 'dexie';
+import { compareMaps, makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
 import { deleteLinksForSource } from './linkIndex';
-import { db, newId, type CampaignMap } from './schema';
+import { db, newId, type CampaignMap, type Pin } from './schema';
 
 export interface NewMap {
   campaignId: string;
@@ -41,9 +43,7 @@ export function getMap(id: string): Promise<CampaignMap | undefined> {
 /** All maps in a campaign, sorted by title (case-insensitive). */
 export async function listMaps(campaignId: string): Promise<CampaignMap[]> {
   const maps = await db.maps.where('campaignId').equals(campaignId).toArray();
-  return maps.sort(
-    (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id),
-  );
+  return maps.sort(compareMaps);
 }
 
 export async function updateMap(id: string, changes: MapChanges): Promise<CampaignMap> {
@@ -85,4 +85,34 @@ export async function deleteMap(id: string): Promise<void> {
     await deleteLinksForSource('map', id);
     await db.maps.delete(id);
   });
+}
+
+/** Where a map sits among the others, for breadcrumbs and zooming out. */
+export interface MapContext {
+  /** The maps above this one, outermost first. The last one is the zoom-out target. */
+  ancestors: CampaignMap[];
+  /** The pin on the zoom-out target that leads to this map, if there is one. */
+  parentPin?: Pin;
+}
+
+/**
+ * The map's ancestors (see `resolveParentMapId` for the rules), or undefined
+ * if the map doesn't exist.
+ */
+export async function getMapContext(mapId: string): Promise<MapContext | undefined> {
+  const map = await db.maps.get(mapId);
+  if (!map) return undefined;
+
+  const maps = await listMaps(map.campaignId);
+  const linksToMaps = await db.linkIndex
+    .where('[targetKind+targetId]')
+    .between(['map', Dexie.minKey], ['map', Dexie.maxKey])
+    .toArray();
+  const parentOf = makeParentLookup(maps, linksToMaps);
+  const mapsById = new Map(maps.map((m) => [m.id, m]));
+  const ancestors = mapAncestors(mapId, parentOf).flatMap((id) => mapsById.get(id) ?? []);
+
+  const parent = ancestors.at(-1);
+  const parentPin = parent ? pinPointingTo(await db.pins.where('mapId').equals(parent.id).toArray(), mapId) : undefined;
+  return parentPin ? { ancestors, parentPin } : { ancestors };
 }

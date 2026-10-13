@@ -10,6 +10,7 @@ import {
   type LinkKind,
   type LinkVia,
   type Note,
+  type Pin,
 } from './schema';
 
 /** One outgoing link, without the source columns. */
@@ -35,6 +36,20 @@ export function linksFromNote(note: Note): LinkTarget[] {
     const value = note.fields[field.key];
     if (field.type === 'link' && isLinkRef(value)) {
       targets.push({ targetKind: value.kind, targetId: value.id, via: 'field' });
+    }
+  }
+  return targets;
+}
+
+/**
+ * The links a map makes: one per pin that points at a note or map. URL pins
+ * aren't links between records, so they aren't indexed.
+ */
+export function linksFromPins(pins: readonly Pin[]): LinkTarget[] {
+  const targets: LinkTarget[] = [];
+  for (const pin of pins) {
+    if (isLinkRef(pin.target)) {
+      targets.push({ targetKind: pin.target.kind, targetId: pin.target.id, via: 'pin' });
     }
   }
   return targets;
@@ -66,14 +81,37 @@ export async function setLinksForSource(
 }
 
 /**
- * Throws the index away and derives it again from every note. The result must
- * equal what the incremental updates in the repositories produce (invariant 2).
+ * Re-derives the links a map makes from its pins. Must run inside a
+ * transaction over pins and linkIndex.
+ */
+export async function refreshPinLinks(mapId: string): Promise<void> {
+  const pins = await db.pins.where('mapId').equals(mapId).toArray();
+  await setLinksForSource('map', mapId, linksFromPins(pins));
+}
+
+/**
+ * Throws the index away and derives it again from every note and pin. The
+ * result must equal what the incremental updates in the repositories produce
+ * (invariant 2).
  */
 export async function rebuildLinkIndex(): Promise<void> {
-  await db.transaction('rw', db.notes, db.linkIndex, async () => {
+  await db.transaction('rw', db.notes, db.maps, db.pins, db.linkIndex, async () => {
     await db.linkIndex.clear();
     const notes = await db.notes.toArray();
     const entries = notes.flatMap((note) => toEntries('note', note.id, linksFromNote(note)));
+
+    // Deleting a map deletes its pins, so every pin should have a map; any
+    // that don't are skipped, like the incremental updates would.
+    const mapIds = new Set(await db.maps.toCollection().primaryKeys());
+    const pinsByMap = new Map<string, Pin[]>();
+    for (const pin of await db.pins.toArray()) {
+      if (!mapIds.has(pin.mapId)) continue;
+      pinsByMap.set(pin.mapId, [...(pinsByMap.get(pin.mapId) ?? []), pin]);
+    }
+    for (const [mapId, pins] of pinsByMap) {
+      entries.push(...toEntries('map', mapId, linksFromPins(pins)));
+    }
+
     await db.linkIndex.bulkPut(entries);
   });
 }
