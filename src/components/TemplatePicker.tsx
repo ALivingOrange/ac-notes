@@ -56,7 +56,7 @@ export function TemplatePicker({ open, onPick, onClose }: TemplatePickerProps) {
     // Escape is handled by the browser's <dialog>, which then fires `onClose`.
     <dialog
       ref={dialogRef}
-      className="template-picker"
+      className="modal template-picker"
       aria-labelledby="template-picker-title"
       onClose={onClose}
       onKeyDown={handleKeyDown}

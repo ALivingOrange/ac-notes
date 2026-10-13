@@ -19,6 +19,7 @@
   --accent-soft: #dce8fb;
   --danger: #c0392b;
   --broken: #c0392b;
+  --favorite: #d69e00;
   --radius: 6px;
 }
 
@@ -36,6 +37,7 @@
     --accent-soft: #263552;
     --danger: #ef7d70;
     --broken: #ef7d70;
+    --favorite: #f2c94c;
   }
 }
 
@@ -194,10 +196,21 @@ kbd {
   font-size: 0.875rem;
 }
 
-.new-note-button {
+.sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.sidebar-button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.sidebar-button.small-button {
+  padding: 0.35rem 0.75rem;
+  font-size: inherit;
 }
 
 .note-list h2 {
@@ -287,6 +300,24 @@ kbd {
 
 .save-status-failed {
   color: var(--danger);
+}
+
+.favorite-button {
+  border: none;
+  background: none;
+  padding: 0 0.2rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.favorite-button[aria-pressed='true'] {
+  color: var(--favorite);
+}
+
+.favorite-button:hover {
+  color: var(--favorite);
 }
 
 .note-meta {
@@ -490,10 +521,113 @@ button.wikilink {
 }
 
 /* ---------------------------------------------------------------------------
-   Template picker dialog
+   Backlinks
    --------------------------------------------------------------------------- */
 
-.template-picker {
+.backlinks {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.backlinks h2 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+.backlinks .count {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.backlink-group h3 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.75rem 0 0.25rem;
+}
+
+.backlink-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backlink-group li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+}
+
+.backlink-detail {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   Hover previews
+   --------------------------------------------------------------------------- */
+
+/* Width and max-height are mirrored in MarkdownView.tsx for positioning. */
+.hover-card {
+  position: fixed;
+  z-index: 20;
+  width: 22rem;
+  max-height: 18rem;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 0.75rem 0.9rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+  font-size: 0.875rem;
+}
+
+.note-preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.note-preview-fields {
+  margin: 0.4rem 0 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.note-preview-fields div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.note-preview-fields dt {
+  color: var(--text-muted);
+}
+
+.note-preview-fields dt::after {
+  content: ':';
+}
+
+.note-preview-fields dd {
+  margin: 0;
+}
+
+.note-preview .markdown,
+.note-preview .markdown-empty {
+  min-height: 0;
+  margin-top: 0.5rem;
+  padding: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Dialogs: template picker and command palette
+   --------------------------------------------------------------------------- */
+
+.modal {
   padding: 0;
   width: min(30rem, 90vw);
   border: 1px solid var(--border);
@@ -503,12 +637,52 @@ button.wikilink {
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
 }
 
-.template-picker::backdrop {
+.modal::backdrop {
   background: rgb(0 0 0 / 0.35);
 }
 
 .dialog-content {
   padding: 1.25rem;
+}
+
+.command-palette {
+  width: min(38rem, 92vw);
+  margin-top: 12vh;
+}
+
+.command-palette .dialog-content {
+  padding: 0.75rem;
+}
+
+.palette-input {
+  width: 100%;
+  font-size: 1.05rem;
+  padding: 0.5rem 0.65rem;
+}
+
+.palette-results {
+  position: static;
+  width: auto;
+  max-height: 55vh;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.palette-results .suggestion-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-empty {
+  margin: 0.75rem 0.5rem 0;
+  color: var(--text-muted);
+}
+
+.command-palette .dialog-hint {
+  margin: 0.75rem 0.25rem 0;
 }
 
 .template-picker h2 {

@@ -2,6 +2,7 @@
 // LinkIndex, in the same transaction, so the index can't fall out of date.
 
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
+import { forgetNote } from './campaigns';
 import { deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
 import { db, newId, type FieldValue, type Note, type TemplateType } from './schema';
 
@@ -98,12 +99,16 @@ export async function createStubForLink(sourceNoteId: string, name: string): Pro
 }
 
 /**
- * Deletes the note and the links it made. Links from other notes and pins to
- * this note are kept, so they show up as broken instead of disappearing.
+ * Deletes the note and the links it made, and takes it out of the sidebar's
+ * favorites and recents. Links from other notes and pins to this note are
+ * kept, so they show up as broken instead of disappearing.
  */
 export async function deleteNote(id: string): Promise<void> {
-  await db.transaction('rw', db.notes, db.linkIndex, async () => {
+  await db.transaction('rw', db.notes, db.linkIndex, db.campaigns, async () => {
+    const note = await db.notes.get(id);
+    if (!note) return;
     await db.notes.delete(id);
     await deleteLinksForSource('note', id);
+    await forgetNote(note.campaignId, id);
   });
 }

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
-import { getOrCreateFirstCampaign } from '../db/campaigns';
+import { getCampaign, getOrCreateFirstCampaign } from '../db/campaigns';
 import { listMaps } from '../db/maps';
 import { listNotes } from '../db/notes';
 import type { Campaign, CampaignMap, Note } from '../db/schema';
@@ -24,6 +24,11 @@ export function useCampaign(): { campaign?: Campaign; error?: Error } {
     };
   }, []);
   return state;
+}
+
+/** Live view of a campaign (its name, favorites, and recents), starting from `initial`. */
+export function useLiveCampaign(initial: Campaign): Campaign {
+  return useLiveQuery(() => getCampaign(initial.id), [initial.id]) ?? initial;
 }
 
 /** Every note in the campaign, plus the lookups the editor and renderer need. */

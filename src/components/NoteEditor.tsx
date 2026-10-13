@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { setFavoriteNote } from '../db/campaigns';
 import { getBacklinks } from '../db/linkIndex';
 import { createNote, createStubForLink, deleteNote, updateNote } from '../db/notes';
 import {
@@ -15,11 +16,14 @@ import {
 import { useAutosave, type SaveStatus } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib/noteDraft';
+import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, openNote } from '../lib/routes';
 import { toStorage } from '../lib/wikilinks';
+import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor } from './BodyEditor';
 import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
 import { MarkdownView } from './MarkdownView';
+import { NotePreview } from './NotePreview';
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   saved: 'Saved',
@@ -33,13 +37,15 @@ interface NoteEditorProps {
   note: Note;
   lookup: NoteLookup;
   maps: CampaignMap[];
+  /** Whether the note is in the campaign's favorites. */
+  favorite: boolean;
 }
 
 /**
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
-export function NoteEditor({ note, lookup, maps }: NoteEditorProps) {
+export function NoteEditor({ note, lookup, maps, favorite }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex));
   const draftRef = useRef(draft);
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(note.body.trim() === '' ? 'write' : 'preview');
@@ -65,6 +71,13 @@ export function NoteEditor({ note, lookup, maps }: NoteEditorProps) {
     () => maps.map((map) => ({ id: map.id, title: map.title, aliases: [], detail: 'Map' })),
     [maps],
   );
+  const mapsById = useMemo(() => new Map(maps.map((map) => [map.id, map])), [maps]);
+  const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, mapsById), [lookup.notesById, mapsById]);
+
+  function previewFor(noteId: string) {
+    const linked = lookup.notesById.get(noteId);
+    return linked ? <NotePreview note={linked} notesById={lookup.notesById} titleOf={titleOf} /> : null;
+  }
 
   async function createLinkedStub(title: string): Promise<LinkRef> {
     const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
@@ -140,6 +153,16 @@ export function NoteEditor({ note, lookup, maps }: NoteEditorProps) {
         <span className={`save-status save-status-${autosave.status}`} role="status">
           {STATUS_TEXT[autosave.status]}
         </span>
+        <button
+          type="button"
+          className="favorite-button"
+          aria-pressed={favorite}
+          aria-label="Favorite"
+          title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+          onClick={() => void setFavoriteNote(note.campaignId, note.id, !favorite)}
+        >
+          {favorite ? '★' : '☆'}
+        </button>
         <button type="button" className="danger-button" onClick={() => void handleDelete()}>
           Delete
         </button>
@@ -200,9 +223,12 @@ export function NoteEditor({ note, lookup, maps }: NoteEditorProps) {
             body={storedBody}
             notesById={lookup.notesById}
             onBrokenLinkClick={(name) => void followBrokenLink(name)}
+            previewFor={previewFor}
           />
         )}
       </section>
+
+      <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={mapsById} />
     </article>
   );
 }

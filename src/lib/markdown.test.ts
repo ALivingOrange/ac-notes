@@ -10,8 +10,8 @@ const notesById = new Map<string, NamedNote>([
 describe('renderBody', () => {
   it('renders id links with the current title, or with their display text', () => {
     expect(renderBody('Met [[id:volo]] and [[id:volo|the author]].', notesById)).toBe(
-      '<p>Met <a class="wikilink" href="#/note/volo">Volothamp Geddarm</a> and ' +
-        '<a class="wikilink" href="#/note/volo">the author</a>.</p>\n',
+      '<p>Met <a class="wikilink" href="#/note/volo" data-note-id="volo">Volothamp Geddarm</a> and ' +
+        '<a class="wikilink" href="#/note/volo" data-note-id="volo">the author</a>.</p>\n',
     );
     expect(renderBody('[[id:blank]]', notesById)).toContain('>Untitled</a>');
   });

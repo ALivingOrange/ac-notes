@@ -46,7 +46,11 @@ function renderWikilink(link: WikilinkSegment, notesById: ReadonlyMap<string, Na
     );
   }
   const text = link.display ?? (note.title || 'Untitled');
-  return `<a class="wikilink" href="${escape(noteHref(note.id))}">${escape(text)}</a>`;
+  // data-note-id lets the hover preview find the linked note.
+  return (
+    `<a class="wikilink" href="${escape(noteHref(note.id))}" data-note-id="${escape(note.id)}">` +
+    `${escape(text)}</a>`
+  );
 }
 
 md.renderer.rules.wikilink = (tokens, index, _options, env) => {

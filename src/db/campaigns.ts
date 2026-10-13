@@ -1,9 +1,13 @@
-// Campaign repository.
+// Campaign repository. A campaign also keeps the sidebar's favorites and
+// recently opened notes.
 
 import { db, newId, type Campaign } from './schema';
 
+/** How many recently opened notes a campaign remembers. */
+export const RECENT_NOTES_LIMIT = 8;
+
 export async function createCampaign(name: string): Promise<Campaign> {
-  const campaign: Campaign = { id: newId(), name };
+  const campaign: Campaign = { id: newId(), name, favoriteNoteIds: [], recentNoteIds: [] };
   await db.campaigns.add(campaign);
   return campaign;
 }
@@ -32,12 +36,52 @@ export async function getOrCreateFirstCampaign(): Promise<Campaign> {
   });
 }
 
-export async function renameCampaign(id: string, name: string): Promise<Campaign> {
+/** Applies `change` to the stored campaign and saves it, unless it returns the campaign unchanged. */
+async function modifyCampaign(id: string, change: (campaign: Campaign) => Campaign): Promise<Campaign> {
   return db.transaction('rw', db.campaigns, async () => {
     const existing = await db.campaigns.get(id);
     if (!existing) throw new Error(`Campaign not found: ${id}`);
-    const updated: Campaign = { ...existing, name };
-    await db.campaigns.put(updated);
+    const updated = change(existing);
+    if (updated !== existing) await db.campaigns.put(updated);
     return updated;
+  });
+}
+
+export function renameCampaign(id: string, name: string): Promise<Campaign> {
+  return modifyCampaign(id, (campaign) => ({ ...campaign, name }));
+}
+
+/** Moves the note to the front of the campaign's recent notes, dropping the oldest past the limit. */
+export function recordRecentNote(campaignId: string, noteId: string): Promise<Campaign> {
+  return modifyCampaign(campaignId, (campaign) => {
+    if (campaign.recentNoteIds[0] === noteId) return campaign;
+    const others = campaign.recentNoteIds.filter((id) => id !== noteId);
+    return { ...campaign, recentNoteIds: [noteId, ...others].slice(0, RECENT_NOTES_LIMIT) };
+  });
+}
+
+/** Stars or un-stars a note. Doing it twice has the same effect as once. */
+export function setFavoriteNote(campaignId: string, noteId: string, favorite: boolean): Promise<Campaign> {
+  return modifyCampaign(campaignId, (campaign) => {
+    const isFavorite = campaign.favoriteNoteIds.includes(noteId);
+    if (isFavorite === favorite) return campaign;
+    const favoriteNoteIds = favorite
+      ? [...campaign.favoriteNoteIds, noteId]
+      : campaign.favoriteNoteIds.filter((id) => id !== noteId);
+    return { ...campaign, favoriteNoteIds };
+  });
+}
+
+/**
+ * Takes a deleted note out of the favorites and recents. Must run inside a
+ * transaction over campaigns.
+ */
+export async function forgetNote(campaignId: string, noteId: string): Promise<void> {
+  const campaign = await db.campaigns.get(campaignId);
+  if (!campaign) return;
+  await db.campaigns.put({
+    ...campaign,
+    favoriteNoteIds: campaign.favoriteNoteIds.filter((id) => id !== noteId),
+    recentNoteIds: campaign.recentNoteIds.filter((id) => id !== noteId),
   });
 }

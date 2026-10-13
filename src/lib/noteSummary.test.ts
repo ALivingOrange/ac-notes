@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import type { CampaignMap, Note } from '../db/schema';
+import { bodyToPlainText, fieldTexts, firstBodyLine, makeTitleLookup, noteSummary } from './noteSummary';
+
+function note(overrides: Partial<Note>): Note {
+  return {
+    id: 'n',
+    campaignId: 'c',
+    title: '',
+    aliases: [],
+    template: 'blank',
+    fields: {},
+    body: '',
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  };
+}
+
+const city = note({ id: 'city', title: 'Waterdeep', template: 'location' });
+const notesById = new Map([[city.id, city]]);
+const cityMap: CampaignMap = { id: 'map', campaignId: 'c', title: 'Sword Coast', imageBlobId: 'img', createdAt: 1, updatedAt: 1 };
+const titleOf = makeTitleLookup(notesById, new Map([[cityMap.id, cityMap]]));
+
+describe('note summaries', () => {
+  it('lists filled-in fields in template order, with current titles for links', () => {
+    const volo = note({
+      template: 'npc',
+      fields: { status: ' Alive ', faction: { kind: 'note', id: 'deleted' }, location: { kind: 'note', id: 'city' } },
+    });
+    expect(fieldTexts(volo, titleOf)).toEqual([
+      { label: 'Location', text: 'Waterdeep' },
+      { label: 'Status', text: 'Alive' },
+    ]);
+    expect(noteSummary(volo, titleOf, notesById)).toBe('Location: Waterdeep · Status: Alive');
+
+    const district = note({ template: 'location', fields: { regionMap: { kind: 'map', id: 'map' } } });
+    expect(noteSummary(district, titleOf, notesById)).toBe('Region map: Sword Coast');
+  });
+
+  it('falls back to the first line of the body, with wikilinks as their text and markdown stripped', () => {
+    const session = note({ body: '\n\n## Arrived in [[id:city]]\nMet [[id:gone]].' });
+    expect(noteSummary(session, titleOf, notesById)).toBe('Arrived in Waterdeep');
+    expect(bodyToPlainText('[[id:city|the city]], [[id:gone]], [[Unknown]]', notesById)).toBe(
+      'the city, deleted note, Unknown',
+    );
+    expect(firstBodyLine('- **Bold** `code` item', notesById)).toBe('Bold code item');
+    expect(noteSummary(note({}), titleOf, notesById)).toBe('');
+  });
+});

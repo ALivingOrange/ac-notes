@@ -1,4 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect } from 'react';
+import { recordRecentNote } from '../db/campaigns';
 import { getNote } from '../db/notes';
 import type { CampaignMap } from '../db/schema';
 import type { NoteLookup } from '../hooks/useCampaignData';
@@ -8,12 +10,20 @@ interface NotePageProps {
   noteId: string;
   lookup: NoteLookup;
   maps: CampaignMap[];
+  favoriteNoteIds: readonly string[];
 }
 
-export function NotePage({ noteId, lookup, maps }: NotePageProps) {
+export function NotePage({ noteId, lookup, maps, favoriteNoteIds }: NotePageProps) {
   // Read the note directly (not from `lookup`), so a note that was just
   // created opens immediately instead of waiting for the list to refresh.
   const note = useLiveQuery(async () => (await getNote(noteId)) ?? null, [noteId]);
+
+  // Once the note is found, it goes to the top of the sidebar's recent list.
+  const foundId = note?.id;
+  const campaignId = note?.campaignId;
+  useEffect(() => {
+    if (foundId && campaignId) void recordRecentNote(campaignId, foundId);
+  }, [foundId, campaignId]);
 
   if (note === undefined) return <p className="page-message">Loading…</p>;
   if (note === null) {
@@ -24,5 +34,13 @@ export function NotePage({ noteId, lookup, maps }: NotePageProps) {
       </div>
     );
   }
-  return <NoteEditor key={note.id} note={note} lookup={lookup} maps={maps} />;
+  return (
+    <NoteEditor
+      key={note.id}
+      note={note}
+      lookup={lookup}
+      maps={maps}
+      favorite={favoriteNoteIds.includes(note.id)}
+    />
+  );
 }

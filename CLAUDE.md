@@ -19,7 +19,7 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - **LinkRef**: `{ kind: 'note' | 'map', id: string }` — links are stored by **id**, never by title
 - **LinkIndex**: derived table (sourceKind, sourceId, targetKind, targetId, via: `wikilink|field|pin`).
   Rebuilt from a note/map/pin whenever it is saved. Never edited directly.
-- **Campaign**: id, name
+- **Campaign**: id, name, favoriteNoteIds[], recentNoteIds[] (most recent first, max 8; both shown in the sidebar)
 
 ## Invariants (never break these; write tests for them)
 1. Links are stored by id. Renaming a note never breaks links; displayed text updates everywhere.

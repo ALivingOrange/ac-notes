@@ -32,6 +32,10 @@ export function isLinkRef(value: unknown): value is LinkRef {
 export interface Campaign {
   id: string;
   name: string;
+  /** Notes starred by the user, shown in the sidebar. Order doesn't matter (shown by title). */
+  favoriteNoteIds: string[];
+  /** Recently opened notes, most recent first, at most RECENT_NOTES_LIMIT. */
+  recentNoteIds: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -177,8 +181,9 @@ export class AppDB extends Dexie {
   declare images: Table<StoredImage, string>;
   declare linkIndex: Table<LinkIndexEntry, LinkIndexKey>;
 
-  constructor() {
-    super('ac-notes');
+  /** `name` is only changed by tests that need a separate database. */
+  constructor(name = 'ac-notes') {
+    super(name);
     this.version(1).stores({
       campaigns: 'id',
       notes: 'id, campaignId, [campaignId+template], updatedAt',
@@ -191,6 +196,19 @@ export class AppDB extends Dexie {
       linkIndex:
         '[sourceKind+sourceId+via+targetKind+targetId], [sourceKind+sourceId], [targetKind+targetId]',
     });
+    // Version 2 adds favorites and recents to campaigns (not indexed, so the
+    // stores stay the same). Existing campaigns start with empty lists.
+    this.version(2)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table<Campaign, string>('campaigns')
+          .toCollection()
+          .modify((campaign) => {
+            campaign.favoriteNoteIds ??= [];
+            campaign.recentNoteIds ??= [];
+          }),
+      );
   }
 }
 

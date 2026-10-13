@@ -1,6 +1,8 @@
-// Fuzzy search over titles and aliases. Used by the `[[` autocomplete and the
-// link-field picker. Ranking is deterministic: same items and query → same order.
+// Fuzzy search over titles and aliases (used by the `[[` autocomplete and the
+// link-field picker), plus field values (used by the command palette).
+// Ranking is deterministic: same items and query → same order.
 
+import type { FieldText } from './noteSummary';
 import { normalizeName } from './wikilinks';
 
 export interface Searchable {
@@ -94,4 +96,66 @@ export function hasExactName(items: readonly Searchable[], query: string): boole
       normalizeName(item.title) === normalizedQuery ||
       item.aliases.some((alias) => normalizeName(alias) === normalizedQuery),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Command palette search: names first, then field values
+// ---------------------------------------------------------------------------
+
+export interface FieldSearchable extends Searchable {
+  /** Field values as text, in template order. */
+  fields: readonly FieldText[];
+}
+
+export interface FieldSearchResult<T extends FieldSearchable> {
+  item: T;
+  /** The title, alias, or field value that matched best. */
+  matchedName: string;
+  matchedBy: 'title' | 'alias' | 'field';
+  /** Label of the matching field, when matchedBy is 'field'. */
+  matchedField?: string;
+  score: number;
+}
+
+/** Field values only match on a word start or substring; scattered letters would match too much. */
+const MIN_FIELD_SCORE = 400;
+
+/** The item's best-matching field value. The earlier field wins a tie. */
+function bestFieldMatch<T extends FieldSearchable>(query: string, item: T): FieldSearchResult<T> | undefined {
+  let best: FieldSearchResult<T> | undefined;
+  for (const field of item.fields) {
+    const score = scoreName(query, normalizeName(field.text));
+    if (score >= MIN_FIELD_SCORE && score > (best?.score ?? 0)) {
+      best = { item, matchedName: field.text, matchedBy: 'field', matchedField: field.label, score };
+    }
+  }
+  return best;
+}
+
+/**
+ * Searches titles, aliases, and field values. Every title or alias match ranks
+ * above every field match, so typing a note's exact name always puts it first.
+ * Within each group, results are ordered like `searchByName`. An empty query
+ * returns nothing.
+ */
+export function searchWithFields<T extends FieldSearchable>(
+  items: readonly T[],
+  query: string,
+  limit = 20,
+): FieldSearchResult<T>[] {
+  const normalizedQuery = normalizeName(query);
+  if (normalizedQuery === '') return [];
+
+  const nameResults: FieldSearchResult<T>[] = searchByName(items, query, Infinity);
+  const matchedIds = new Set(nameResults.map((result) => result.item.id));
+
+  const fieldResults: FieldSearchResult<T>[] = [];
+  for (const item of items) {
+    if (matchedIds.has(item.id)) continue;
+    const match = bestFieldMatch(normalizedQuery, item);
+    if (match) fieldResults.push(match);
+  }
+  fieldResults.sort((a, b) => b.score - a.score || compareTitles(a.item, b.item));
+
+  return [...nameResults, ...fieldResults].slice(0, limit);
 }

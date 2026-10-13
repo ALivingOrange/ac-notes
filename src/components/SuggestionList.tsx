@@ -19,6 +19,8 @@ interface SuggestionListProps {
   activeIndex: number;
   onPick: (index: number) => void;
   onHover: (index: number) => void;
+  /** Extra class, e.g. to show the list inline instead of as a dropdown. */
+  className?: string;
   style?: CSSProperties;
 }
 
@@ -26,7 +28,7 @@ interface SuggestionListProps {
  * A dropdown of choices. The input that owns it handles the keyboard and
  * points `aria-activedescendant` at `optionId(id, activeIndex)`.
  */
-export function SuggestionList({ id, suggestions, activeIndex, onPick, onHover, style }: SuggestionListProps) {
+export function SuggestionList({ id, suggestions, activeIndex, onPick, onHover, className, style }: SuggestionListProps) {
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -34,7 +36,13 @@ export function SuggestionList({ id, suggestions, activeIndex, onPick, onHover, 
   }, [activeIndex]);
 
   return (
-    <ul ref={listRef} id={id} role="listbox" className="suggestions" style={style}>
+    <ul
+      ref={listRef}
+      id={id}
+      role="listbox"
+      className={className ? `suggestions ${className}` : 'suggestions'}
+      style={style}
+    >
       {suggestions.map((suggestion, index) => (
         <li
           key={suggestion.key}
