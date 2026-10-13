@@ -32,19 +32,22 @@ describe('note summaries', () => {
       { label: 'Location', text: 'Waterdeep' },
       { label: 'Status', text: 'Alive' },
     ]);
-    expect(noteSummary(volo, titleOf, notesById)).toBe('Location: Waterdeep · Status: Alive');
+    expect(noteSummary(volo, titleOf)).toBe('Location: Waterdeep · Status: Alive');
 
     const district = note({ template: 'location', fields: { regionMap: { kind: 'map', id: 'map' } } });
-    expect(noteSummary(district, titleOf, notesById)).toBe('Region map: Sword Coast');
+    expect(noteSummary(district, titleOf)).toBe('Region map: Sword Coast');
   });
 
   it('falls back to the first line of the body, with wikilinks as their text and markdown stripped', () => {
     const session = note({ body: '\n\n## Arrived in [[id:city]]\nMet [[id:gone]].' });
-    expect(noteSummary(session, titleOf, notesById)).toBe('Arrived in Waterdeep');
-    expect(bodyToPlainText('[[id:city|the city]], [[id:gone]], [[Unknown]]', notesById)).toBe(
+    expect(noteSummary(session, titleOf)).toBe('Arrived in Waterdeep');
+    expect(bodyToPlainText('[[id:city|the city]], [[id:gone]], [[Unknown]]', titleOf)).toBe(
       'the city, deleted note, Unknown',
     );
-    expect(firstBodyLine('- **Bold** `code` item', notesById)).toBe('Bold code item');
-    expect(noteSummary(note({}), titleOf, notesById)).toBe('');
+    expect(bodyToPlainText('[[map:map]], [[map:map|the coast]], [[map:gone]]', titleOf)).toBe(
+      'Sword Coast, the coast, deleted map',
+    );
+    expect(firstBodyLine('- **Bold** `code` item', titleOf)).toBe('Bold code item');
+    expect(noteSummary(note({}), titleOf)).toBe('');
   });
 });

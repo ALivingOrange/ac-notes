@@ -31,11 +31,13 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 6. Every user edit autosaves (debounced ~500ms). There is no save button.
 
 ## Wikilink syntax
-- `[[Title]]` and `[[Title|display text]]`, matched against titles **and aliases** (case-insensitive).
-- In storage, body text keeps `[[id:<uuid>|display]]`; the editor shows/accepts titles and converts.
+- `[[Title]]` and `[[Title|display text]]`, matched against note titles, map titles, **and note aliases** (case-insensitive).
+  If names collide, a note title beats a map title, which beats an alias; then the oldest wins.
+- In storage, body text keeps `[[id:<uuid>|display]]` for notes and `[[map:<uuid>|display]]` for maps (the prefix
+  keeps LinkIndex derivable without a lookup); the editor shows/accepts titles and converts.
   The `|display` part is only stored when the user wrote display text, so plain links always show the
   current title. A `[[Title]]` that matches nothing is stored as typed and renders as broken.
-- Unknown `[[Thing]]` → clicking creates a `blank` stub note titled "Thing".
+- Unknown `[[Thing]]` → clicking creates a `blank` stub note titled "Thing" (unless it now matches a map or note).
 
 ## Templates (fixed for MVP)
 - npc: location (link), faction (link), status (text)

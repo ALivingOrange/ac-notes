@@ -39,18 +39,29 @@ export interface NoteLookup {
   /** Sorted by title. */
   notes: Note[];
   notesById: Map<string, Note>;
+  mapsById: Map<string, CampaignMap>;
+  /** Resolves `[[Name]]` against note titles, map titles, and note aliases. */
   nameIndex: NameIndex;
 }
 
-/** Live view of the campaign's notes; undefined while the first load runs. */
-export function useNoteLookup(campaignId: string): NoteLookup | undefined {
+/** Live view of the campaign's notes (and the given maps); undefined while the first load runs. */
+export function useNoteLookup(campaignId: string, maps: readonly CampaignMap[]): NoteLookup | undefined {
   const notes = useLiveQuery(() => listNotes(campaignId), [campaignId]);
   return useMemo(
-    () => notes && { notes, notesById: new Map(notes.map((note) => [note.id, note])), nameIndex: buildNameIndex(notes) },
-    [notes],
+    () =>
+      notes && {
+        notes,
+        notesById: new Map(notes.map((note) => [note.id, note])),
+        mapsById: new Map(maps.map((map) => [map.id, map])),
+        nameIndex: buildNameIndex(notes, maps),
+      },
+    [notes, maps],
   );
 }
 
+// Stable while the maps load, so the lookup above isn't rebuilt on every render.
+const NO_MAPS: CampaignMap[] = [];
+
 export function useMaps(campaignId: string): CampaignMap[] {
-  return useLiveQuery(() => listMaps(campaignId), [campaignId], []);
+  return useLiveQuery(() => listMaps(campaignId), [campaignId], NO_MAPS);
 }

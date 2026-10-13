@@ -18,11 +18,12 @@ import type { NoteLookup } from '../hooks/useCampaignData';
 import { isUnwrittenBody } from '../lib/automation';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib/noteDraft';
 import { makeTitleLookup } from '../lib/noteSummary';
-import { goHome, openNote } from '../lib/routes';
+import { goHome, openMap, openNote } from '../lib/routes';
 import { toStorage } from '../lib/wikilinks';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor } from './BodyEditor';
 import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
+import { MapPreview } from './MapPreview';
 import { MarkdownView } from './MarkdownView';
 import { NotePreview } from './NotePreview';
 import { SaveStatusText } from './SaveStatusText';
@@ -43,7 +44,7 @@ interface NoteEditorProps {
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
 export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: NoteEditorProps) {
-  const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex));
+  const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex, lookup.mapsById));
   const draftRef = useRef(draft);
   // Notes open ready to read, unless nothing has been written in them yet.
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
@@ -69,12 +70,15 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
     () => maps.map((map) => ({ id: map.id, title: map.title, aliases: [], detail: 'Map' })),
     [maps],
   );
-  const mapsById = useMemo(() => new Map(maps.map((map) => [map.id, map])), [maps]);
-  const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, mapsById), [lookup.notesById, mapsById]);
+  const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, lookup.mapsById), [lookup.notesById, lookup.mapsById]);
 
-  function previewFor(noteId: string) {
-    const linked = lookup.notesById.get(noteId);
-    return linked ? <NotePreview note={linked} notesById={lookup.notesById} titleOf={titleOf} /> : null;
+  function previewFor(target: LinkRef) {
+    if (target.kind === 'map') {
+      const linked = lookup.mapsById.get(target.id);
+      return linked ? <MapPreview map={linked} /> : null;
+    }
+    const linked = lookup.notesById.get(target.id);
+    return linked ? <NotePreview note={linked} notesById={lookup.notesById} mapsById={lookup.mapsById} titleOf={titleOf} /> : null;
   }
 
   async function createLinkedStub(title: string): Promise<LinkRef> {
@@ -86,7 +90,8 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
     // Save first, so the stored body has the link that is about to be resolved.
     await autosave.flush();
     const target = await createStubForLink(note.id, name);
-    openNote(target.id);
+    if (target.kind === 'map') openMap(target.id);
+    else openNote(target.id);
   }
 
   async function toggleSession() {
@@ -233,19 +238,21 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
             value={draft.bodyText}
             onChange={(bodyText) => change({ bodyText })}
             notes={lookup.notes}
+            maps={maps}
             nameIndex={lookup.nameIndex}
           />
         ) : (
           <MarkdownView
             body={storedBody}
             notesById={lookup.notesById}
+            mapsById={lookup.mapsById}
             onBrokenLinkClick={(name) => void followBrokenLink(name)}
             previewFor={previewFor}
           />
         )}
       </section>
 
-      <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={mapsById} />
+      <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
     </article>
   );
 }

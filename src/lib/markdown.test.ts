@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { renderBody } from './markdown';
-import type { NamedNote } from './wikilinks';
+import type { NamedMap, NamedNote } from './wikilinks';
 
 const notesById = new Map<string, NamedNote>([
   ['volo', { id: 'volo', title: 'Volothamp Geddarm', aliases: [], createdAt: 1 }],
   ['blank', { id: 'blank', title: '', aliases: [], createdAt: 2 }],
 ]);
+
+const mapsById = new Map<string, NamedMap>([['coast', { id: 'coast', title: 'Sword Coast', createdAt: 1 }]]);
 
 describe('renderBody', () => {
   it('renders id links with the current title, or with their display text', () => {
@@ -14,6 +16,19 @@ describe('renderBody', () => {
         '<a class="wikilink" href="#/note/volo" data-note-id="volo">the author</a>.</p>\n',
     );
     expect(renderBody('[[id:blank]]', notesById)).toContain('>Untitled</a>');
+  });
+
+  it('renders map links as links to the map', () => {
+    expect(renderBody('See [[map:coast]] or [[map:coast|the coast]].', notesById, mapsById)).toBe(
+      '<p>See <a class="wikilink wikilink-map" href="#/map/coast" data-map-id="coast">Sword Coast</a> or ' +
+        '<a class="wikilink wikilink-map" href="#/map/coast" data-map-id="coast">the coast</a>.</p>\n',
+    );
+  });
+
+  it('renders links to deleted maps as broken', () => {
+    const html = renderBody('[[map:gone]] and [[map:gone|the old map]]', notesById, mapsById);
+    expect(html).toContain('<span class="wikilink wikilink-broken wikilink-missing" title="The linked map was deleted.">deleted map</span>');
+    expect(html).toContain('>the old map</span>');
   });
 
   it('renders unresolved and deleted links as broken instead of failing', () => {

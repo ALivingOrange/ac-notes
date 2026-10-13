@@ -3,7 +3,7 @@
 
 import type { NoteChanges } from '../db/notes';
 import type { FieldValue, Note, TemplateType } from '../db/schema';
-import { toEditor, toStorage, type NamedNote, type NameIndex } from './wikilinks';
+import { toEditor, toStorage, type NamedMap, type NamedNote, type NameIndex } from './wikilinks';
 
 export interface NoteDraft {
   title: string;
@@ -30,13 +30,18 @@ export function parseAliases(text: string): string[] {
   return aliases;
 }
 
-export function draftFromNote(note: Note, notesById: ReadonlyMap<string, NamedNote>, index: NameIndex): NoteDraft {
+export function draftFromNote(
+  note: Note,
+  notesById: ReadonlyMap<string, NamedNote>,
+  index: NameIndex,
+  mapsById: ReadonlyMap<string, NamedMap> = new Map(),
+): NoteDraft {
   return {
     title: note.title,
     aliasesText: note.aliases.join(', '),
     template: note.template,
     fields: note.fields,
-    bodyText: toEditor(note.body, notesById, index),
+    bodyText: toEditor(note.body, notesById, index, mapsById),
   };
 }
 

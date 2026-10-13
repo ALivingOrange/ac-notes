@@ -200,6 +200,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
             pins={pins}
             parent={parent ? { image: parentImage, pin: context?.parentPin } : undefined}
             notesById={lookup.notesById}
+            mapsById={mapsById}
             titleOf={titleOf}
             targetOptions={targetOptions}
             mapLocationTitle={mapLocation ? mapLocation.title || 'Untitled' : undefined}

@@ -8,6 +8,7 @@ import {
   toEditor,
   toStorage,
   wikilinkFor,
+  type NamedMap,
   type NamedNote,
 } from './wikilinks';
 
@@ -15,19 +16,34 @@ function note(id: string, title: string, aliases: string[] = [], createdAt = 1):
   return { id, title, aliases, createdAt };
 }
 
-function lookups(notes: NamedNote[]) {
-  return { index: buildNameIndex(notes), notesById: new Map(notes.map((n) => [n.id, n])) };
+function map(id: string, title: string, createdAt = 1): NamedMap {
+  return { id, title, createdAt };
+}
+
+function lookups(notes: NamedNote[], maps: NamedMap[] = []) {
+  return {
+    index: buildNameIndex(notes, maps),
+    notesById: new Map(notes.map((n) => [n.id, n])),
+    mapsById: new Map(maps.map((m) => [m.id, m])),
+  };
+}
+
+/** What the `[[` autocomplete passes for a note. */
+function asNote(n: NamedNote) {
+  return { kind: 'note' as const, id: n.id, title: n.title };
 }
 
 describe('parseBody / serializeBody', () => {
-  it('splits text and the three kinds of link', () => {
-    expect(parseBody('Met [[Volo]] at [[id:abc|the inn]]. See [[id:def]] and [[Volo|him]].')).toEqual([
+  it('splits text and the kinds of link', () => {
+    expect(parseBody('Met [[Volo]] at [[id:abc|the inn]]. See [[id:def]], [[map:m1|the map]] and [[Volo|him]].')).toEqual([
       { type: 'text', text: 'Met ' },
       { type: 'titleLink', title: 'Volo' },
       { type: 'text', text: ' at ' },
-      { type: 'idLink', id: 'abc', display: 'the inn' },
+      { type: 'idLink', kind: 'note', id: 'abc', display: 'the inn' },
       { type: 'text', text: '. See ' },
-      { type: 'idLink', id: 'def' },
+      { type: 'idLink', kind: 'note', id: 'def' },
+      { type: 'text', text: ', ' },
+      { type: 'idLink', kind: 'map', id: 'm1', display: 'the map' },
       { type: 'text', text: ' and ' },
       { type: 'titleLink', title: 'Volo', display: 'him' },
       { type: 'text', text: '.' },
@@ -40,6 +56,7 @@ describe('parseBody / serializeBody', () => {
     '[[Volo]]',
     '[[ Volo ]] keeps its spaces',
     '[[id:3f2a|Display text]] then [[id:3f2a]]',
+    '[[map:3f2a|Display text]] then [[map:3f2a]]',
     'Unclosed [[Volo and [[Volo|',
     'Empty parts [[]] and [[Volo|]] are plain text',
     'Nested [[[Volo]]] brackets',
@@ -54,9 +71,9 @@ describe('resolving names', () => {
   it('matches titles and aliases case-insensitively, ignoring outer spaces', () => {
     const index = buildNameIndex([note('volo', 'Volothamp Geddarm', ['Volo', 'The Writer'])]);
 
-    expect(resolveName(index, 'volothamp geddarm')).toEqual({ id: 'volo', matchedBy: 'title' });
-    expect(resolveName(index, '  VOLO ')).toEqual({ id: 'volo', matchedBy: 'alias' });
-    expect(resolveName(index, 'the writer')).toEqual({ id: 'volo', matchedBy: 'alias' });
+    expect(resolveName(index, 'volothamp geddarm')).toEqual({ kind: 'note', id: 'volo', matchedBy: 'title' });
+    expect(resolveName(index, '  VOLO ')).toEqual({ kind: 'note', id: 'volo', matchedBy: 'alias' });
+    expect(resolveName(index, 'the writer')).toEqual({ kind: 'note', id: 'volo', matchedBy: 'alias' });
     expect(resolveName(index, 'Vol')).toBeUndefined();
   });
 
@@ -68,6 +85,27 @@ describe('resolving names', () => {
     ];
     expect(resolveName(buildNameIndex(notes), 'guard')?.id).toBe('older-guard');
     expect(resolveName(buildNameIndex([...notes].reverse()), 'guard')?.id).toBe('older-guard');
+  });
+});
+
+describe('resolving names to maps', () => {
+  it('matches map titles too', () => {
+    const index = buildNameIndex([note('volo', 'Volo')], [map('coast', 'Sword Coast')]);
+    expect(resolveName(index, ' sword coast ')).toEqual({ kind: 'map', id: 'coast', matchedBy: 'title' });
+  });
+
+  it('picks the same record every time when names collide: note title, then map title, then alias', () => {
+    const notes = [note('captain', 'Captain Rhee', ['Waterdeep'], 1), note('city', 'Waterdeep', [], 20)];
+    const maps = [map('city-map', 'Waterdeep', 5), map('old-map', 'Docks', 1), map('docks-note-map', 'Captain Rhee', 1)];
+
+    expect(resolveName(buildNameIndex(notes, maps), 'waterdeep')).toMatchObject({ kind: 'note', id: 'city' });
+    expect(resolveName(buildNameIndex(notes.slice(1), maps), 'waterdeep')).toMatchObject({ kind: 'note', id: 'city' });
+    expect(resolveName(buildNameIndex(notes, maps), 'captain rhee')).toMatchObject({ kind: 'note', id: 'captain' });
+
+    // A map title beats a note's alias.
+    const aliasOnly = [note('captain', 'Captain Rhee', ['Waterdeep'], 1)];
+    expect(resolveName(buildNameIndex(aliasOnly, maps), 'waterdeep')).toMatchObject({ kind: 'map', id: 'city-map' });
+    expect(resolveName(buildNameIndex(aliasOnly, [...maps].reverse()), 'waterdeep')).toMatchObject({ kind: 'map', id: 'city-map' });
   });
 });
 
@@ -99,6 +137,26 @@ describe('toStorage / toEditor', () => {
     expect(toEditor(stored, notesById, index)).toBe(stored);
   });
 
+  it('stores links to maps with a map: prefix, and shows them by title', () => {
+    const { index, notesById, mapsById } = lookups(notes, [map('coast', 'Sword Coast')]);
+    const stored = toStorage('Sail the [[sword coast]] or see [[Sword Coast|the map]].', index);
+
+    expect(stored).toBe('Sail the [[map:coast]] or see [[map:coast|the map]].');
+    expect(toEditor(stored, notesById, index, mapsById)).toBe('Sail the [[Sword Coast]] or see [[Sword Coast|the map]].');
+    // A map that was deleted (or a caller that has no maps) keeps the id form.
+    expect(toEditor('[[map:gone]]', notesById, index, mapsById)).toBe('[[map:gone]]');
+    expect(toEditor(stored, notesById, index)).toBe(stored);
+  });
+
+  it('keeps the id form for a map whose title would resolve to a note', () => {
+    const { index, notesById, mapsById } = lookups([note('city', 'Waterdeep')], [map('city-map', 'Waterdeep'), map('odd', 'map:odd')]);
+    const stored = '[[id:city]] [[map:city-map]] [[map:odd]]';
+
+    const editorText = toEditor(stored, notesById, index, mapsById);
+    expect(editorText).toBe('[[Waterdeep]] [[map:city-map]] [[map:odd]]');
+    expect(toStorage(editorText, index)).toBe(stored);
+  });
+
   it('round-trips stored bodies, even when titles collide or contain link syntax', () => {
     const tricky = [
       ...notes,
@@ -119,10 +177,17 @@ describe('toStorage / toEditor', () => {
   it('inserts the id form from autocomplete when the title would resolve elsewhere', () => {
     const guards = [note('guard-1', 'Guard', [], 1), note('guard-2', 'Guard', [], 2)];
     const { index } = lookups(guards);
-    expect(wikilinkFor(guards[0]!, index)).toBe('[[Guard]]');
-    expect(wikilinkFor(guards[1]!, index)).toBe('[[id:guard-2]]');
-    expect(wikilinkFor(guards[1]!, index, 'the other one')).toBe('[[id:guard-2|the other one]]');
-    expect(wikilinkFor(guards[0]!, index, 'bad [display]')).toBe('[[Guard]]');
+    expect(wikilinkFor(asNote(guards[0]!), index)).toBe('[[Guard]]');
+    expect(wikilinkFor(asNote(guards[1]!), index)).toBe('[[id:guard-2]]');
+    expect(wikilinkFor(asNote(guards[1]!), index, 'the other one')).toBe('[[id:guard-2|the other one]]');
+    expect(wikilinkFor(asNote(guards[0]!), index, 'bad [display]')).toBe('[[Guard]]');
+  });
+
+  it('inserts map links by title, or as map:<id> when a note has the same title', () => {
+    const { index } = lookups([note('city', 'Waterdeep')], [map('coast', 'Sword Coast'), map('city-map', 'Waterdeep')]);
+    expect(wikilinkFor({ kind: 'map', id: 'coast', title: 'Sword Coast' }, index)).toBe('[[Sword Coast]]');
+    expect(wikilinkFor({ kind: 'map', id: 'city-map', title: 'Waterdeep' }, index)).toBe('[[map:city-map]]');
+    expect(wikilinkFor({ kind: 'map', id: 'city-map', title: 'Waterdeep' }, index, 'the map')).toBe('[[map:city-map|the map]]');
   });
 });
 

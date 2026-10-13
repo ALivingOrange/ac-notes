@@ -78,8 +78,8 @@ interface CampaignViewProps {
 function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: CampaignViewProps) {
   const route = useRoute();
   const campaign = useLiveCampaign(initialCampaign);
-  const lookup = useNoteLookup(campaign.id);
   const maps = useMaps(campaign.id);
+  const lookup = useNoteLookup(campaign.id, maps);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mapDialog, setMapDialog] = useState<MapDialogState | null>(null);

@@ -3,11 +3,12 @@
 // to insert into the page.
 
 import MarkdownIt, { type Env, type StateInline } from 'markdown-it';
-import { noteHref } from './routes';
-import { matchWikilinkAt, type NamedNote, type WikilinkSegment } from './wikilinks';
+import { mapHref, noteHref } from './routes';
+import { matchWikilinkAt, type NamedMap, type NamedNote, type WikilinkSegment } from './wikilinks';
 
 interface RenderEnv extends Env {
   notesById: ReadonlyMap<string, NamedNote>;
+  mapsById: ReadonlyMap<string, NamedMap>;
 }
 
 const md = new MarkdownIt({ html: false, linkify: false });
@@ -28,7 +29,15 @@ function wikilinkRule(state: StateInline, silent: boolean): boolean {
 }
 md.inline.ruler.before('link', 'wikilink', wikilinkRule);
 
-function renderWikilink(link: WikilinkSegment, notesById: ReadonlyMap<string, NamedNote>): string {
+/** A link to a record that was deleted. It stays in the text, marked as broken. */
+function renderMissing(text: string, kind: 'note' | 'map'): string {
+  return (
+    `<span class="wikilink wikilink-broken wikilink-missing" title="The linked ${kind} was deleted.">` +
+    `${escape(text)}</span>`
+  );
+}
+
+function renderWikilink(link: WikilinkSegment, env: RenderEnv): string {
   if (link.type === 'titleLink') {
     // Not linked to a note yet. Clicking it creates (or finds) the note.
     const name = link.title.trim();
@@ -38,13 +47,18 @@ function renderWikilink(link: WikilinkSegment, notesById: ReadonlyMap<string, Na
     );
   }
 
-  const note = notesById.get(link.id);
-  if (!note) {
+  if (link.kind === 'map') {
+    const map = env.mapsById.get(link.id);
+    if (!map) return renderMissing(link.display ?? 'deleted map', 'map');
     return (
-      `<span class="wikilink wikilink-broken wikilink-missing" title="The linked note was deleted.">` +
-      `${escape(link.display ?? 'deleted note')}</span>`
+      // data-map-id lets the hover preview find the linked map.
+      `<a class="wikilink wikilink-map" href="${escape(mapHref(map.id))}" data-map-id="${escape(map.id)}">` +
+      `${escape(link.display ?? (map.title || 'Untitled'))}</a>`
     );
   }
+
+  const note = env.notesById.get(link.id);
+  if (!note) return renderMissing(link.display ?? 'deleted note', 'note');
   const text = link.display ?? (note.title || 'Untitled');
   // data-note-id lets the hover preview find the linked note.
   return (
@@ -55,8 +69,7 @@ function renderWikilink(link: WikilinkSegment, notesById: ReadonlyMap<string, Na
 
 md.renderer.rules.wikilink = (tokens, index, _options, env) => {
   const link = tokens[index]?.meta?.link as WikilinkSegment | undefined;
-  const notesById = (env as RenderEnv | undefined)?.notesById ?? new Map();
-  return link ? renderWikilink(link, notesById) : '';
+  return link ? renderWikilink(link, env as RenderEnv) : '';
 };
 
 // Ordinary markdown links open in a new tab instead of replacing the app.
@@ -66,7 +79,11 @@ md.renderer.rules.link_open = (tokens, index, options, _env, renderer) => {
   return renderer.renderToken(tokens, index, options);
 };
 
-export function renderBody(storedBody: string, notesById: ReadonlyMap<string, NamedNote>): string {
-  const env: RenderEnv = { notesById };
+export function renderBody(
+  storedBody: string,
+  notesById: ReadonlyMap<string, NamedNote>,
+  mapsById: ReadonlyMap<string, NamedMap> = new Map(),
+): string {
+  const env: RenderEnv = { notesById, mapsById };
   return md.render(storedBody, env);
 }

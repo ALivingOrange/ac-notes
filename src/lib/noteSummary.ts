@@ -43,21 +43,20 @@ export function fieldTexts(note: Note, titleOf: TitleLookup): FieldText[] {
 }
 
 /** A stored body with every wikilink replaced by the text it shows. */
-export function bodyToPlainText(storedBody: string, notesById: ReadonlyMap<string, NamedNote>): string {
+export function bodyToPlainText(storedBody: string, titleOf: TitleLookup): string {
   return parseBody(storedBody)
     .map((segment) => {
       if (segment.type === 'text') return segment.text;
       if (segment.display !== undefined) return segment.display;
       if (segment.type === 'titleLink') return segment.title;
-      const note = notesById.get(segment.id);
-      return note ? note.title || 'Untitled' : 'deleted note';
+      return titleOf(segment) ?? `deleted ${segment.kind}`;
     })
     .join('');
 }
 
 /** The first non-empty line of the body, without markdown markers like `#`, `-`, or `**`. */
-export function firstBodyLine(storedBody: string, notesById: ReadonlyMap<string, NamedNote>): string {
-  for (const line of bodyToPlainText(storedBody, notesById).split('\n')) {
+export function firstBodyLine(storedBody: string, titleOf: TitleLookup): string {
+  for (const line of bodyToPlainText(storedBody, titleOf).split('\n')) {
     const text = line
       .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '')
       .replace(/[*_`~]+/g, '')
@@ -71,8 +70,8 @@ export function firstBodyLine(storedBody: string, notesById: ReadonlyMap<string,
  * One line describing the note: its filled-in fields ("Location: Waterdeep ·
  * Status: Alive"), or the first line of its body if no fields are filled in.
  */
-export function noteSummary(note: Note, titleOf: TitleLookup, notesById: ReadonlyMap<string, NamedNote>): string {
+export function noteSummary(note: Note, titleOf: TitleLookup): string {
   const fields = fieldTexts(note, titleOf);
   if (fields.length > 0) return fields.map((field) => `${field.label}: ${field.text}`).join(' · ');
-  return firstBodyLine(note.body, notesById);
+  return firstBodyLine(note.body, titleOf);
 }

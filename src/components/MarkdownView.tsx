@@ -1,24 +1,26 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { useLinkHover } from '../hooks/useLinkHover';
 import { renderBody } from '../lib/markdown';
-import type { NamedNote } from '../lib/wikilinks';
+import type { LinkRef } from '../db/schema';
+import type { NamedMap, NamedNote } from '../lib/wikilinks';
 import { HoverCard } from './HoverCard';
 
 interface MarkdownViewProps {
   /** Body in storage format. */
   body: string;
   notesById: ReadonlyMap<string, NamedNote>;
+  mapsById: ReadonlyMap<string, NamedMap>;
   /** Called when a broken `[[Name]]` link is clicked. */
   onBrokenLinkClick: (name: string) => void;
-  /** Content of the card shown while hovering a link to this note; null for none. */
-  previewFor?: (noteId: string) => ReactNode;
+  /** Content of the card shown while hovering a link to this note or map; null for none. */
+  previewFor?: (target: LinkRef) => ReactNode;
 }
 
-/** Rendered note body. Working wikilinks are plain `#/note/<id>` links that show a preview on hover. */
-export function MarkdownView({ body, notesById, onBrokenLinkClick, previewFor }: MarkdownViewProps) {
-  const html = useMemo(() => renderBody(body, notesById), [body, notesById]);
+/** Rendered note body. Working wikilinks are plain `#/note/<id>` or `#/map/<id>` links that show a preview on hover. */
+export function MarkdownView({ body, notesById, mapsById, onBrokenLinkClick, previewFor }: MarkdownViewProps) {
+  const html = useMemo(() => renderBody(body, notesById, mapsById), [body, notesById, mapsById]);
   const { hovered, handlers } = useLinkHover();
-  const preview = hovered && previewFor ? previewFor(hovered.noteId) : null;
+  const preview = hovered && previewFor ? previewFor(hovered) : null;
 
   function handleClick(event: MouseEvent<HTMLDivElement>) {
     if (!(event.target instanceof Element)) return;

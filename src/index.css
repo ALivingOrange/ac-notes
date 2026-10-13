@@ -751,6 +751,15 @@ button.wikilink {
   margin: 0;
 }
 
+.map-preview-image {
+  display: block;
+  width: 100%;
+  max-height: 11rem;
+  margin-top: 0.5rem;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+
 .note-preview .markdown,
 .note-preview .markdown-empty {
   min-height: 0;

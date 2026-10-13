@@ -119,7 +119,9 @@ describe('notes repository', () => {
     });
     expect(await getOutgoingLinks('note', diary.id)).toEqual([]);
 
-    const stub = await createStubForLink(diary.id, ' Blackstaff Tower ');
+    const target = await createStubForLink(diary.id, ' Blackstaff Tower ');
+    expect(target.kind).toBe('note');
+    const stub = (await getNote(target.id))!;
 
     expect(stub).toMatchObject({ title: 'Blackstaff Tower', template: 'blank', campaignId: campaign.id });
     expect((await getNote(diary.id))?.body).toBe(`Found [[id:${stub.id}]] and [[id:${stub.id}|the tower]].`);
@@ -138,9 +140,30 @@ describe('notes repository', () => {
 
     const target = await createStubForLink(diary.id, 'Volo');
 
-    expect(target.id).toBe(volo.id);
+    expect(target).toEqual({ kind: 'note', id: volo.id });
     expect(await listNotes(campaign.id)).toHaveLength(2);
     expect((await getNote(diary.id))?.body).toBe(`[[id:${volo.id}|Volo]]`);
+  });
+
+  it('a broken link whose name is a map links to that map instead of creating a note', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const coast = await createMap({ campaignId: campaign.id, title: 'Sword Coast', image: new Blob(['c']) });
+    const diary = await createNote({
+      campaignId: campaign.id,
+      title: 'Session 1',
+      template: 'session',
+      body: 'Sailed the [[sword coast]] and saw [[Sword Coast|the map]].',
+    });
+    expect(await getOutgoingLinks('note', diary.id)).toEqual([]);
+
+    const target = await createStubForLink(diary.id, 'Sword Coast');
+
+    expect(target).toEqual({ kind: 'map', id: coast.id });
+    expect(await listNotes(campaign.id)).toHaveLength(1);
+    expect((await getNote(diary.id))?.body).toBe(`Sailed the [[map:${coast.id}]] and saw [[map:${coast.id}|the map]].`);
+    expect(await getBacklinks('map', coast.id)).toEqual([
+      { sourceKind: 'note', sourceId: diary.id, targetKind: 'map', targetId: coast.id, via: 'wikilink' },
+    ]);
   });
 
   describe('automation rules', () => {
@@ -187,7 +210,8 @@ describe('notes repository', () => {
 
       const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc', body: 'Runs the inn.' });
       const source = await createNote({ campaignId: campaign.id, title: 'Rumors', template: 'blank', body: '[[Xanathar]]' });
-      const stub = await createStubForLink(source.id, 'Xanathar');
+      const stubRef = await createStubForLink(source.id, 'Xanathar');
+      const stub = (await getNote(stubRef.id))!;
 
       expect(before.body).toBe('');
       expect(durnan.body).toBe(`Runs the inn.\n\nIntroduced in [[id:${session.id}]].`);

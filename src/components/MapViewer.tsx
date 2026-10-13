@@ -67,6 +67,7 @@ export interface MapViewerProps {
   /** The map to zoom out to, drawn blurred behind this one. */
   parent?: { image: LoadedImage | null | undefined; pin?: Pin };
   notesById: ReadonlyMap<string, Note>;
+  mapsById: ReadonlyMap<string, CampaignMap>;
   titleOf: TitleLookup;
   targetOptions: TargetOption[];
   /** Title of the location note whose region map this is; new notes made from pins start out there. */
@@ -108,6 +109,7 @@ export function MapViewer({
   pins,
   parent,
   notesById,
+  mapsById,
   titleOf,
   targetOptions,
   mapLocationTitle,
@@ -373,7 +375,7 @@ export function MapViewer({
     transform: overscroll > 0 ? `scale(${1 - overscroll * 0.12})` : undefined,
   };
 
-  const hoveredNote = hovered && !dragged && !popover ? notesById.get(hovered.noteId) : undefined;
+  const hoveredNote = hovered?.kind === 'note' && !dragged && !popover ? notesById.get(hovered.id) : undefined;
   const parentImage = parent?.image;
 
   return (
@@ -500,7 +502,7 @@ export function MapViewer({
 
       {hovered && hoveredNote && (
         <HoverCard anchor={hovered.rect}>
-          <NotePreview note={hoveredNote} notesById={notesById} titleOf={titleOf} />
+          <NotePreview note={hoveredNote} notesById={notesById} mapsById={mapsById} titleOf={titleOf} />
         </HoverCard>
       )}
 

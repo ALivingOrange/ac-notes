@@ -1,14 +1,14 @@
+import type { LinkRef } from '../db/schema';
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
 
-export interface HoveredLink {
-  noteId: string;
+export interface HoveredLink extends LinkRef {
   /** Where the link is on screen, for placing the preview next to it. */
   rect: DOMRect;
 }
 
 /**
- * Tracks which note link (an element with `data-note-id`) the mouse or
- * keyboard focus rests on. A link only counts after a short pause, so moving
+ * Tracks which note or map link (an element with `data-note-id` or
+ * `data-map-id`) the mouse or keyboard focus rests on. A link only counts after a short pause, so moving
  * the mouse across text doesn't flash previews. Scrolling or Escape hides it.
  * Spread `handlers` on the element that contains the links.
  */
@@ -24,13 +24,17 @@ export function useLinkHover(delayMs = 350) {
   }, []);
 
   function enter(target: EventTarget | null) {
-    const link = target instanceof Element ? target.closest<HTMLElement>('[data-note-id]') : null;
+    const link = target instanceof Element ? target.closest<HTMLElement>('[data-note-id], [data-map-id]') : null;
     if (link === currentLinkRef.current) return;
     clear();
-    const noteId = link?.dataset.noteId;
-    if (!link || !noteId) return;
+    const ref: LinkRef | undefined = link?.dataset.noteId
+      ? { kind: 'note', id: link.dataset.noteId }
+      : link?.dataset.mapId
+        ? { kind: 'map', id: link.dataset.mapId }
+        : undefined;
+    if (!link || !ref) return;
     currentLinkRef.current = link;
-    timerRef.current = window.setTimeout(() => setHovered({ noteId, rect: link.getBoundingClientRect() }), delayMs);
+    timerRef.current = window.setTimeout(() => setHovered({ ...ref, rect: link.getBoundingClientRect() }), delayMs);
   }
 
   function leave(next: EventTarget | null) {

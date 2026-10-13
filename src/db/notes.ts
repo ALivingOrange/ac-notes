@@ -6,7 +6,7 @@ import { fieldsForPinnedNote, isSessionNote, locationOfMap, withSessionIntro } f
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote } from './campaigns';
 import { deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
-import { db, newId, type FieldValue, type Note, type TemplateType } from './schema';
+import { db, newId, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
 
 export interface NewNote {
   campaignId: string;
@@ -99,33 +99,33 @@ export async function updateNote(id: string, changes: NoteChanges): Promise<Note
 
 /**
  * Handles a click on a broken `[[name]]` link in `sourceNoteId`. Links to the
- * note with that title or alias if one exists by now; otherwise creates a
- * `blank` stub titled `name`. Then the source note's unresolved links are
- * converted to id links. Returns the note the link now points to.
+ * note or map with that title (or note with that alias) if one exists by now;
+ * otherwise creates a `blank` stub note titled `name`. Then the source note's
+ * unresolved links are converted to id links. Returns what the link now points to.
  */
-export async function createStubForLink(sourceNoteId: string, name: string): Promise<Note> {
+export async function createStubForLink(sourceNoteId: string, name: string): Promise<LinkRef> {
   const title = name.trim();
   if (title === '') throw new Error('A stub note needs a title');
 
-  return db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
+  return db.transaction('rw', db.campaigns, db.notes, db.maps, db.linkIndex, async () => {
     const source = await db.notes.get(sourceNoteId);
     if (!source) throw new Error(`Note not found: ${sourceNoteId}`);
 
     const campaignNotes = await db.notes.where('campaignId').equals(source.campaignId).toArray();
-    const match = resolveName(buildNameIndex(campaignNotes), title);
-    let target = match ? await db.notes.get(match.id) : undefined;
+    const campaignMaps = await db.maps.where('campaignId').equals(source.campaignId).toArray();
+    let target: LinkRef | undefined = resolveName(buildNameIndex(campaignNotes, campaignMaps), title);
     if (!target) {
-      const stub = buildNote({ campaignId: source.campaignId, title, template: 'blank' });
-      target = await applyCreationRules(stub, undefined);
-      await writeNote(target);
-      campaignNotes.push(target);
+      const stub = await applyCreationRules(buildNote({ campaignId: source.campaignId, title, template: 'blank' }), undefined);
+      await writeNote(stub);
+      campaignNotes.push(stub);
+      target = { kind: 'note', id: stub.id };
     }
 
-    const body = toStorage(source.body, buildNameIndex(campaignNotes));
+    const body = toStorage(source.body, buildNameIndex(campaignNotes, campaignMaps));
     if (body !== source.body) {
       await writeNote({ ...source, body, updatedAt: Date.now() });
     }
-    return target;
+    return { kind: target.kind, id: target.id };
   });
 }
 

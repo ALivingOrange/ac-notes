@@ -1,7 +1,7 @@
 // LinkIndex repository. The index is derived data: callers replace a source's
 // links as a whole after saving it, and never edit individual rows.
 
-import { linkedNoteIds } from '../lib/wikilinks';
+import { linkedRefs } from '../lib/wikilinks';
 import {
   db,
   isLinkRef,
@@ -21,14 +21,14 @@ export interface LinkTarget {
 }
 
 /**
- * The links a note makes: wikilinks in its body, plus link fields of its
+ * The links a note makes: wikilinks (to notes and maps) in its body, plus link fields of its
  * current template. Values left over from a previous template are kept on the
  * note but not indexed, because the editor doesn't show them.
  */
 export function linksFromNote(note: Note): LinkTarget[] {
-  const targets: LinkTarget[] = linkedNoteIds(note.body).map((id) => ({
-    targetKind: 'note',
-    targetId: id,
+  const targets: LinkTarget[] = linkedRefs(note.body).map((ref) => ({
+    targetKind: ref.kind,
+    targetId: ref.id,
     via: 'wikilink',
   }));
 

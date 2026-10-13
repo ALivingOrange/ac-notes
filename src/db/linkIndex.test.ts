@@ -65,12 +65,13 @@ describe('linkIndex repository', () => {
         location: { kind: 'note', id: 'waterdeep' },
         status: 'Alive',
       },
-      body: '[[id:durnan]] [[id:durnan|again]] [[Unresolved]]',
+      body: '[[id:durnan]] [[id:durnan|again]] [[map:coast]] [[Unresolved]]',
       createdAt: 1,
       updatedAt: 1,
     };
     expect(linksFromNote(note)).toEqual([
       { targetKind: 'note', targetId: 'durnan', via: 'wikilink' },
+      { targetKind: 'map', targetId: 'coast', via: 'wikilink' },
       { targetKind: 'note', targetId: 'laeral', via: 'field' },
     ]);
   });
@@ -114,12 +115,15 @@ describe('linkIndex repository', () => {
     await createPin({ mapId: doomed.id, x: 5, y: 5, target: { kind: 'note', id: volo.id } });
     await deleteMap(doomed.id);
     await updateNote(city.id, { fields: { regionMap: { kind: 'map', id: world.id } } });
+    // One link goes to a map that was deleted above; it stays in the index like a dangling note link.
+    await updateNote(harpers.id, { body: `Meet at [[map:${coast.id}]] or [[map:${doomed.id}]].` });
 
     await deleteNote(city.id); // links to it stay, links from it go
 
     const incremental = await getAllLinks();
     expect(incremental.length).toBeGreaterThanOrEqual(5);
     expect(incremental.filter((link) => link.via === 'pin')).toHaveLength(3);
+    expect(incremental.filter((link) => link.targetKind === 'map' && link.via === 'wikilink')).toHaveLength(2);
 
     await rebuildLinkIndex();
     expect(await getAllLinks()).toEqual(incremental);

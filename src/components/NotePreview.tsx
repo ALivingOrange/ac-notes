@@ -2,17 +2,19 @@ import { useMemo } from 'react';
 import { TEMPLATE_LABELS, type Note } from '../db/schema';
 import { renderBody } from '../lib/markdown';
 import { fieldTexts, type TitleLookup } from '../lib/noteSummary';
+import type { NamedMap } from '../lib/wikilinks';
 
 interface NotePreviewProps {
   note: Note;
   notesById: ReadonlyMap<string, Note>;
+  mapsById: ReadonlyMap<string, NamedMap>;
   titleOf: TitleLookup;
 }
 
 /** A read-only peek at a note: title, template, fields, and the start of the body. */
-export function NotePreview({ note, notesById, titleOf }: NotePreviewProps) {
+export function NotePreview({ note, notesById, mapsById, titleOf }: NotePreviewProps) {
   const fields = fieldTexts(note, titleOf);
-  const html = useMemo(() => renderBody(note.body, notesById), [note.body, notesById]);
+  const html = useMemo(() => renderBody(note.body, notesById, mapsById), [note.body, notesById, mapsById]);
 
   return (
     <div className="note-preview">

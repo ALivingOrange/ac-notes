@@ -3,32 +3,40 @@
 // Storage format (what is saved in Note.body):
 //   [[id:<uuid>]]          link to a note; it shows the note's current title
 //   [[id:<uuid>|display]]  link to a note with custom display text
-//   [[Title]]              a link that has not been resolved to a note yet ("broken")
+//   [[map:<uuid>]]         link to a map (same two forms as note links)
+//   [[Title]]              a link that has not been resolved yet ("broken")
 //
 // Editor format (what the user sees and types):
-//   [[Title]] and [[Title|display]], matched against titles and aliases (case-insensitive).
-//   [[id:...]] is accepted too. The editor shows it when a title can't be written safely.
+//   [[Title]] and [[Title|display]], matched against note titles, map titles,
+//   and note aliases (case-insensitive). [[id:...]] and [[map:...]] are accepted
+//   too. The editor shows them when a title can't be written safely.
 //
 // The display part is only stored when the user writes one, so renaming a note
 // changes the text of every plain link to it (invariant 1).
 
-import type { Note } from '../db/schema';
+import type { CampaignMap, LinkKind, LinkRef, Note } from '../db/schema';
 
 export type BodySegment =
   | { type: 'text'; text: string }
-  | { type: 'idLink'; id: string; display?: string }
+  | { type: 'idLink'; kind: LinkKind; id: string; display?: string }
   | { type: 'titleLink'; title: string; display?: string };
 
 export type WikilinkSegment = Exclude<BodySegment, { type: 'text' }>;
 
 /** `[[target]]` or `[[target|display]]`, all on one line. */
 const WIKILINK_SOURCE = String.raw`\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]`;
-const ID_PREFIX = 'id:';
+
+/** What comes before the id in `[[...]]`, per kind of record. */
+const ID_PREFIXES: Record<LinkKind, string> = { note: 'id:', map: 'map:' };
+const LINK_KINDS = Object.keys(ID_PREFIXES) as LinkKind[];
 
 function toLinkSegment(target: string, display: string | undefined): WikilinkSegment {
-  if (target.startsWith(ID_PREFIX) && target.length > ID_PREFIX.length) {
-    const id = target.slice(ID_PREFIX.length);
-    return display === undefined ? { type: 'idLink', id } : { type: 'idLink', id, display };
+  for (const kind of LINK_KINDS) {
+    const prefix = ID_PREFIXES[kind];
+    if (target.startsWith(prefix) && target.length > prefix.length) {
+      const id = target.slice(prefix.length);
+      return display === undefined ? { type: 'idLink', kind, id } : { type: 'idLink', kind, id, display };
+    }
   }
   return display === undefined ? { type: 'titleLink', title: target } : { type: 'titleLink', title: target, display };
 }
@@ -53,7 +61,7 @@ export function parseBody(text: string): BodySegment[] {
 }
 
 export function serializeLink(link: WikilinkSegment): string {
-  const target = link.type === 'idLink' ? ID_PREFIX + link.id : link.title;
+  const target = link.type === 'idLink' ? ID_PREFIXES[link.kind] + link.id : link.title;
   return link.display === undefined ? `[[${target}]]` : `[[${target}|${link.display}]]`;
 }
 
@@ -73,13 +81,15 @@ export function matchWikilinkAt(text: string, position: number): { link: Wikilin
   return { link: toLinkSegment(match[1] ?? '', match[2]), length: match[0].length };
 }
 
-/** Ids of the notes a stored body links to, in order of first appearance. */
-export function linkedNoteIds(storedBody: string): string[] {
-  const ids = new Set<string>();
+/** The notes and maps a stored body links to, in order of first appearance. */
+export function linkedRefs(storedBody: string): LinkRef[] {
+  const refs = new Map<string, LinkRef>();
   for (const segment of parseBody(storedBody)) {
-    if (segment.type === 'idLink') ids.add(segment.id);
+    if (segment.type !== 'idLink') continue;
+    const key = `${segment.kind}:${segment.id}`;
+    if (!refs.has(key)) refs.set(key, { kind: segment.kind, id: segment.id });
   }
-  return [...ids];
+  return [...refs.values()];
 }
 
 // ---------------------------------------------------------------------------
@@ -87,8 +97,11 @@ export function linkedNoteIds(storedBody: string): string[] {
 // ---------------------------------------------------------------------------
 
 export type NamedNote = Pick<Note, 'id' | 'title' | 'aliases' | 'createdAt'>;
+/** Maps have a title but no aliases. */
+export type NamedMap = Pick<CampaignMap, 'id' | 'title' | 'createdAt'>;
 
 export interface NameMatch {
+  kind: LinkKind;
   id: string;
   matchedBy: 'title' | 'alias';
 }
@@ -100,28 +113,29 @@ export function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-function byCreation(a: NamedNote, b: NamedNote): number {
+function byCreation(a: { id: string; createdAt: number }, b: { id: string; createdAt: number }): number {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 }
 
 /**
- * Builds the lookup used to resolve `[[Name]]`. When several notes share a
- * name, the result is still deterministic: a title beats an alias, and among
- * equals the note created first wins.
+ * Builds the lookup used to resolve `[[Name]]`. When several records share a
+ * name, the result is still deterministic: note titles beat map titles, map
+ * titles beat aliases, and among equals the one created first wins.
  */
-export function buildNameIndex(notes: readonly NamedNote[]): NameIndex {
+export function buildNameIndex(notes: readonly NamedNote[], maps: readonly NamedMap[] = []): NameIndex {
   const index: NameIndex = new Map();
-  const ordered = [...notes].sort(byCreation);
+  const orderedNotes = [...notes].sort(byCreation);
+  const orderedMaps = [...maps].sort(byCreation);
 
-  for (const note of ordered) {
-    const key = normalizeName(note.title);
-    if (key !== '' && !index.has(key)) index.set(key, { id: note.id, matchedBy: 'title' });
+  function add(name: string, match: NameMatch) {
+    const key = normalizeName(name);
+    if (key !== '' && !index.has(key)) index.set(key, match);
   }
-  for (const note of ordered) {
-    for (const alias of note.aliases) {
-      const key = normalizeName(alias);
-      if (key !== '' && !index.has(key)) index.set(key, { id: note.id, matchedBy: 'alias' });
-    }
+
+  for (const note of orderedNotes) add(note.title, { kind: 'note', id: note.id, matchedBy: 'title' });
+  for (const map of orderedMaps) add(map.title, { kind: 'map', id: map.id, matchedBy: 'title' });
+  for (const note of orderedNotes) {
+    for (const alias of note.aliases) add(alias, { kind: 'note', id: note.id, matchedBy: 'alias' });
   }
   return index;
 }
@@ -131,12 +145,21 @@ export function resolveName(index: NameIndex, name: string): NameMatch | undefin
 }
 
 /**
- * Whether `[[title]]` can stand for this note in the editor: the title has to
- * survive parsing and resolve back to the same note.
+ * Whether `[[title]]` can stand for this record in the editor: the title has to
+ * survive parsing and resolve back to the same record.
  */
-export function canLinkByTitle(index: NameIndex, noteId: string, title: string): boolean {
-  if (/[\[\]|\n]/.test(title) || title.startsWith(ID_PREFIX)) return false;
-  return resolveName(index, title)?.id === noteId;
+export function canLinkByTitle(index: NameIndex, ref: LinkRef, title: string): boolean {
+  if (/[\[\]|\n]/.test(title) || LINK_KINDS.some((kind) => title.startsWith(ID_PREFIXES[kind]))) return false;
+  const match = resolveName(index, title);
+  return match?.kind === ref.kind && match.id === ref.id;
+}
+
+/** A note or map the user can link to, as offered by the `[[` autocomplete. */
+export interface LinkCandidate extends LinkRef {
+  title: string;
+  aliases: readonly string[];
+  /** Shown next to the title, e.g. the template name or "Map". */
+  detail: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +167,7 @@ export function canLinkByTitle(index: NameIndex, noteId: string, title: string):
 // ---------------------------------------------------------------------------
 
 /**
- * Editor text → stored body. Title links that match a note become id links.
+ * Editor text → stored body. Title links that match a note or map become id links.
  * Ones that don't match anything stay as title links and render as broken.
  */
 export function toStorage(editorText: string, index: NameIndex): string {
@@ -154,37 +177,44 @@ export function toStorage(editorText: string, index: NameIndex): string {
     if (!match) return segment;
     // Linking through an alias keeps the alias as the visible text.
     const display = segment.display ?? (match.matchedBy === 'alias' ? segment.title : undefined);
-    return display === undefined ? { type: 'idLink', id: match.id } : { type: 'idLink', id: match.id, display };
+    const { kind, id } = match;
+    return display === undefined ? { type: 'idLink', kind, id } : { type: 'idLink', kind, id, display };
   });
   return serializeBody(segments);
 }
 
 /**
- * Stored body → editor text. Id links show the current title of their note.
- * Links to deleted notes, or to titles that can't round-trip, stay as id links.
+ * Stored body → editor text. Id links show the current title of their note or
+ * map. Links to deleted records, or to titles that can't round-trip, stay as
+ * id links.
  */
-export function toEditor(storedBody: string, notesById: ReadonlyMap<string, NamedNote>, index: NameIndex): string {
+export function toEditor(
+  storedBody: string,
+  notesById: ReadonlyMap<string, NamedNote>,
+  index: NameIndex,
+  mapsById: ReadonlyMap<string, NamedMap> = new Map(),
+): string {
   const segments = parseBody(storedBody).map((segment): BodySegment => {
     if (segment.type !== 'idLink') return segment;
-    const note = notesById.get(segment.id);
-    if (!note || !canLinkByTitle(index, note.id, note.title)) return segment;
+    const record = (segment.kind === 'note' ? notesById : mapsById).get(segment.id);
+    if (!record || !canLinkByTitle(index, segment, record.title)) return segment;
     return segment.display === undefined
-      ? { type: 'titleLink', title: note.title }
-      : { type: 'titleLink', title: note.title, display: segment.display };
+      ? { type: 'titleLink', title: record.title }
+      : { type: 'titleLink', title: record.title, display: segment.display };
   });
   return serializeBody(segments);
 }
 
 /**
- * Text to insert when the user picks a note in the `[[` autocomplete. Uses the
- * title when it resolves back to that note, otherwise the id form, so the link
- * always points at the note that was picked. `display` is dropped if it
+ * Text to insert when the user picks a note or map in the `[[` autocomplete.
+ * Uses the title when it resolves back to that record, otherwise the id form,
+ * so the link always points at what was picked. `display` is dropped if it
  * contains characters the link syntax can't hold.
  */
-export function wikilinkFor(note: NamedNote, index: NameIndex, display?: string): string {
-  const target = canLinkByTitle(index, note.id, note.title)
-    ? { type: 'titleLink' as const, title: note.title }
-    : { type: 'idLink' as const, id: note.id };
+export function wikilinkFor(record: Pick<LinkCandidate, 'kind' | 'id' | 'title'>, index: NameIndex, display?: string): string {
+  const target = canLinkByTitle(index, record, record.title)
+    ? { type: 'titleLink' as const, title: record.title }
+    : { type: 'idLink' as const, kind: record.kind, id: record.id };
   const safeDisplay = display !== undefined && display.trim() !== '' && !/[\[\]\n]/.test(display);
   return serializeLink(safeDisplay ? { ...target, display } : target);
 }

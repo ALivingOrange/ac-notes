@@ -87,7 +87,7 @@ export function CommandPalette({
   }, [query, items, notes, notesById, recentNoteIds]);
 
   const suggestions: Suggestion[] = rows.map(({ note, matchNote }) => {
-    const summary = noteSummary(note, titleOf, notesById);
+    const summary = noteSummary(note, titleOf);
     // A field match is already visible in the summary, so don't repeat it.
     const showMatch = matchNote !== undefined && !summary.includes(matchNote);
     return {
