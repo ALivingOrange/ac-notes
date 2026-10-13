@@ -1,15 +1,565 @@
+/* ---------------------------------------------------------------------------
+   Theme
+   --------------------------------------------------------------------------- */
+
 :root {
   color-scheme: light dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
+
+  --bg: #ffffff;
+  --bg-sidebar: #f4f5f7;
+  --bg-raised: #ffffff;
+  --bg-hover: #e8ebf0;
+  --text: #1f2933;
+  --text-muted: #616e7c;
+  --border: #d3d8de;
+  --accent: #2f6fdf;
+  --accent-text: #ffffff;
+  --accent-soft: #dce8fb;
+  --danger: #c0392b;
+  --broken: #c0392b;
+  --radius: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b2028;
+    --bg-sidebar: #151920;
+    --bg-raised: #242a34;
+    --bg-hover: #2d3440;
+    --text: #e4e7eb;
+    --text-muted: #9aa5b1;
+    --border: #3a4250;
+    --accent: #6d9ff2;
+    --accent-text: #0e1420;
+    --accent-soft: #263552;
+    --danger: #ef7d70;
+    --broken: #ef7d70;
+  }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--text);
 }
 
-.placeholder {
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.5rem;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+a {
+  color: var(--accent);
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 0.75em;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons
+   --------------------------------------------------------------------------- */
+
+.primary-button,
+.small-button,
+.danger-button {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  cursor: pointer;
+}
+
+.primary-button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  padding: 0.45rem 0.75rem;
+}
+
+.primary-button kbd {
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.small-button {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.small-button:hover,
+.danger-button:hover {
+  background: var(--bg-hover);
+}
+
+.danger-button {
+  color: var(--danger);
+  padding: 0.3rem 0.75rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Layout
+   --------------------------------------------------------------------------- */
+
+.app-layout {
+  display: grid;
+  grid-template-columns: 17rem 1fr;
+  height: 100vh;
+}
+
+.main-pane {
+  overflow-y: auto;
+}
+
+.page-message {
   max-width: 40rem;
   margin: 4rem auto;
-  padding: 0 1rem;
+  padding: 0 1.5rem;
+  color: var(--text-muted);
+}
+
+.page-message h1 {
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------------------
+   Sidebar
+   --------------------------------------------------------------------------- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0.75rem;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.sidebar-header {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0.25rem;
+}
+
+.app-name {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.campaign-name {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.new-note-button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.note-list h2 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.5rem 0.25rem 0.25rem;
+}
+
+.note-list .count {
+  font-weight: normal;
+}
+
+.note-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.note-list a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.note-list a:hover {
+  background: var(--bg-hover);
+}
+
+.note-list a[aria-current='page'] {
+  background: var(--accent-soft);
+}
+
+.note-list-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-tag {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   Note editor
+   --------------------------------------------------------------------------- */
+
+.note-editor {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+.note-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.title-input {
+  flex: 1;
+  font-size: 1.75rem;
+  font-weight: 700;
+  border-color: transparent;
+  background: transparent;
+  padding: 0.2rem 0.4rem;
+  margin-left: -0.4rem;
+}
+
+.title-input:hover {
+  border-color: var(--border);
+}
+
+.save-status {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.save-status-failed {
+  color: var(--danger);
+}
+
+.note-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.field-wide {
+  grid-column: span 2;
+}
+
+.field label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Link fields */
+
+.link-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.15rem;
+}
+
+.link-field-searching input {
+  width: 100%;
+}
+
+.link-chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.link-chip:hover {
+  text-decoration: underline;
+}
+
+.link-chip-broken {
+  background: transparent;
+  border: 1px dashed var(--broken);
+  color: var(--broken);
+}
+
+/* Suggestions dropdown, shared by link fields and the [[ autocomplete */
+
+.suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  width: 18rem;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+.suggestions li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.suggestions li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+
+.suggestion-detail {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Body */
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 0.3rem 0.75rem;
+  margin-bottom: -1px;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.body-editor {
+  position: relative;
+}
+
+.body-textarea {
+  display: block;
+  width: 100%;
+  min-height: 24rem;
+  resize: vertical;
+  padding: 0.75rem;
+  line-height: 1.6;
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+  font-size: 0.925rem;
+}
+
+.markdown,
+.markdown-empty {
+  padding: 0.25rem 0.1rem;
+  min-height: 6rem;
+}
+
+.markdown-empty {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown pre,
+.markdown code {
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.markdown pre {
+  padding: 0.75rem;
+  overflow-x: auto;
+  background: var(--bg-sidebar);
+  border-radius: var(--radius);
+}
+
+.markdown blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--border);
+  color: var(--text-muted);
+}
+
+/* Wikilinks in rendered markdown */
+
+.wikilink {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.wikilink:hover {
+  border-bottom-width: 2px;
+}
+
+.wikilink-broken {
+  color: var(--broken);
+  border-bottom-style: dashed;
+}
+
+button.wikilink {
+  font: inherit;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wikilink-missing {
+  cursor: help;
+}
+
+/* ---------------------------------------------------------------------------
+   Template picker dialog
+   --------------------------------------------------------------------------- */
+
+.template-picker {
+  padding: 0;
+  width: min(30rem, 90vw);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+}
+
+.template-picker::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.dialog-content {
+  padding: 1.25rem;
+}
+
+.template-picker h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.template-picker ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.template-picker button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+.template-picker button:hover,
+.template-picker button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.template-picker button kbd {
+  grid-row: span 2;
+}
+
+.template-name {
+  font-weight: 600;
+}
+
+.template-blurb {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dialog-hint {
+  margin: 1rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }

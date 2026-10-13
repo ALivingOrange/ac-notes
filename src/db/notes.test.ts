@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCampaign } from './campaigns';
-import { getBacklinks, getOutgoingLinks, setLinksForSource } from './linkIndex';
-import { createNote, deleteNote, getNote, listNotes, updateNote } from './notes';
+import { buildNameIndex, toEditor, toStorage } from '../lib/wikilinks';
+import { getBacklinks, getOutgoingLinks } from './linkIndex';
+import { createNote, createStubForLink, deleteNote, getNote, listNotes, updateNote } from './notes';
 
 describe('notes repository', () => {
   afterEach(() => {
@@ -43,10 +44,15 @@ describe('notes repository', () => {
 
   it('deleting a note removes its outgoing links but keeps links pointing at it', async () => {
     const campaign = await createCampaign('Waterdeep');
-    const tavern = await createNote({ campaignId: campaign.id, title: 'Yawning Portal', template: 'location' });
     const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc' });
-    await setLinksForSource('note', tavern.id, [{ targetKind: 'note', targetId: durnan.id, via: 'wikilink' }]);
-    await setLinksForSource('note', durnan.id, [{ targetKind: 'note', targetId: tavern.id, via: 'field' }]);
+    const tavern = await createNote({
+      campaignId: campaign.id,
+      title: 'Yawning Portal',
+      template: 'location',
+      body: `Run by [[id:${durnan.id}]].`,
+    });
+    await updateNote(durnan.id, { fields: { location: { kind: 'note', id: tavern.id } } });
+    expect(await getOutgoingLinks('note', tavern.id)).toHaveLength(1);
 
     await deleteNote(tavern.id);
 
@@ -56,5 +62,83 @@ describe('notes repository', () => {
     expect(await getBacklinks('note', tavern.id)).toEqual([
       { sourceKind: 'note', sourceId: durnan.id, targetKind: 'note', targetId: tavern.id, via: 'field' },
     ]);
+  });
+
+  it('updates the LinkIndex on every save, from body wikilinks and link fields', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const city = await createNote({ campaignId: campaign.id, title: 'Waterdeep', template: 'location' });
+    const harpers = await createNote({ campaignId: campaign.id, title: 'Harpers', template: 'faction' });
+    const volo = await createNote({
+      campaignId: campaign.id,
+      title: 'Volo',
+      template: 'npc',
+      fields: { location: { kind: 'note', id: city.id }, status: 'Alive' },
+      body: `Sometimes works with the [[id:${harpers.id}|Harpers]].`,
+    });
+
+    const outgoing = (await getOutgoingLinks('note', volo.id)).map((link) => `${link.via}:${link.targetId}`);
+    expect(outgoing.sort()).toEqual([`field:${city.id}`, `wikilink:${harpers.id}`].sort());
+
+    await updateNote(volo.id, { body: 'Left town.', fields: {} });
+    expect(await getOutgoingLinks('note', volo.id)).toEqual([]);
+    expect(await getBacklinks('note', city.id)).toEqual([]);
+  });
+
+  it('renaming a note does not break links to it, and their text follows the new title', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const volo = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc', aliases: ['Volothamp'] });
+    const diary = await createNote({ campaignId: campaign.id, title: 'Session 1', template: 'session' });
+    const index = buildNameIndex(await listNotes(campaign.id));
+    await updateNote(diary.id, { body: toStorage('Met [[volo]]. Asked [[Volothamp|the author]].', index) });
+    const storedBefore = (await getNote(diary.id))?.body;
+
+    await updateNote(volo.id, { title: 'Volothamp Geddarm', aliases: [] });
+
+    // The linking note is untouched: the links are ids, not titles.
+    const after = await getNote(diary.id);
+    expect(after?.body).toBe(storedBefore);
+    expect(after?.body).toBe(`Met [[id:${volo.id}]]. Asked [[id:${volo.id}|the author]].`);
+    expect(await getBacklinks('note', volo.id)).toEqual([
+      { sourceKind: 'note', sourceId: diary.id, targetKind: 'note', targetId: volo.id, via: 'wikilink' },
+    ]);
+
+    // The editor shows the new title, and custom display text is kept.
+    const notes = await listNotes(campaign.id);
+    const editorText = toEditor(after?.body ?? '', new Map(notes.map((n) => [n.id, n])), buildNameIndex(notes));
+    expect(editorText).toBe('Met [[Volothamp Geddarm]]. Asked [[Volothamp Geddarm|the author]].');
+  });
+
+  it('clicking a broken link creates a blank stub and links the source to it by id', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const diary = await createNote({
+      campaignId: campaign.id,
+      title: 'Session 1',
+      template: 'session',
+      body: 'Found [[Blackstaff Tower]] and [[ blackstaff tower |the tower]].',
+    });
+    expect(await getOutgoingLinks('note', diary.id)).toEqual([]);
+
+    const stub = await createStubForLink(diary.id, ' Blackstaff Tower ');
+
+    expect(stub).toMatchObject({ title: 'Blackstaff Tower', template: 'blank', campaignId: campaign.id });
+    expect((await getNote(diary.id))?.body).toBe(`Found [[id:${stub.id}]] and [[id:${stub.id}|the tower]].`);
+    expect(await getBacklinks('note', stub.id)).toHaveLength(1);
+  });
+
+  it('a broken link whose name now exists (as an alias) links to that note instead of a new stub', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const diary = await createNote({ campaignId: campaign.id, title: 'Session 1', template: 'session', body: '[[Volo]]' });
+    const volo = await createNote({
+      campaignId: campaign.id,
+      title: 'Volothamp Geddarm',
+      template: 'npc',
+      aliases: ['Volo'],
+    });
+
+    const target = await createStubForLink(diary.id, 'Volo');
+
+    expect(target.id).toBe(volo.id);
+    expect(await listNotes(campaign.id)).toHaveLength(2);
+    expect((await getNote(diary.id))?.body).toBe(`[[id:${volo.id}|Volo]]`);
   });
 });

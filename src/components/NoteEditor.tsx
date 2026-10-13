@@ -1,0 +1,208 @@
+import { useMemo, useRef, useState } from 'react';
+import { getBacklinks } from '../db/linkIndex';
+import { createNote, createStubForLink, deleteNote, updateNote } from '../db/notes';
+import {
+  isLinkRef,
+  TEMPLATE_LABELS,
+  TEMPLATE_TYPES,
+  TEMPLATES,
+  type CampaignMap,
+  type FieldDef,
+  type LinkRef,
+  type Note,
+  type TemplateType,
+} from '../db/schema';
+import { useAutosave, type SaveStatus } from '../hooks/useAutosave';
+import type { NoteLookup } from '../hooks/useCampaignData';
+import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib/noteDraft';
+import { goHome, openNote } from '../lib/routes';
+import { toStorage } from '../lib/wikilinks';
+import { BodyEditor } from './BodyEditor';
+import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
+import { MarkdownView } from './MarkdownView';
+
+const STATUS_TEXT: Record<SaveStatus, string> = {
+  saved: 'Saved',
+  unsaved: 'Editing…',
+  saving: 'Saving…',
+  failed: 'Couldn’t save. Will retry on the next edit.',
+};
+
+interface NoteEditorProps {
+  /** The note as it was when the editor opened. Later changes come from the draft. */
+  note: Note;
+  lookup: NoteLookup;
+  maps: CampaignMap[];
+}
+
+/**
+ * Edits one note. Every change updates a local draft and is autosaved after
+ * a short pause; there is no save button. Mount with `key={note.id}`.
+ */
+export function NoteEditor({ note, lookup, maps }: NoteEditorProps) {
+  const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex));
+  const draftRef = useRef(draft);
+  const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(note.body.trim() === '' ? 'write' : 'preview');
+
+  const autosave = useAutosave(async (value: NoteDraft) => {
+    await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
+  });
+
+  function change(patch: Partial<NoteDraft>) {
+    const next = { ...draftRef.current, ...patch };
+    draftRef.current = next;
+    setDraft(next);
+    autosave.schedule(next);
+  }
+
+  const storedBody = useMemo(() => toStorage(draft.bodyText, lookup.nameIndex), [draft.bodyText, lookup.nameIndex]);
+
+  const noteOptions = useMemo<LinkOption[]>(
+    () => lookup.notes.map((n) => ({ id: n.id, title: n.title, aliases: n.aliases, detail: TEMPLATE_LABELS[n.template] })),
+    [lookup.notes],
+  );
+  const mapOptions = useMemo<LinkOption[]>(
+    () => maps.map((map) => ({ id: map.id, title: map.title, aliases: [], detail: 'Map' })),
+    [maps],
+  );
+
+  async function createLinkedStub(title: string): Promise<LinkRef> {
+    const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
+    return { kind: 'note', id: stub.id };
+  }
+
+  async function followBrokenLink(name: string) {
+    // Save first, so the stored body has the link that is about to be resolved.
+    await autosave.flush();
+    const target = await createStubForLink(note.id, name);
+    openNote(target.id);
+  }
+
+  async function handleDelete() {
+    const sources = new Set((await getBacklinks('note', note.id)).map((link) => link.sourceId));
+    sources.delete(note.id);
+    const name = draft.title.trim() || 'Untitled';
+    const warning =
+      sources.size > 0
+        ? `\n\n${sources.size} other ${sources.size === 1 ? 'note links' : 'notes link'} here. ` +
+          'Those links will show as broken.'
+        : '';
+    if (!window.confirm(`Delete “${name}”?${warning}`)) return;
+
+    autosave.cancel();
+    await autosave.flush(); // wait for a save that is already running
+    await deleteNote(note.id);
+    goHome();
+  }
+
+  function renderField(field: FieldDef) {
+    const inputId = `field-${field.key}`;
+    const value = draft.fields[field.key];
+    const setValue = (next: string | LinkRef | undefined) =>
+      change({ fields: withField(draftRef.current.fields, field.key, next) });
+
+    return (
+      <div className="field" key={field.key}>
+        <label htmlFor={inputId}>{field.label}</label>
+        {field.type === 'text' ? (
+          <input
+            id={inputId}
+            type="text"
+            value={typeof value === 'string' ? value : ''}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        ) : (
+          <LinkFieldInput
+            id={inputId}
+            kind={field.linkKind ?? 'note'}
+            value={isLinkRef(value) ? value : undefined}
+            options={field.linkKind === 'map' ? mapOptions : noteOptions}
+            excludeId={note.id}
+            onChange={setValue}
+            onCreate={field.linkKind === 'map' ? undefined : createLinkedStub}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <article className="note-editor">
+      <header className="note-editor-header">
+        <input
+          className="title-input"
+          aria-label="Title"
+          placeholder="Untitled"
+          value={draft.title}
+          autoFocus={note.title === ''}
+          onChange={(event) => change({ title: event.target.value })}
+        />
+        <span className={`save-status save-status-${autosave.status}`} role="status">
+          {STATUS_TEXT[autosave.status]}
+        </span>
+        <button type="button" className="danger-button" onClick={() => void handleDelete()}>
+          Delete
+        </button>
+      </header>
+
+      <div className="note-meta">
+        <div className="field">
+          <label htmlFor="note-template">Template</label>
+          <select
+            id="note-template"
+            value={draft.template}
+            onChange={(event) => change({ template: event.target.value as TemplateType })}
+          >
+            {TEMPLATE_TYPES.map((template) => (
+              <option key={template} value={template}>
+                {TEMPLATE_LABELS[template]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field field-wide">
+          <label htmlFor="note-aliases">Aliases</label>
+          <input
+            id="note-aliases"
+            type="text"
+            placeholder="Other names, separated by commas"
+            value={draft.aliasesText}
+            onChange={(event) => change({ aliasesText: event.target.value })}
+          />
+        </div>
+        {TEMPLATES[draft.template].map(renderField)}
+      </div>
+
+      <section className="note-body" aria-label="Body">
+        <div className="tabs" role="tablist" aria-label="Body view">
+          {(['write', 'preview'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              role="tab"
+              aria-selected={bodyMode === mode}
+              onClick={() => setBodyMode(mode)}
+            >
+              {mode === 'write' ? 'Write' : 'Preview'}
+            </button>
+          ))}
+        </div>
+        {bodyMode === 'write' ? (
+          <BodyEditor
+            id="note-body"
+            value={draft.bodyText}
+            onChange={(bodyText) => change({ bodyText })}
+            notes={lookup.notes}
+            nameIndex={lookup.nameIndex}
+          />
+        ) : (
+          <MarkdownView
+            body={storedBody}
+            notesById={lookup.notesById}
+            onBrokenLinkClick={(name) => void followBrokenLink(name)}
+          />
+        )}
+      </section>
+    </article>
+  );
+}

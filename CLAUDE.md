@@ -32,6 +32,8 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 ## Wikilink syntax
 - `[[Title]]` and `[[Title|display text]]`, matched against titles **and aliases** (case-insensitive).
 - In storage, body text keeps `[[id:<uuid>|display]]`; the editor shows/accepts titles and converts.
+  The `|display` part is only stored when the user wrote display text, so plain links always show the
+  current title. A `[[Title]]` that matches nothing is stored as typed and renders as broken.
 - Unknown `[[Thing]]` → clicking creates a `blank` stub note titled "Thing".
 
 ## Templates (fixed for MVP)

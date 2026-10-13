@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { buildNameIndex, toStorage } from '../lib/wikilinks';
+import { createCampaign } from './campaigns';
 import {
   clearLinkIndex,
   deleteLinksForSource,
   getAllLinks,
   getBacklinks,
   getOutgoingLinks,
+  linksFromNote,
+  rebuildLinkIndex,
   setLinksForSource,
 } from './linkIndex';
+import { createNote, createStubForLink, deleteNote, listNotes, updateNote } from './notes';
+import type { Note } from './schema';
 
 describe('linkIndex repository', () => {
   it("replaces a source's links instead of appending, and stores each link once", async () => {
@@ -42,5 +48,68 @@ describe('linkIndex repository', () => {
 
     await clearLinkIndex();
     expect(await getAllLinks()).toEqual([]);
+  });
+
+  it('only indexes link fields that belong to the note\'s current template', () => {
+    const note: Note = {
+      id: 'volo',
+      campaignId: 'c',
+      title: 'Volo',
+      aliases: [],
+      template: 'faction',
+      fields: {
+        leader: { kind: 'note', id: 'laeral' },
+        // Left over from when this note used the npc template.
+        location: { kind: 'note', id: 'waterdeep' },
+        status: 'Alive',
+      },
+      body: '[[id:durnan]] [[id:durnan|again]] [[Unresolved]]',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    expect(linksFromNote(note)).toEqual([
+      { targetKind: 'note', targetId: 'durnan', via: 'wikilink' },
+      { targetKind: 'note', targetId: 'laeral', via: 'field' },
+    ]);
+  });
+
+  it('a full rebuild produces exactly the rows that incremental updates produced', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    // Saves a body the way the editor does: typed with titles, stored with ids.
+    const writeBody = async (noteId: string, editorText: string) => {
+      const index = buildNameIndex(await listNotes(campaign.id));
+      await updateNote(noteId, { body: toStorage(editorText, index) });
+    };
+
+    const city = await createNote({ campaignId: campaign.id, title: 'Waterdeep', template: 'location' });
+    const volo = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc', aliases: ['Volothamp'] });
+    const harpers = await createNote({
+      campaignId: campaign.id,
+      title: 'Harpers',
+      template: 'faction',
+      fields: { headquarters: { kind: 'note', id: city.id }, leader: { kind: 'note', id: volo.id } },
+    });
+    await updateNote(volo.id, {
+      fields: { location: { kind: 'note', id: city.id }, faction: { kind: 'note', id: harpers.id } },
+    });
+    await writeBody(city.id, 'Home of [[Volothamp]] and the [[harpers]]. Also [[Blackstaff Tower]].');
+    await writeBody(volo.id, 'Lives in [[Waterdeep|the city]] and talks about [[Volo]] a lot.');
+    await createStubForLink(city.id, 'Blackstaff Tower');
+    await updateNote(harpers.id, { template: 'blank' }); // hides its link fields
+    await updateNote(harpers.id, { template: 'faction' }); // and brings them back
+    await updateNote(volo.id, { template: 'item' }); // keeps "location", hides "faction"
+    await deleteNote(city.id); // links to it stay, links from it go
+
+    const incremental = await getAllLinks();
+    expect(incremental.length).toBeGreaterThanOrEqual(5);
+
+    await rebuildLinkIndex();
+    expect(await getAllLinks()).toEqual(incremental);
+
+    // A rebuild also repairs an index that was damaged somehow.
+    await setLinksForSource('note', 'ghost', [{ targetKind: 'note', targetId: volo.id, via: 'wikilink' }]);
+    await deleteLinksForSource('note', harpers.id);
+    await rebuildLinkIndex();
+    expect(await getAllLinks()).toEqual(incremental);
   });
 });

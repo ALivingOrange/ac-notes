@@ -20,6 +20,18 @@ export async function listCampaigns(): Promise<Campaign[]> {
   );
 }
 
+/**
+ * The campaign the app opens: the first one by name, or a new "My Campaign"
+ * if there are none yet. Safe to call twice at once (the transaction makes the
+ * second call see the first call's campaign).
+ */
+export async function getOrCreateFirstCampaign(): Promise<Campaign> {
+  return db.transaction('rw', db.campaigns, async () => {
+    const [first] = await listCampaigns();
+    return first ?? createCampaign('My Campaign');
+  });
+}
+
 export async function renameCampaign(id: string, name: string): Promise<Campaign> {
   return db.transaction('rw', db.campaigns, async () => {
     const existing = await db.campaigns.get(id);

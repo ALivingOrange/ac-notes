@@ -40,6 +40,18 @@ export interface Campaign {
 
 export type TemplateType = 'npc' | 'location' | 'faction' | 'item' | 'session' | 'blank';
 
+/** Every template, in the order the template picker shows them. */
+export const TEMPLATE_TYPES: TemplateType[] = ['npc', 'location', 'faction', 'item', 'session', 'blank'];
+
+export const TEMPLATE_LABELS: Record<TemplateType, string> = {
+  npc: 'NPC',
+  location: 'Location',
+  faction: 'Faction',
+  item: 'Item',
+  session: 'Session',
+  blank: 'Blank',
+};
+
 /** A template field holds either plain text or a link to a note/map. */
 export type FieldValue = string | LinkRef;
 

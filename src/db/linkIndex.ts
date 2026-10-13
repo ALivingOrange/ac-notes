@@ -1,13 +1,53 @@
 // LinkIndex repository. The index is derived data: callers replace a source's
 // links as a whole after saving it, and never edit individual rows.
 
-import { db, type LinkIndexEntry, type LinkKind, type LinkVia } from './schema';
+import { linkedNoteIds } from '../lib/wikilinks';
+import {
+  db,
+  isLinkRef,
+  TEMPLATES,
+  type LinkIndexEntry,
+  type LinkKind,
+  type LinkVia,
+  type Note,
+} from './schema';
 
 /** One outgoing link, without the source columns. */
 export interface LinkTarget {
   targetKind: LinkKind;
   targetId: string;
   via: LinkVia;
+}
+
+/**
+ * The links a note makes: wikilinks in its body, plus link fields of its
+ * current template. Values left over from a previous template are kept on the
+ * note but not indexed, because the editor doesn't show them.
+ */
+export function linksFromNote(note: Note): LinkTarget[] {
+  const targets: LinkTarget[] = linkedNoteIds(note.body).map((id) => ({
+    targetKind: 'note',
+    targetId: id,
+    via: 'wikilink',
+  }));
+
+  for (const field of TEMPLATES[note.template]) {
+    const value = note.fields[field.key];
+    if (field.type === 'link' && isLinkRef(value)) {
+      targets.push({ targetKind: value.kind, targetId: value.id, via: 'field' });
+    }
+  }
+  return targets;
+}
+
+function toEntries(sourceKind: LinkKind, sourceId: string, targets: LinkTarget[]): LinkIndexEntry[] {
+  return targets.map((target) => ({
+    sourceKind,
+    sourceId,
+    targetKind: target.targetKind,
+    targetId: target.targetId,
+    via: target.via,
+  }));
 }
 
 /**
@@ -19,16 +59,21 @@ export async function setLinksForSource(
   sourceId: string,
   targets: LinkTarget[],
 ): Promise<void> {
-  const entries: LinkIndexEntry[] = targets.map((target) => ({
-    sourceKind,
-    sourceId,
-    targetKind: target.targetKind,
-    targetId: target.targetId,
-    via: target.via,
-  }));
-
   await db.transaction('rw', db.linkIndex, async () => {
     await deleteLinksForSource(sourceKind, sourceId);
+    await db.linkIndex.bulkPut(toEntries(sourceKind, sourceId, targets));
+  });
+}
+
+/**
+ * Throws the index away and derives it again from every note. The result must
+ * equal what the incremental updates in the repositories produce (invariant 2).
+ */
+export async function rebuildLinkIndex(): Promise<void> {
+  await db.transaction('rw', db.notes, db.linkIndex, async () => {
+    await db.linkIndex.clear();
+    const notes = await db.notes.toArray();
+    const entries = notes.flatMap((note) => toEntries('note', note.id, linksFromNote(note)));
     await db.linkIndex.bulkPut(entries);
   });
 }

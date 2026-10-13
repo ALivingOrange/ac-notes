@@ -1,6 +1,8 @@
-// Note repository.
+// Note repository. Every write also refreshes the note's rows in the
+// LinkIndex, in the same transaction, so the index can't fall out of date.
 
-import { deleteLinksForSource } from './linkIndex';
+import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
+import { deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
 import { db, newId, type FieldValue, type Note, type TemplateType } from './schema';
 
 export interface NewNote {
@@ -15,9 +17,9 @@ export interface NewNote {
 /** The parts of a note a user can edit. */
 export type NoteChanges = Partial<Pick<Note, 'title' | 'aliases' | 'template' | 'fields' | 'body'>>;
 
-export async function createNote(input: NewNote): Promise<Note> {
+function buildNote(input: NewNote): Note {
   const now = Date.now();
-  const note: Note = {
+  return {
     id: newId(),
     campaignId: input.campaignId,
     title: input.title,
@@ -28,7 +30,17 @@ export async function createNote(input: NewNote): Promise<Note> {
     createdAt: now,
     updatedAt: now,
   };
-  await db.notes.add(note);
+}
+
+/** Writes a note and its links. Must run inside a transaction over notes and linkIndex. */
+async function writeNote(note: Note): Promise<void> {
+  await db.notes.put(note);
+  await setLinksForSource('note', note.id, linksFromNote(note));
+}
+
+export async function createNote(input: NewNote): Promise<Note> {
+  const note = buildNote(input);
+  await db.transaction('rw', db.notes, db.linkIndex, () => writeNote(note));
   return note;
 }
 
@@ -45,12 +57,43 @@ export async function listNotes(campaignId: string): Promise<Note[]> {
 }
 
 export async function updateNote(id: string, changes: NoteChanges): Promise<Note> {
-  return db.transaction('rw', db.notes, async () => {
+  return db.transaction('rw', db.notes, db.linkIndex, async () => {
     const existing = await db.notes.get(id);
     if (!existing) throw new Error(`Note not found: ${id}`);
     const updated: Note = { ...existing, ...changes, updatedAt: Date.now() };
-    await db.notes.put(updated);
+    await writeNote(updated);
     return updated;
+  });
+}
+
+/**
+ * Handles a click on a broken `[[name]]` link in `sourceNoteId`. Links to the
+ * note with that title or alias if one exists by now; otherwise creates a
+ * `blank` stub titled `name`. Then the source note's unresolved links are
+ * converted to id links. Returns the note the link now points to.
+ */
+export async function createStubForLink(sourceNoteId: string, name: string): Promise<Note> {
+  const title = name.trim();
+  if (title === '') throw new Error('A stub note needs a title');
+
+  return db.transaction('rw', db.notes, db.linkIndex, async () => {
+    const source = await db.notes.get(sourceNoteId);
+    if (!source) throw new Error(`Note not found: ${sourceNoteId}`);
+
+    const campaignNotes = await db.notes.where('campaignId').equals(source.campaignId).toArray();
+    const match = resolveName(buildNameIndex(campaignNotes), title);
+    let target = match ? await db.notes.get(match.id) : undefined;
+    if (!target) {
+      target = buildNote({ campaignId: source.campaignId, title, template: 'blank' });
+      await writeNote(target);
+      campaignNotes.push(target);
+    }
+
+    const body = toStorage(source.body, buildNameIndex(campaignNotes));
+    if (body !== source.body) {
+      await writeNote({ ...source, body, updatedAt: Date.now() });
+    }
+    return target;
   });
 }
 

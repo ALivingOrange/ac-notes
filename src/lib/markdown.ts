@@ -1,0 +1,68 @@
+// Renders a stored note body (markdown) to HTML, including wikilinks.
+// Raw HTML in notes is escaped (markdown-it's default), so the output is safe
+// to insert into the page.
+
+import MarkdownIt, { type Env, type StateInline } from 'markdown-it';
+import { noteHref } from './routes';
+import { matchWikilinkAt, type NamedNote, type WikilinkSegment } from './wikilinks';
+
+interface RenderEnv extends Env {
+  notesById: ReadonlyMap<string, NamedNote>;
+}
+
+const md = new MarkdownIt({ html: false, linkify: false });
+const escape = md.utils.escapeHtml;
+
+// Images would be fetched from the network, and the app makes no network calls.
+md.disable('image');
+
+function wikilinkRule(state: StateInline, silent: boolean): boolean {
+  const match = matchWikilinkAt(state.src, state.pos);
+  if (!match) return false;
+  if (!silent) {
+    const token = state.push('wikilink', '', 0);
+    token.meta = { link: match.link };
+  }
+  state.pos += match.length;
+  return true;
+}
+md.inline.ruler.before('link', 'wikilink', wikilinkRule);
+
+function renderWikilink(link: WikilinkSegment, notesById: ReadonlyMap<string, NamedNote>): string {
+  if (link.type === 'titleLink') {
+    // Not linked to a note yet. Clicking it creates (or finds) the note.
+    const name = link.title.trim();
+    return (
+      `<button type="button" class="wikilink wikilink-broken" data-stub-title="${escape(name)}" ` +
+      `title="No note called “${escape(name)}” yet. Click to create it.">${escape(link.display ?? link.title)}</button>`
+    );
+  }
+
+  const note = notesById.get(link.id);
+  if (!note) {
+    return (
+      `<span class="wikilink wikilink-broken wikilink-missing" title="The linked note was deleted.">` +
+      `${escape(link.display ?? 'deleted note')}</span>`
+    );
+  }
+  const text = link.display ?? (note.title || 'Untitled');
+  return `<a class="wikilink" href="${escape(noteHref(note.id))}">${escape(text)}</a>`;
+}
+
+md.renderer.rules.wikilink = (tokens, index, _options, env) => {
+  const link = tokens[index]?.meta?.link as WikilinkSegment | undefined;
+  const notesById = (env as RenderEnv | undefined)?.notesById ?? new Map();
+  return link ? renderWikilink(link, notesById) : '';
+};
+
+// Ordinary markdown links open in a new tab instead of replacing the app.
+md.renderer.rules.link_open = (tokens, index, options, _env, renderer) => {
+  tokens[index]?.attrSet('target', '_blank');
+  tokens[index]?.attrSet('rel', 'noopener noreferrer');
+  return renderer.renderToken(tokens, index, options);
+};
+
+export function renderBody(storedBody: string, notesById: ReadonlyMap<string, NamedNote>): string {
+  const env: RenderEnv = { notesById };
+  return md.render(storedBody, env);
+}
