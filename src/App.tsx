@@ -120,7 +120,13 @@ function CampaignView({ campaign: initialCampaign }: { campaign: Campaign }) {
         {!lookup ? (
           <p className="page-message">Loading…</p>
         ) : route.page === 'note' ? (
-          <NotePage noteId={route.noteId} lookup={lookup} maps={maps} favoriteNoteIds={campaign.favoriteNoteIds} />
+          <NotePage
+            key={route.noteId}
+            noteId={route.noteId}
+            lookup={lookup}
+            maps={maps}
+            favoriteNoteIds={campaign.favoriteNoteIds}
+          />
         ) : route.page === 'map' ? (
           <MapPage
             key={route.mapId}

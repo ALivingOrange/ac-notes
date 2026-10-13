@@ -1,12 +1,22 @@
-// The zoom animation between two maps. Navigation goes through the URL hash,
-// which can't carry extra data, so whoever starts a map-to-map navigation
-// records it here and the next map viewer picks it up when it mounts.
+// The zoom animation between two maps, or between a map and a note opened
+// from one of its pins. Navigation goes through the URL hash, which can't
+// carry extra data, so whoever starts the navigation records it here and the
+// page being opened picks it up when it mounts.
+
+import type { LinkRef, Pin } from '../db/schema';
 
 export interface MapTransition {
-  /** 'in' zooms into a child map, 'out' zooms back out to a parent. */
+  /** 'in' zooms into a pin's target, 'out' zooms back out to the map it was on. */
   direction: 'in' | 'out';
-  fromMapId: string;
-  toMapId: string;
+  /** The page being left. */
+  from: LinkRef;
+  /** The page being opened. */
+  to: LinkRef;
+  /**
+   * The pin being zoomed through, when the leaving page knows it. Opening a
+   * note from a pin needs it to draw the map blurred behind the note.
+   */
+  pin?: Pin;
 }
 
 let pending: MapTransition | undefined;
@@ -16,11 +26,11 @@ export function startMapTransition(transition: MapTransition): void {
 }
 
 /**
- * The transition into `mapId`, if one was started. Reading it has no side
+ * The transition into `to`, if one was started. Reading it has no side
  * effects (React may render twice); call `clearMapTransition` once it is used.
  */
-export function peekMapTransition(mapId: string): MapTransition | undefined {
-  return pending?.toMapId === mapId ? pending : undefined;
+export function peekMapTransition(to: LinkRef): MapTransition | undefined {
+  return pending?.to.kind === to.kind && pending.to.id === to.id ? pending : undefined;
 }
 
 export function clearMapTransition(): void {

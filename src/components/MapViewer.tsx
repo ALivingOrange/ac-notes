@@ -17,7 +17,6 @@ import {
   isZoomedOut,
   minScale,
   panBy,
-  percentToPixel,
   percentToViewport,
   pixelToPercent,
   viewportToPercent,
@@ -28,6 +27,7 @@ import {
 } from '../lib/mapView';
 import type { TitleLookup } from '../lib/noteSummary';
 import { HoverCard } from './HoverCard';
+import { MapBackdrop } from './MapBackdrop';
 import { NotePreview } from './NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch, type TargetOption } from './TargetSearch';
@@ -40,9 +40,6 @@ const ZOOM_OUT_SCROLL_PX = 300;
 
 /** A pause this long (ms) between wheel events starts a new scroll gesture. */
 const WHEEL_GESTURE_GAP_MS = 400;
-
-/** The blurred parent image is drawn this many times larger than "covers the viewport". */
-const BACKDROP_ZOOM = 2.5;
 
 // Keep in sync with .pin-popover in index.css.
 const POPOVER_WIDTH_PX = 288;
@@ -97,19 +94,6 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-/** Where the blurred parent image goes: scaled up and centered on the pin that leads here. */
-function backdropStyle(parentImage: Size, pin: Pin | undefined, viewport: Size): CSSProperties {
-  const scale = Math.max(viewport.width / parentImage.width, viewport.height / parentImage.height) * BACKDROP_ZOOM;
-  const center = percentToPixel(pin ?? { x: 50, y: 50 }, drawnSize(parentImage, { x: 0, y: 0, scale }));
-  const x = viewport.width / 2 - center.x;
-  const y = viewport.height / 2 - center.y;
-  return {
-    width: parentImage.width,
-    height: parentImage.height,
-    transform: `translate(${x}px, ${y}px) scale(${scale})`,
-  };
-}
-
 /**
  * Pan (drag), zoom (wheel), and pins on one map image. Clicking empty space on
  * the image drops a pin; a press that turned into a drag never does anything
@@ -140,7 +124,7 @@ export function MapViewer({
   const [dragged, setDragged] = useState<{ pinId: string; at: Point }>();
   const [popover, setPopover] = useState<Popover>();
   const [entering, setEntering] = useState<MapTransition | undefined>(() =>
-    prefersReducedMotion() ? undefined : peekMapTransition(map.id),
+    prefersReducedMotion() ? undefined : peekMapTransition({ kind: 'map', id: map.id }),
   );
   /** 0–1: how close a scroll past the minimum zoom is to zooming out. */
   const [overscroll, setOverscroll] = useState(0);
@@ -375,8 +359,10 @@ export function MapViewer({
     if (leaving.direction === 'in') layerOrigin = percentToViewport(leaving.towards, image, view);
   } else if (ready && entering) {
     layerClass += entering.direction === 'in' ? ' map-entering-in' : ' map-entering-out';
-    // Zooming out: start zoomed in on the pin that leads to the map we came from.
-    const fromPin = entering.direction === 'out' ? pinPointingTo(pins, entering.fromMapId) : undefined;
+    // Zooming out: start zoomed in on the pin that leads to the map or note we came from.
+    let fromPin: Pin | undefined;
+    if (entering.direction === 'out' && entering.pin?.mapId === map.id) fromPin = entering.pin;
+    else if (entering.direction === 'out' && entering.from.kind === 'map') fromPin = pinPointingTo(pins, entering.from.id);
     if (fromPin) layerOrigin = percentToViewport(fromPin, image, view);
   }
   const layerStyle: CSSProperties = {
@@ -397,12 +383,7 @@ export function MapViewer({
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={(event) => endGesture(event)}
       >
-        {parentImage && viewport && (
-          // The blur is on the wrapper so it is the same strength however much the image is scaled.
-          <div className="map-backdrop" aria-hidden="true">
-            <img src={parentImage.url} alt="" draggable={false} style={backdropStyle(parentImage, parent.pin, viewport)} />
-          </div>
-        )}
+        {parentImage && <MapBackdrop image={parentImage} center={parent.pin} />}
         {ready && (
           <div className={layerClass} style={layerStyle} onAnimationEnd={() => setEntering(undefined)}>
             <img

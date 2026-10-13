@@ -83,26 +83,29 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     return [...noteOptions, ...mapOptions];
   }, [lookup.notes, maps, map.id]);
 
-  /** Animates this map away, then opens the other one, which animates in. */
-  function goToMap(targetId: string, nextLeaving: Leaving) {
+  /** Animates this map away, then opens the other map or note, which animates in. */
+  function goTo(target: LinkRef, nextLeaving: Leaving, pin?: Pin) {
     if (leaving) return;
-    startMapTransition({ direction: nextLeaving.direction, fromMapId: map.id, toMapId: targetId });
+    startMapTransition({ direction: nextLeaving.direction, from: { kind: 'map', id: map.id }, to: target, pin });
     void autosave.flush();
+    const open = () => (target.kind === 'note' ? openNote(target.id) : openMap(target.id));
     if (prefersReducedMotion()) {
-      openMap(targetId);
+      open();
       return;
     }
     setLeaving(nextLeaving);
-    window.setTimeout(() => openMap(targetId), LEAVE_ANIMATION_MS);
+    window.setTimeout(open, LEAVE_ANIMATION_MS);
+  }
+
+  function goToMap(targetId: string, nextLeaving: Leaving) {
+    goTo({ kind: 'map', id: targetId }, nextLeaving);
   }
 
   function followPin(pin: Pin) {
-    if (!isLinkRef(pin.target)) {
-      window.open(pin.target.url, '_blank', 'noopener,noreferrer');
-    } else if (pin.target.kind === 'note') {
-      openNote(pin.target.id);
+    if (isLinkRef(pin.target)) {
+      goTo(pin.target, { direction: 'in', towards: pin }, pin);
     } else {
-      goToMap(pin.target.id, { direction: 'in', towards: pin });
+      window.open(pin.target.url, '_blank', 'noopener,noreferrer');
     }
   }
 

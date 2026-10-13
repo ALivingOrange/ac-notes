@@ -1103,10 +1103,38 @@ button.wikilink {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map-layer {
+  .map-layer,
+  .note-over-map-card {
     transition: none;
     animation: none;
   }
+}
+
+/* A note opened from a map pin, shown over the blurred map. Clicking the border zooms back out. */
+.note-over-map {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+}
+
+.note-over-map-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 2rem 1.5rem;
+  cursor: zoom-out;
+}
+
+.note-over-map-card {
+  max-width: 52rem;
+  margin: 0 auto;
+  background: var(--bg);
+  border-radius: 8px;
+  box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
+  cursor: auto;
+  /* Zoom from about the middle of the screen, not the middle of a long note. */
+  transform-origin: 50% 35vh;
 }
 
 /* New map dialog */
