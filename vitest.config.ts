@@ -5,5 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['src/test/setup.ts'],
+    // The server in server/ has its own tests (run with npm test there).
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });
