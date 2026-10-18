@@ -63,7 +63,11 @@ describe('access control', () => {
     const preflight = (origin: string) =>
       app.request('/api/campaigns', {
         method: 'OPTIONS',
-        headers: { Origin: origin, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'authorization' },
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'PUT',
+          'Access-Control-Request-Headers': 'authorization',
+        },
       });
     const allowed = await preflight(ORIGIN);
     expect(allowed.status).toBe(204);

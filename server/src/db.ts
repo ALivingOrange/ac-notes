@@ -27,7 +27,8 @@ export class RecordsTakenError extends Error {
   name = 'RecordsTakenError';
   constructor() {
     super(
-      'Some records in this backup already belong to another campaign on the server, so saving it would overwrite them.',
+      'Some records in this backup already belong to another campaign on the server, ' +
+        'so saving it would overwrite them.',
     );
   }
 }

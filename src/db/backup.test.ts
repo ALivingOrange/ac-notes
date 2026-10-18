@@ -164,6 +164,28 @@ describe('campaign backups', () => {
     );
   });
 
+  it('writes only the properties the cloud backup server stores', async () => {
+    // The server (server/src/backupFormat.ts and migrate.ts) keeps these
+    // properties and drops any others. If this test fails, a record gained a
+    // property: add it to the server too, or cloud backups will lose it.
+    const stored = {
+      campaign: ['id', 'name', 'favoriteNoteIds', 'recentNoteIds', 'activeSessionId'],
+      note: ['id', 'campaignId', 'title', 'aliases', 'template', 'fields', 'body', 'createdAt', 'updatedAt'],
+      map: ['id', 'campaignId', 'title', 'imageBlobId', 'primaryParentMapId', 'createdAt', 'updatedAt'],
+      pin: ['id', 'mapId', 'x', 'y', 'target', 'label'],
+    };
+    const { campaign } = await buildCampaign('Waterdeep');
+    const files = unzipSync(await exportCampaign(campaign.id));
+    const manifest = JSON.parse(new TextDecoder().decode(files['campaign.json']));
+    const extraKeys = (record: object, allowed: string[]) => Object.keys(record).filter((key) => !allowed.includes(key));
+
+    expect(extraKeys(manifest.campaign, stored.campaign)).toEqual([]);
+    for (const note of manifest.notes) expect(extraKeys(note, stored.note)).toEqual([]);
+    for (const map of manifest.maps) expect(extraKeys(map, stored.map)).toEqual([]);
+    for (const pin of manifest.pins) expect(extraKeys(pin, stored.pin)).toEqual([]);
+    for (const pin of manifest.pins) expect(extraKeys(pin.target, ['kind', 'id', 'url'])).toEqual([]);
+  });
+
   it('names the file after the campaign and the date', () => {
     const date = new Date(2026, 9, 3);
     expect(backupFileName('Curse of Strahd!', date)).toBe('curse-of-strahd-2026-10-03.zip');

@@ -1443,3 +1443,20 @@ button:disabled {
 .storage-warning {
   color: var(--warning);
 }
+
+.cloud-token {
+  max-width: 28rem;
+  margin: 0.75rem 0;
+}
+
+.cloud-list {
+  margin-top: 0.75rem;
+}
+
+.cloud-list li {
+  max-width: 40rem;
+}
+
+.cloud-details {
+  display: block;
+}
