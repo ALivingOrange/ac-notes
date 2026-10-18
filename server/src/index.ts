@@ -1,0 +1,35 @@
+// Starts the cloud backup server: reads the settings, creates the tables if
+// needed, and listens for requests. See app.ts for the routes.
+
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { ConfigError, readConfig, type Config } from './config.js';
+import { createPool } from './db.js';
+import { migrate } from './migrate.js';
+
+/** The settings, or exits with a message saying which one is wrong. */
+function loadConfig(): Config {
+  try {
+    return readConfig(process.env);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
+const config = loadConfig();
+const pool = createPool(config.databaseUrl);
+await migrate(pool);
+
+const app = createApp({ pool, syncToken: config.syncToken, clientOrigins: config.clientOrigins });
+const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
+  console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}`);
+});
+
+// Render sends SIGTERM before it stops or replaces the server.
+process.on('SIGTERM', () => {
+  server.close(() => {
+    void pool.end().then(() => process.exit(0));
+  });
+});

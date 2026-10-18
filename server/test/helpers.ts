@@ -1,0 +1,154 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
+import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { createApp } from '../src/app.js';
+import type { CampaignBackup } from '../src/backupFormat.js';
+import { createPool } from '../src/db.js';
+import { migrate } from '../src/migrate.js';
+
+export const TOKEN = 'test-token-0123456789';
+export const ORIGIN = 'http://app.test';
+
+/**
+ * The sample campaign (src/db/seed.ts) as the app exports it: 14 notes, 3 maps,
+ * 9 pins, and 3 SVG images. Made by calling exportCampaign() in a client test.
+ */
+export function sampleCampaignZip(): Uint8Array {
+  return new Uint8Array(readFileSync(new URL('./fixtures/sample-campaign.zip', import.meta.url)));
+}
+
+/** A zip's campaign.json, parsed, and its other files. */
+export function unpack(zip: Uint8Array): { manifest: unknown; files: Record<string, Uint8Array> } {
+  const { 'campaign.json': manifest, ...files } = unzipSync(zip);
+  if (!manifest) throw new Error('no campaign.json');
+  return { manifest: JSON.parse(strFromU8(manifest)), files };
+}
+
+function byId(a: { id: string }, b: { id: string }): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * A small campaign that uses every optional property: an active session, a
+ * map with a parent, a URL pin, a pin label, link fields, and text that needs
+ * escaping in Postgres arrays. Records are sorted by id, as in the app's
+ * backups and the server's.
+ */
+export function makeBackup(): CampaignBackup {
+  const backup = unsortedBackup();
+  return {
+    ...backup,
+    notes: backup.notes.sort(byId),
+    maps: backup.maps.sort(byId),
+    pins: backup.pins.sort(byId),
+    images: backup.images.sort(byId),
+  };
+}
+
+function unsortedBackup(): CampaignBackup {
+  const campaignId = randomUUID();
+  const session = randomUUID();
+  const npc = randomUUID();
+  const world = randomUUID();
+  const city = randomUUID();
+  const worldImage = randomUUID();
+  const cityImage = randomUUID();
+  return {
+    exportedAt: '2026-10-13T18:04:00.000Z',
+    campaign: {
+      id: campaignId,
+      name: 'Test "campaign", with {braces}',
+      favoriteNoteIds: [npc],
+      recentNoteIds: [npc, session],
+      activeSessionId: session,
+    },
+    notes: [
+      {
+        id: session,
+        campaignId,
+        title: 'Session 1',
+        aliases: [],
+        template: 'session',
+        fields: { date: '2026-10-01' },
+        body: `Met [[id:${npc}|the author]] 🐉 in town.`,
+        createdAt: 1_760_000_000_000,
+        updatedAt: 1_760_000_000_123,
+      },
+      {
+        id: npc,
+        campaignId,
+        title: 'Volo',
+        aliases: ['Volothamp', 'a "quoted", {odd} alias', 'back\\slash', ''],
+        template: 'npc',
+        fields: { location: { kind: 'map', id: city }, status: 'alive' },
+        body: '',
+        createdAt: 1_760_000_000_001,
+        updatedAt: 1_760_000_000_002,
+      },
+    ],
+    maps: [
+      {
+        id: world,
+        campaignId,
+        title: 'World',
+        imageBlobId: worldImage,
+        createdAt: 1_760_000_000_003,
+        updatedAt: 1_760_000_000_004,
+      },
+      {
+        id: city,
+        campaignId,
+        title: 'City',
+        imageBlobId: cityImage,
+        primaryParentMapId: world,
+        createdAt: 1_760_000_000_005,
+        updatedAt: 1_760_000_000_006,
+      },
+    ],
+    pins: [
+      { id: randomUUID(), mapId: world, x: 40, y: 60, target: { kind: 'map', id: city }, label: 'The city' },
+      { id: randomUUID(), mapId: city, x: 12.5, y: 99.99, target: { kind: 'note', id: npc } },
+      { id: randomUUID(), mapId: city, x: 0, y: 100, target: { kind: 'url', url: 'https://example.com/' } },
+    ],
+    images: [
+      {
+        id: worldImage,
+        type: 'image/svg+xml',
+        bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+      },
+      { id: cityImage, type: 'image/png', bytes: new Uint8Array([137, 80, 78, 71, 0, 255]) },
+    ],
+  };
+}
+
+/**
+ * Sets up the API against the test database: creates the tables, empties them
+ * before each test, and closes the connections at the end.
+ */
+export function useTestApp() {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      'Set TEST_DATABASE_URL to a Postgres database the tests may empty, e.g. ' +
+        'postgres://postgres:postgres@localhost:55432/ac_notes_test (see server/README.md).',
+    );
+  }
+  const pool = createPool(url);
+  const app = createApp({ pool, syncToken: TOKEN, clientOrigins: [ORIGIN] });
+
+  beforeAll(() => migrate(pool));
+  beforeEach(async () => {
+    await pool.query('TRUNCATE campaigns CASCADE');
+  });
+  afterAll(() => pool.end());
+
+  /** Sends a request with the sync token. */
+  function request(path: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${TOKEN}`);
+    return app.request(path, { ...init, headers });
+  }
+
+  return { app, pool, request };
+}
