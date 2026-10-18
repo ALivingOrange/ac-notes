@@ -1,0 +1,24 @@
+# Continuous integration: every push and pull request type-checks, tests, and
+# builds the app. Deployment is separate: Vercel and Render deploy `main`
+# through their GitHub integrations.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  client:
+    name: Client (typecheck, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
