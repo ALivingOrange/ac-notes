@@ -8,7 +8,9 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Dexie.js over IndexedDB for all persistence; images stored as Blobs
 - PWA via vite-plugin-pwa (works fully offline after first load)
 - Vitest for unit tests
-- No backend, no auth, no network calls at runtime
+- Optional cloud backup server in `server/` (see "Server" below): Node + Hono + Postgres. No user accounts.
+- Network calls only on explicit Sync/Restore (the Cloud backup section of `#/campaign`); the app works fully
+  offline otherwise, and without the server at all
 - Desktop browser only for MVP (no touch/tablet work yet)
 
 ## Data model (source of truth — keep `src/db/schema.ts` in sync)
@@ -68,6 +70,26 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
   (`src/db/seed.ts`).
 
+## Server (cloud backup)
+- IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up to
+  cloud") or pulls ("Restore") with a button; nothing syncs in the background.
+- **The wire format is the backup zip** above. PUT unpacks it into tables; GET rebuilds a zip, which the client
+  reads with `backupFromZip` → `importCampaign` (same confirm-before-replace as importing a file).
+- Stack: Node 22+, TypeScript (strict), `hono` + `@hono/node-server`, `pg`, `fflate`; Vitest tests run against a
+  real Postgres (`TEST_DATABASE_URL`). Own `package.json`; never imports from `../src` (the client needs Dexie and
+  the DOM), so it duplicates the manifest types and checks it needs.
+- Tables (`server/src/migrate.ts`, idempotent, runs on startup): campaigns, notes, maps, pins, images. Columns
+  mirror the data model; a campaign's rows are deleted with it (`ON DELETE CASCADE`). Ids stay globally unique,
+  so a PUT that reuses another campaign's ids is refused (409), like import.
+- API: `GET /api/health`; `GET /api/campaigns`; `GET|PUT|DELETE /api/campaigns/:id`. Everything but health needs
+  `Authorization: Bearer <SYNC_TOKEN>` (one shared secret, typed once on `#/campaign`, kept in localStorage).
+  CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB.
+- Env: server `PORT`, `DATABASE_URL`, `SYNC_TOKEN`, `CLIENT_ORIGIN`; client `VITE_SYNC_URL` (unset → the Cloud
+  backup section explains it's off). Client code lives in `src/db/cloudSync.ts` (repository layer).
+- Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI shows "waking the server"), Postgres on
+  Neon. Both hosts auto-deploy `main`. CI (`.github/workflows/ci.yml`) checks the client and the server.
+- Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
+
 ## Map navigation
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
@@ -77,7 +99,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 
 ## Working rules for Claude
 - Work in small, reviewable steps; stop at the end of each phase and summarize what changed.
-- Run `npm run typecheck` and `npm test` before saying a step is done.
+- Run `npm run typecheck` and `npm test` (and the same in `server/` when it changed) before saying a step is done.
 - Don't add dependencies beyond the stack without asking.
 - Keep data access in `src/db/` behind functions (repository layer) so sync/auth could be added later.
 - Prefer boring, readable code over clever code; this will be graded and presented.
