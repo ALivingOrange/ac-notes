@@ -1,7 +1,7 @@
 // The API against a real Postgres database (TEST_DATABASE_URL).
 
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_UPLOAD_BYTES } from '../src/app.js';
 import { backupFromZip, backupToZip, type CampaignBackup } from '../src/backupFormat.js';
 import { migrate } from '../src/migrate.js';
@@ -214,6 +214,16 @@ describe('refused uploads', () => {
     expect((await request(`/api/campaigns/${randomUUID()}`)).status).toBe(404);
     expect((await request('/api/campaigns/not-a-uuid')).status).toBe(404);
     expect((await request('/api/somewhere-else')).status).toBe(404);
+  });
+});
+
+describe('database connections', () => {
+  it('survive the database closing an idle connection', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Without a listener, an 'error' event would throw (and crash the server).
+    expect(() => pool.emit('error', new Error('terminating connection due to administrator command'))).not.toThrow();
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });
 

@@ -5,7 +5,11 @@ import pg from 'pg';
 import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateType } from './backupFormat.js';
 
 export function createPool(connectionString: string): pg.Pool {
-  return new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString });
+  // The database may close idle connections (Neon does when it scales to zero). The pool
+  // replaces them; without this listener, the 'error' event would crash the server.
+  pool.on('error', (error) => console.error('An idle database connection closed:', error.message));
+  return pool;
 }
 
 /** What the list of cloud backups shows for each campaign. */
@@ -38,16 +42,22 @@ const UNIQUE_VIOLATION = '23505';
 
 async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClient) => Promise<T>, begin = 'BEGIN') {
   const client = await pool.connect();
+  let brokenConnection: Error | undefined;
   try {
     await client.query(begin);
     const result = await run(client);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError) {
+      // The connection itself failed, so it is closed instead of going back to the pool.
+      brokenConnection = rollbackError as Error;
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(brokenConnection);
   }
 }
 
