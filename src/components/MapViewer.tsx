@@ -7,6 +7,7 @@ import {
   clearMapTransition,
   peekMapTransition,
   prefersReducedMotion,
+  type MapScreenView,
   type MapTransition,
 } from '../lib/mapTransition';
 import { pinPointingTo } from '../lib/mapNavigation';
@@ -45,8 +46,11 @@ const WHEEL_GESTURE_GAP_MS = 400;
 const POPOVER_WIDTH_PX = 288;
 const POPOVER_HEIGHT_PX = 320;
 
-/** The map is animating away because the user is navigating to another map. */
-export type Leaving = { direction: 'in'; towards: Point } | { direction: 'out' };
+/**
+ * The map is animating away: zooming in or out to another map, or blurring
+ * in place ('under') while a note opened from one of its pins pops up over it.
+ */
+export type Leaving = { direction: 'in'; towards: Point } | { direction: 'out' } | { direction: 'under' };
 
 type Popover = { kind: 'create'; at: Point } | { kind: 'edit'; pinId: string };
 
@@ -75,8 +79,8 @@ export interface MapViewerProps {
   leaving?: Leaving;
   /** Undefined when there is nothing to zoom out to. */
   onZoomOut?: () => void;
-  /** Follows a working pin: opens its note, enters its map, or opens its web link. */
-  onFollowPin: (pin: Pin) => void;
+  /** Follows a working pin: opens its note, enters its map, or opens its web link. `screen` is how the map is drawn now. */
+  onFollowPin: (pin: Pin, screen: MapScreenView) => void;
   onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
 }
@@ -131,6 +135,11 @@ export function MapViewer({
   const [entering, setEntering] = useState<MapTransition | undefined>(() =>
     prefersReducedMotion() ? undefined : peekMapTransition({ kind: 'map', id: map.id }),
   );
+  /** Back from a note opened from a pin here: the view the map had when the note opened. */
+  const [restoredView] = useState(() => {
+    const transition = peekMapTransition({ kind: 'map', id: map.id });
+    return transition?.pin?.mapId === map.id ? transition.mapView?.view : undefined;
+  });
   /** 0–1: how close a scroll past the minimum zoom is to zooming out. */
   const [overscroll, setOverscroll] = useState(0);
   const { hovered, handlers: hoverHandlers } = useLinkHover();
@@ -154,7 +163,8 @@ export function MapViewer({
       const size = { width: element.clientWidth, height: element.clientHeight };
       if (size.width === 0 || size.height === 0) return;
       setViewport(size);
-      const current = viewRef.current;
+      let current = viewRef.current;
+      if (!current && restoredView) current = clampView(restoredView, size, image);
       const next =
         !current || current.scale <= minScale(size, image) ? fitView(size, image) : clampView(current, size, image);
       viewRef.current = next;
@@ -162,7 +172,7 @@ export function MapViewer({
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [image]);
+  }, [image, restoredView]);
 
   // Wheel zoom. Attached by hand because React's wheel listener can't call preventDefault.
   const wheelStateRef = useRef({ overscroll: 0, lastTime: 0, resetTimer: 0 });
@@ -320,9 +330,16 @@ export function MapViewer({
     if (isBrokenPin(pin, titleOf)) {
       setPopover({ kind: 'edit', pinId: pin.id });
     } else {
-      setPopover(undefined);
-      onFollowPin(pin);
+      followPin(pin);
     }
+  }
+
+  /** Follows the pin, telling the page how the map is drawn right now (a note opened from it shows it blurred). */
+  function followPin(pin: Pin) {
+    if (!view || !viewportRef.current) return;
+    setPopover(undefined);
+    const rect = viewportRef.current.getBoundingClientRect();
+    onFollowPin(pin, { view, viewportAt: { x: rect.left, y: rect.top } });
   }
 
   // ---------------------------------------------------------------------------
@@ -360,8 +377,10 @@ export function MapViewer({
   let layerClass = 'map-layer';
   let layerOrigin: Point | undefined;
   if (ready && leaving) {
-    layerClass += leaving.direction === 'in' ? ' map-leaving-in' : ' map-leaving-out';
+    layerClass += ` map-leaving-${leaving.direction}`;
     if (leaving.direction === 'in') layerOrigin = percentToViewport(leaving.towards, image, view);
+  } else if (ready && entering?.from.kind === 'note' && entering.pin?.mapId === map.id) {
+    layerClass += ' map-entering-unblur'; // back from a note that was shown over this map
   } else if (ready && entering) {
     layerClass += entering.direction === 'in' ? ' map-entering-in' : ' map-entering-out';
     // Zooming out: start zoomed in on the pin that leads to the map or note we came from.
@@ -491,10 +510,7 @@ export function MapViewer({
             mapLocationTitle={mapLocationTitle}
             onCreateNote={onCreateNote}
             onCreateMap={onCreateMap}
-            onOpen={(pin) => {
-              setPopover(undefined);
-              onFollowPin(pin);
-            }}
+            onOpen={followPin}
             onClose={() => setPopover(undefined)}
           />
         </div>

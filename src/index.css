@@ -984,6 +984,7 @@ button.wikilink {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* Keep in sync with the map-blur keyframes below. */
   filter: blur(10px) brightness(0.65) saturate(0.8);
   pointer-events: none;
 }
@@ -1268,15 +1269,83 @@ button.wikilink {
   pointer-events: none;
 }
 
+/* A note opened from a pin: the map blurs in place (no zoom) and the note pops up over it. */
+@keyframes map-blur {
+  to {
+    filter: blur(10px) brightness(0.65) saturate(0.8);
+  }
+}
+
+@keyframes map-unblur {
+  from {
+    filter: blur(10px) brightness(0.65) saturate(0.8);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.map-leaving-under {
+  animation: map-blur 180ms ease-in forwards;
+  pointer-events: none;
+}
+
+/* The note's backdrop has no pins, so they fade as the map blurs. */
+.map-leaving-under .map-pins {
+  animation: fade-out 180ms ease-in forwards;
+}
+
+.map-entering-unblur {
+  animation: map-unblur 220ms ease-out;
+}
+
+.map-entering-unblur .map-pins {
+  animation: fade-in 220ms ease-out;
+}
+
+@keyframes note-pop-in {
+  from {
+    transform: scale(0.94);
+    opacity: 0;
+  }
+}
+
+@keyframes note-pop-out {
+  to {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+}
+
+.note-popping-in {
+  animation: note-pop-in 200ms ease-out;
+}
+
+/* Duration mirrored in NotePage.tsx. */
+.note-popping-out {
+  animation: note-pop-out 180ms ease-in forwards;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-layer,
+  .map-layer .map-pins,
   .note-over-map-card {
     transition: none;
     animation: none;
   }
 }
 
-/* A note opened from a map pin, shown over the blurred map. Clicking the border zooms back out. */
+/* A note opened from a map pin, shown over the blurred map. Clicking the border goes back to the map. */
 .note-over-map {
   position: relative;
   height: 100%;
@@ -1299,7 +1368,7 @@ button.wikilink {
   border-radius: 8px;
   box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
   cursor: auto;
-  /* Zoom from about the middle of the screen, not the middle of a long note. */
+  /* Pop up from about the middle of the screen, not the middle of a long note. */
   transform-origin: 50% 35vh;
 }
 

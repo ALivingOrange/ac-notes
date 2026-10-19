@@ -9,7 +9,7 @@ import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { useMapImage } from '../hooks/useMapImage';
 import { locationOfMap } from '../lib/automation';
-import { prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
+import { prefersReducedMotion, startMapTransition, type MapScreenView } from '../lib/mapTransition';
 import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, mapHref, noteHref, openMap, openNote } from '../lib/routes';
 import { BacklinksPanel } from './BacklinksPanel';
@@ -87,9 +87,10 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
   }, [lookup.notes, maps, map.id]);
 
   /** Animates this map away, then opens the other map or note, which animates in. */
-  function goTo(target: LinkRef, nextLeaving: Leaving, pin?: Pin) {
+  function goTo(target: LinkRef, nextLeaving: Leaving, pin?: Pin, mapView?: MapScreenView) {
     if (leaving) return;
-    startMapTransition({ direction: nextLeaving.direction, from: { kind: 'map', id: map.id }, to: target, pin });
+    const direction = nextLeaving.direction === 'out' ? 'out' : 'in';
+    startMapTransition({ direction, from: { kind: 'map', id: map.id }, to: target, pin, mapView });
     void autosave.flush();
     const open = () => (target.kind === 'note' ? openNote(target.id) : openMap(target.id));
     if (prefersReducedMotion()) {
@@ -104,8 +105,11 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     goTo({ kind: 'map', id: targetId }, nextLeaving);
   }
 
-  function followPin(pin: Pin) {
-    if (isLinkRef(pin.target)) {
+  function followPin(pin: Pin, screen: MapScreenView) {
+    if (isLinkRef(pin.target) && pin.target.kind === 'note') {
+      // The map stays put and blurs; the note pops up over it.
+      goTo(pin.target, { direction: 'under' }, pin, screen);
+    } else if (isLinkRef(pin.target)) {
       goTo(pin.target, { direction: 'in', towards: pin }, pin);
     } else {
       window.open(pin.target.url, '_blank', 'noopener,noreferrer');

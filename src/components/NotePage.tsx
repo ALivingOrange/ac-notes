@@ -5,13 +5,19 @@ import { getNote } from '../db/notes';
 import type { CampaignMap, Pin } from '../db/schema';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { useMapImage } from '../hooks/useMapImage';
-import { clearMapTransition, peekMapTransition, prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
+import {
+  clearMapTransition,
+  peekMapTransition,
+  prefersReducedMotion,
+  startMapTransition,
+  type MapScreenView,
+} from '../lib/mapTransition';
 import { openMap } from '../lib/routes';
 import { MapBackdrop } from './MapBackdrop';
 import { NoteEditor } from './NoteEditor';
 import { OtherCampaignMessage } from './OtherCampaignMessage';
 
-/** How long the note takes to animate away before its map opens. Keep in sync with index.css. */
+/** How long the note takes to pop away before its map opens. Keep in sync with index.css. */
 const LEAVE_ANIMATION_MS = 180;
 
 interface NotePageProps {
@@ -35,8 +41,11 @@ export function NotePage({
   favoriteNoteIds,
   activeSessionId,
 }: NotePageProps) {
-  // Opened by clicking a pin: remember the pin, so the note shows over its map.
-  const [fromPin] = useState(() => peekMapTransition({ kind: 'note', id: noteId })?.pin);
+  // Opened by clicking a pin: remember the pin (and how its map was drawn), so the note shows over its map.
+  const [fromPin] = useState(() => {
+    const transition = peekMapTransition({ kind: 'note', id: noteId });
+    return transition?.pin ? { pin: transition.pin, mapView: transition.mapView } : undefined;
+  });
   useEffect(() => clearMapTransition(), []);
 
   // Read the note directly (not from `lookup`), so a note that was just
@@ -73,7 +82,7 @@ export function NotePage({
     />
   );
   return fromPin ? (
-    <NoteOverMap noteId={note.id} pin={fromPin}>
+    <NoteOverMap noteId={note.id} pin={fromPin.pin} mapView={fromPin.mapView}>
       {editor}
     </NoteOverMap>
   ) : (
@@ -85,15 +94,17 @@ interface NoteOverMapProps {
   noteId: string;
   /** The pin the note was opened from. */
   pin: Pin;
+  /** How the map was drawn when the pin was clicked; without it the backdrop centers on the pin. */
+  mapView: MapScreenView | undefined;
   children: ReactNode;
 }
 
 /**
- * A note opened from a map pin: the note zooms in as a card over its map,
- * which is drawn blurred and centered on the pin. Clicking the blurred border
- * zooms back out to the map.
+ * A note opened from a map pin: the note pops up as a card over its map,
+ * which stays where it was on screen, blurred. Clicking the blurred border
+ * closes the note and goes back to the map.
  */
-function NoteOverMap({ noteId, pin, children }: NoteOverMapProps) {
+function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   const image = useMapImage(pin.mapId);
   const [entering, setEntering] = useState(() => !prefersReducedMotion());
   const [leaving, setLeaving] = useState(false);
@@ -102,7 +113,13 @@ function NoteOverMap({ noteId, pin, children }: NoteOverMapProps) {
 
   function zoomOut() {
     if (leaving) return;
-    startMapTransition({ direction: 'out', from: { kind: 'note', id: noteId }, to: { kind: 'map', id: pin.mapId }, pin });
+    startMapTransition({
+      direction: 'out',
+      from: { kind: 'note', id: noteId },
+      to: { kind: 'map', id: pin.mapId },
+      pin,
+      mapView,
+    });
     if (prefersReducedMotion()) {
       openMap(pin.mapId);
       return;
@@ -112,12 +129,12 @@ function NoteOverMap({ noteId, pin, children }: NoteOverMapProps) {
   }
 
   let cardClass = 'note-over-map-card';
-  if (leaving) cardClass += ' map-leaving-out';
-  else if (entering) cardClass += ' map-entering-in';
+  if (leaving) cardClass += ' note-popping-out';
+  else if (entering) cardClass += ' note-popping-in';
 
   return (
     <div className="note-over-map">
-      {image && <MapBackdrop image={image} center={pin} />}
+      {image && <MapBackdrop image={image} center={pin} sameAs={mapView} />}
       <div
         className="note-over-map-scroll"
         onPointerDown={(event) => {
