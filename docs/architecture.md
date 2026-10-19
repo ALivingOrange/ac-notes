@@ -13,9 +13,9 @@ flowchart LR
     repo --> idb[("IndexedDB via Dexie<br/>campaigns, notes, maps,<br/>pins, images, linkIndex")]
     sw["Service worker<br/>(caches the app)"]
   end
-  repo -- "HTTPS + Bearer token<br/>backup zip" --> api["Hono API<br/>server/src/app.ts"]
+  repo -- "HTTPS + backup key<br/>backup zip" --> api["Hono API<br/>server/src/app.ts"]
   api --> db["Repository layer<br/>server/src/db.ts"]
-  db --> pg[("Postgres<br/>campaigns, notes, maps,<br/>pins, images")]
+  db --> pg[("Postgres<br/>owners, campaigns, notes,<br/>maps, pins, images")]
 ```
 
 | Part | Technology | Hosted on | Code |
@@ -32,7 +32,7 @@ At the table, the app has to answer instantly and keep working on a bad connecti
 the **working copy**: every edit autosaves there, and searching, links, and maps never wait for the network. The
 server keeps **copies of whole campaigns** in Postgres, which the user pushes and pulls with a button:
 
-- **Back up to cloud** uploads the campaign; the server replaces its copy.
+- **Back up online** uploads the campaign; the server replaces its copy.
 - **Restore** downloads the copy and replaces the campaign in the browser, after asking.
 
 This keeps every rule the app already had. Links are stored by id, so ids are kept exactly as they are, and a backup
@@ -56,16 +56,22 @@ sequenceDiagram
   participant API as Server
   participant PG as Postgres
 
-  DM->>App: Back up to cloud
+  DM->>App: Back up online
   App->>App: exportCampaign() → zip
-  App->>API: PUT /api/campaigns/:id (zip, Bearer token)
+  opt the first time: no backup key yet
+    App->>API: POST /api/owners
+    API->>PG: insert owner (SHA-256 of the new key)
+    API-->>App: { key } (kept in localStorage; the user is asked to save it)
+  end
+  App->>API: PUT /api/campaigns/:id (zip, Bearer key)
+  API->>PG: find the owner by the key's hash
   API->>API: backupFromZip(): unzip and check every record
-  API->>PG: one transaction: delete the old copy, insert campaign, notes, maps, pins, images
+  API->>PG: one transaction: check the quotas, delete the owner's old copy, insert campaign, notes, maps, pins, images
   API-->>App: summary (notes, maps, size)
 
   DM->>App: Restore
-  App->>API: GET /api/campaigns/:id
-  API->>PG: read the campaign's rows (one snapshot)
+  App->>API: GET /api/campaigns/:id (Bearer key)
+  API->>PG: read the owner's rows for the campaign (one snapshot)
   API->>API: backupToZip()
   API-->>App: zip
   App->>App: backupFromZip() → ask before replacing → importCampaign() (rebuilds the link index)
@@ -79,14 +85,26 @@ server checks uploads as strictly as the app checks imported files, so bad data 
 The tables mirror the app's data model (the "Data model" section of `CLAUDE.md`), with real columns rather than one
 JSON blob, so the data can be queried and the database enforces the rules it can.
 
+Every record belongs to an **owner**, the backup key it was uploaded with, and record tables are keyed by
+`(owner_id, id)`. Ids are unique within one owner, as they are within one browser, but two owners can hold the same
+records (for example, after both imported the same backup file).
+
 ```mermaid
 erDiagram
+  owners ||--o{ campaigns : "owns"
   campaigns ||--o{ notes : "has"
   campaigns ||--o{ maps : "has"
   campaigns ||--o{ images : "has"
   maps ||--o{ pins : "has"
 
+  owners {
+    uuid id PK
+    bytea key_hash UK "SHA-256 of the backup key"
+    timestamptz created_at
+    timestamptz last_used_at
+  }
   campaigns {
+    uuid owner_id PK, FK
     uuid id PK
     text name
     uuid_array favorite_note_ids
@@ -97,6 +115,7 @@ erDiagram
     timestamptz updated_at
   }
   notes {
+    uuid owner_id PK, FK
     uuid id PK
     uuid campaign_id FK
     text title
@@ -108,6 +127,7 @@ erDiagram
     timestamptz updated_at
   }
   maps {
+    uuid owner_id PK, FK
     uuid id PK
     uuid campaign_id FK
     text title
@@ -117,6 +137,7 @@ erDiagram
     timestamptz updated_at
   }
   pins {
+    uuid owner_id PK, FK
     uuid id PK
     uuid map_id FK
     float x "0 to 100, percent"
@@ -127,6 +148,7 @@ erDiagram
     text label
   }
   images {
+    uuid owner_id PK, FK
     uuid id PK
     uuid campaign_id FK
     text mime
@@ -136,31 +158,52 @@ erDiagram
 
 Rules the database enforces:
 
-- Deleting a campaign deletes its notes, maps, pins, and images (`ON DELETE CASCADE`). Nothing else is touched.
+- Deleting an owner deletes their campaigns, and deleting a campaign deletes its notes, maps, pins, and images
+  (`ON DELETE CASCADE`, through composite foreign keys such as `(owner_id, campaign_id)`). Nothing else is touched.
 - Pin coordinates are percentages: `CHECK (x BETWEEN 0 AND 100)`, and the same for `y`.
 - A note's template is one of the six; a pin's target is either a record id or a URL, never both.
-- Ids are unique across the whole server, as they are in the app. A backup that reuses another campaign's ids is
-  refused (409), so it can't overwrite that campaign.
+- Ids are unique within an owner, as they are in the app. A backup that reuses the ids of another of the owner's
+  campaigns is refused (409), so it can't overwrite that campaign.
+
+The schema is created by numbered migrations (`server/src/migrate.ts`), and the database records how many have run
+(`schema_version`). Migration 1 replaced the tables of the earlier shared-token version, dropping their data (that
+was approved). Later migrations must `ALTER` tables, never drop them.
 
 References that may point at deleted records in the app (favorites, the active session, a map's parent, pin
 targets, a map's image) have no foreign key, so they can dangle here too. The app shows them as broken links.
 
 ## Access control
 
-There are no user accounts in scope. The server has one shared secret, `SYNC_TOKEN`. The user types it on the
-Campaigns & backups page once; it is kept in that browser's localStorage and sent as `Authorization: Bearer …`.
-Without it, anyone who found the server's URL could read or overwrite campaigns. CORS only lets the app's own origin
-call the server from a browser.
+There are no accounts, emails, or passwords: online backup has to work for someone who knows nothing about servers.
+Instead, the first backup asks the server for a **backup key** (`POST /api/owners`), a random secret like
+`7KQ2-M9XD-…` (160 bits in Crockford base32, which avoids look-alike letters). The browser keeps it in localStorage
+and sends it as `Authorization: Bearer <key>`; the app then asks the user to save it, because it's the only way back
+to those backups on another computer. The user can copy the key, or a link (`<app>/#/backup-key/<key>`) that opens
+the app and asks whether to use it. The key is in the URL fragment, which browsers never send to the server the app
+is loaded from, and the page leaves itself out of the browser history.
+
+- The server stores only the key's **SHA-256 hash**. There is no salt and no slow hash on purpose: those protect
+  passwords people choose, which can be guessed. A 160-bit random key can't be, and a deterministic hash lets the
+  server find the owner with an index lookup.
+- Every query is limited to the caller's owner. Another key's campaign is "not found" (404), so the server never
+  reveals that it exists.
+- Because anyone can make a key, the server enforces **quotas**: 100 MB per key (413) and 400 MB for the whole
+  server (507, under Neon's free 0.5 GB). Quota checks run under a per-owner advisory lock, so one owner's uploads
+  can't race past the limit. New keys are limited to 60 per hour for everyone together, counted in memory. Not per IP
+  address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
+- CORS only lets the app's own origin call the server from a browser.
 
 ## Testing
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,
   backups, and `cloudSync.ts` with a mocked `fetch`.
-- **Server** (Vitest, real Postgres): every route, including access control, CORS, refused uploads, and that a
-  campaign uploaded and downloaded again comes back with exactly the same records and image bytes. The test fixture is the app's sample
-  campaign as the app exports it, so the two halves are tested against the same file.
+- **Server** (Vitest, real Postgres): every route, including backup keys (only their hash is stored; 401 for
+  missing or unknown keys), isolation between keys, quotas, the key rate limit (with a fake clock), migrating from
+  the old unversioned tables, CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
+  exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
+  the two halves are tested against the same file.
 - **The seam between them**: an app test fails if a record gains a property the server doesn't store, so the two
-  formats can't drift apart unnoticed.
+  formats can't drift apart unnoticed. Another compares the app's copy of the key helpers with the server's.
 
 ## Continuous integration and deployment
 
@@ -180,6 +223,9 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
 ## Limits
 
 - Last backup wins; there is no merging of edits made in two browsers.
-- One shared token, not per-user accounts.
+- A lost backup key can't be recovered, and anyone who has the key can see and change its backups. The app says
+  both plainly.
+- Each key may store 100 MB, and the server 400 MB in all. Keys that are never used again aren't cleaned up yet
+  (`owners.last_used_at` is there for that).
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.

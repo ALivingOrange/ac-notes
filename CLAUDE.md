@@ -8,8 +8,9 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Dexie.js over IndexedDB for all persistence; images stored as Blobs
 - PWA via vite-plugin-pwa (works fully offline after first load)
 - Vitest for unit tests
-- Optional cloud backup server in `server/` (see "Server" below): Node + Hono + Postgres. No user accounts.
-- Network calls only on explicit Sync/Restore (the Cloud backup section of `#/campaign`); the app works fully
+- Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres. No user accounts;
+  access is by backup key.
+- Network calls only on explicit Back up/Restore (the Online backup section of `#/campaign`); the app works fully
   offline otherwise, and without the server at all
 - Desktop browser only for MVP (no touch/tablet work yet)
 
@@ -70,23 +71,36 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
   (`src/db/seed.ts`).
 
-## Server (cloud backup)
-- IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up to
-  cloud") or pulls ("Restore") with a button; nothing syncs in the background.
+## Server (online backup)
+- IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up
+  online") or pulls ("Restore") with a button; nothing syncs in the background. The UI calls it "online backup" and avoids
+  jargon (no tokens or env var names); code names (`cloudSync`) stay.
 - **The wire format is the backup zip** above. PUT unpacks it into tables; GET rebuilds a zip, which the client
   reads with `backupFromZip` → `importCampaign` (same confirm-before-replace as importing a file).
 - Stack: Node 22+, TypeScript (strict), `hono` + `@hono/node-server`, `pg`, `fflate`; Vitest tests run against a
   real Postgres (`TEST_DATABASE_URL`). Own `package.json`; never imports from `../src` (the client needs Dexie and
   the DOM), so it duplicates the manifest types and checks it needs.
-- Tables (`server/src/migrate.ts`, idempotent, runs on startup): campaigns, notes, maps, pins, images. Columns
-  mirror the data model; a campaign's rows are deleted with it (`ON DELETE CASCADE`). Ids stay globally unique,
-  so a PUT that reuses another campaign's ids is refused (409), like import.
-- API: `GET /api/health`; `GET /api/campaigns`; `GET|PUT|DELETE /api/campaigns/:id`. Everything but health needs
-  `Authorization: Bearer <SYNC_TOKEN>` (one shared secret, typed once on `#/campaign`, kept in localStorage).
+- **Backup keys**: the first "Back up online" asks the server for a key (`POST /api/owners`): 160 random bits in
+  Crockford base32, shown as 8 groups of 4. The app keeps it in localStorage (`src/lib/cloudSettings.ts`, with the
+  per-campaign last backup times and the "I've saved it" flag) and sends `Authorization: Bearer <key>`. The server
+  stores only its SHA-256 hash (`owners.key_hash`). Lost keys can't be recovered. Another computer uses a key by
+  pasting it or opening `#/backup-key/<key>` (`BackupKeyPage`). `normalizeBackupKey`/`formatBackupKey` exist in
+  `server/src/backupKey.ts` and `src/lib/backupKey.ts`; keep them identical (a test compares them).
+- Tables (`server/src/migrate.ts`): owners, campaigns, notes, maps, pins, images. Columns mirror the data model plus
+  `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
+  same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
+  owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
+  transaction under an advisory lock, run on startup. Later migrations ALTER, never drop; never edit a deployed one.
+- Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
+- Quotas: 100 MB per owner (413) and 400 MB for the server (507), checked under a per-owner advisory lock; at most
+  60 new keys per hour, one global in-memory sliding window (not per IP).
+- API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
+  `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known key (else 401).
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB.
-- Env: server `PORT`, `DATABASE_URL`, `SYNC_TOKEN`, `CLIENT_ORIGIN`; client `VITE_SYNC_URL` (unset → the Cloud
-  backup section explains it's off). Client code lives in `src/db/cloudSync.ts` (repository layer).
-- Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI shows "waking the server"), Postgres on
+- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`;
+  client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
+  (repository layer).
+- Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
   Neon. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
   (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: README "Deploying".
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).

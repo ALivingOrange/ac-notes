@@ -1,5 +1,9 @@
 # Plan: backend, database, CI, deployment
 
+> Historical: this is the plan the first version of cloud backup was built from. Access control has since changed
+> from the shared `SYNC_TOKEN` to per-person backup keys; see "Server (online backup)" in `CLAUDE.md` and
+> `docs/architecture.md`.
+
 ## Why this work exists
 
 The class requires:
