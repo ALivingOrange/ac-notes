@@ -42,6 +42,8 @@ interface MapBackdropProps {
   center?: Point;
   /** Draw the image where a map viewer had it on screen instead (wins over `center`). */
   sameAs?: MapScreenView;
+  /** Extra classes, e.g. to animate it. */
+  className?: string;
 }
 
 /**
@@ -49,18 +51,21 @@ interface MapBackdropProps {
  * left where the map viewer had it. Fills its positioned parent and ignores
  * the pointer, so clicks reach what's under it.
  */
-export function MapBackdrop({ image, center = { x: 50, y: 50 }, sameAs }: MapBackdropProps) {
+export function MapBackdrop({ image, center = { x: 50, y: 50 }, sameAs, className }: MapBackdropProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Area>();
 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const size = { width: element.clientWidth, height: element.clientHeight };
       const rect = element.getBoundingClientRect();
       if (size.width > 0 && size.height > 0) setArea({ size, at: { x: rect.left, y: rect.top } });
-    });
+    };
+    // Measure now, so the image is in the first frame; the observer's first call comes a frame late.
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -70,7 +75,7 @@ export function MapBackdrop({ image, center = { x: 50, y: 50 }, sameAs }: MapBac
 
   return (
     // The blur is on the wrapper so it is the same strength however much the image is scaled.
-    <div ref={ref} className="map-backdrop" aria-hidden="true">
+    <div ref={ref} className={className ? `map-backdrop ${className}` : 'map-backdrop'} aria-hidden="true">
       {style && <img src={image.url} alt="" draggable={false} style={style} />}
     </div>
   );

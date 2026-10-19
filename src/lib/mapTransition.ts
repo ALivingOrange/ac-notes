@@ -1,16 +1,20 @@
-// The zoom animation between two maps, or the blur between a map and a note
-// opened from one of its pins. Navigation goes through the URL hash, which can't
+// The zoom animation between two maps (the old one fading out over the new
+// one), or the blur between a map and a note opened from one of its pins. Navigation goes through the URL hash, which can't
 // carry extra data, so whoever starts the navigation records it here and the
 // page being opened picks it up when it mounts.
 
 import type { LinkRef, Pin } from '../db/schema';
-import type { Point, View } from './mapView';
+import type { Point, Size, View } from './mapView';
 
-/** How a map was drawn when a note was opened from it: its view, and where its viewport was on screen. */
+/** How a map was drawn on screen: its view, and where its viewport was. */
 export interface MapScreenView {
+  mapId: string;
   view: View;
   /** The viewport's top-left corner, in client (window) pixels. */
   viewportAt: Point;
+  viewportSize: Size;
+  /** The parent map drawn blurred around it, centered on `center` (percentages of the parent's image). */
+  backdrop?: { mapId: string; center?: Point };
 }
 
 export interface MapTransition {
@@ -26,9 +30,10 @@ export interface MapTransition {
    */
   pin?: Pin;
   /**
-   * Between a map and a note opened from one of its pins: how the map was
-   * drawn, so the note can show it blurred in the same place and the map
-   * can come back to the same view.
+   * How the last map on screen was drawn: the map being left, or, coming
+   * back from a note, the map that was behind it. The next page draws it in
+   * the same place: still sharp to fade out over a new map, blurred behind a
+   * note, or as the view to come back to.
    */
   mapView?: MapScreenView;
 }

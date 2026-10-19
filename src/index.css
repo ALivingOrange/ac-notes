@@ -959,6 +959,16 @@ button.wikilink {
 
 /* Viewer */
 
+/* Stands in for the viewer (or the whole map page) while the map loads. */
+.map-loading {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 100%;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+}
+
 .map-viewer {
   position: relative;
   flex: 1;
@@ -1222,29 +1232,31 @@ button.wikilink {
   text-decoration: underline;
 }
 
-/* Zoom transitions between maps. Leave durations are mirrored in MapPage.tsx. */
+/*
+ * Zoom transitions between maps. The new map zooms in at full opacity while
+ * the old one (.map-ghost, drawn where it was) zooms the same way and fades
+ * out on top of it, so one blends into the other with no gap.
+ */
 @keyframes map-enter-in {
   from {
-    transform: scale(0.35);
-    opacity: 0;
+    transform: scale(0.2);
   }
 }
 
 @keyframes map-enter-out {
   from {
     transform: scale(3);
-    opacity: 0;
   }
 }
 
-@keyframes map-leave-in {
+@keyframes map-ghost-leave-in {
   to {
     transform: scale(3);
     opacity: 0;
   }
 }
 
-@keyframes map-leave-out {
+@keyframes map-ghost-leave-out {
   to {
     transform: scale(0.35);
     opacity: 0;
@@ -1252,20 +1264,39 @@ button.wikilink {
 }
 
 .map-entering-in {
-  animation: map-enter-in 260ms ease-out;
+  animation: map-enter-in 280ms ease-out;
 }
 
 .map-entering-out {
-  animation: map-enter-out 260ms ease-out;
+  animation: map-enter-out 280ms ease-out;
 }
 
-.map-leaving-in {
-  animation: map-leave-in 180ms ease-in forwards;
+/* The old map, over the new map's page, exactly where it was on screen. */
+.map-ghost {
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.map-leaving-out {
-  animation: map-leave-out 180ms ease-in forwards;
+.map-ghost img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.map-ghost-leaving-in {
+  animation: map-ghost-leave-in 280ms ease-out forwards;
+}
+
+.map-ghost-leaving-out {
+  animation: map-ghost-leave-out 280ms ease-out forwards;
+}
+
+/* Waiting for the next map's image: stay still and ignore the pointer. */
+.map-leaving-hold {
   pointer-events: none;
 }
 
@@ -1294,13 +1325,13 @@ button.wikilink {
   }
 }
 
-.map-leaving-under {
+.map-leaving-blur {
   animation: map-blur 180ms ease-in forwards;
   pointer-events: none;
 }
 
 /* The note's backdrop has no pins, so they fade as the map blurs. */
-.map-leaving-under .map-pins {
+.map-leaving-blur .map-pins {
   animation: fade-out 180ms ease-in forwards;
 }
 
@@ -1312,22 +1343,32 @@ button.wikilink {
   animation: fade-in 220ms ease-out;
 }
 
+/* The parent map around a child map: gone while a note is shown over the child. */
+.map-backdrop-fading-out {
+  animation: fade-out 180ms ease-in forwards;
+}
+
+.map-backdrop-fading-in {
+  animation: fade-in 220ms ease-out;
+}
+
+/* The card grows out of the pin it was opened from (its transform-origin, set in NotePage.tsx) and shrinks back into it. */
 @keyframes note-pop-in {
   from {
-    transform: scale(0.94);
+    transform: scale(0.15);
     opacity: 0;
   }
 }
 
 @keyframes note-pop-out {
   to {
-    transform: scale(0.96);
+    transform: scale(0.15);
     opacity: 0;
   }
 }
 
 .note-popping-in {
-  animation: note-pop-in 200ms ease-out;
+  animation: note-pop-in 220ms ease-out;
 }
 
 /* Duration mirrored in NotePage.tsx. */
@@ -1339,6 +1380,8 @@ button.wikilink {
 @media (prefers-reduced-motion: reduce) {
   .map-layer,
   .map-layer .map-pins,
+  .map-ghost,
+  .map-backdrop,
   .note-over-map-card {
     transition: none;
     animation: none;
@@ -1368,7 +1411,7 @@ button.wikilink {
   border-radius: 8px;
   box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
   cursor: auto;
-  /* Pop up from about the middle of the screen, not the middle of a long note. */
+  /* Without a pin position: pop up from about the middle of the screen, not the middle of a long note. */
   transform-origin: 50% 35vh;
 }
 

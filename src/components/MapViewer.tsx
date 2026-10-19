@@ -1,8 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type Ref,
+} from 'react';
 import { createPin, updatePin } from '../db/pins';
 import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../db/schema';
 import { useLinkHover } from '../hooks/useLinkHover';
-import type { LoadedImage } from '../hooks/useMapImage';
+import { useMapImage, type LoadedImage } from '../hooks/useMapImage';
 import {
   clearMapTransition,
   peekMapTransition,
@@ -29,6 +38,7 @@ import {
 import type { TitleLookup } from '../lib/noteSummary';
 import { HoverCard } from './HoverCard';
 import { MapBackdrop } from './MapBackdrop';
+import { MapGhost } from './MapGhost';
 import { NotePreview } from './NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch, type TargetOption } from './TargetSearch';
@@ -47,10 +57,16 @@ const POPOVER_WIDTH_PX = 288;
 const POPOVER_HEIGHT_PX = 320;
 
 /**
- * The map is animating away: zooming in or out to another map, or blurring
- * in place ('under') while a note opened from one of its pins pops up over it.
+ * The map is on its way out: blurring in place while a note opened from one
+ * of its pins pops up over it, or holding still while the next map's image
+ * loads (the next page then fades it out over the new map).
  */
-export type Leaving = { direction: 'in'; towards: Point } | { direction: 'out' } | { direction: 'under' };
+export type Leaving = 'blur' | 'hold';
+
+/** Lets the map page ask how the map is drawn right now. */
+export interface MapViewerHandle {
+  screenView(): MapScreenView | undefined;
+}
 
 type Popover = { kind: 'create'; at: Point } | { kind: 'edit'; pinId: string };
 
@@ -69,7 +85,7 @@ export interface MapViewerProps {
   image: LoadedImage;
   pins: Pin[];
   /** The map to zoom out to, drawn blurred behind this one. */
-  parent?: { image: LoadedImage | null | undefined; pin?: Pin };
+  parent?: { mapId: string; image: LoadedImage | null | undefined; pin?: Pin };
   notesById: ReadonlyMap<string, Note>;
   mapsById: ReadonlyMap<string, CampaignMap>;
   titleOf: TitleLookup;
@@ -79,10 +95,11 @@ export interface MapViewerProps {
   leaving?: Leaving;
   /** Undefined when there is nothing to zoom out to. */
   onZoomOut?: () => void;
-  /** Follows a working pin: opens its note, enters its map, or opens its web link. `screen` is how the map is drawn now. */
-  onFollowPin: (pin: Pin, screen: MapScreenView) => void;
+  /** Follows a working pin: opens its note, enters its map, or opens its web link. */
+  onFollowPin: (pin: Pin) => void;
   onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
+  ref?: Ref<MapViewerHandle>;
 }
 
 function pointIn(element: Element, event: { clientX: number; clientY: number }): Point {
@@ -122,9 +139,12 @@ export function MapViewer({
   onFollowPin,
   onCreateNote,
   onCreateMap,
+  ref,
 }: MapViewerProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<Size>();
+  /** The viewport's top-left corner on screen, in client pixels. */
+  const [viewportAt, setViewportAt] = useState<Point>();
   const [view, setView] = useState<View>();
   const viewRef = useRef(view);
   const gestureRef = useRef<Gesture | undefined>(undefined);
@@ -135,16 +155,38 @@ export function MapViewer({
   const [entering, setEntering] = useState<MapTransition | undefined>(() =>
     prefersReducedMotion() ? undefined : peekMapTransition({ kind: 'map', id: map.id }),
   );
+  // From another map: it is drawn on top where it was, and fades out as this one zooms in under it.
+  const ghost =
+    entering?.from.kind === 'map' && entering.mapView?.mapId === entering.from.id ? entering.mapView : undefined;
+  const ghostImage = useMapImage(ghost?.mapId);
   /** Back from a note opened from a pin here: the view the map had when the note opened. */
   const [restoredView] = useState(() => {
     const transition = peekMapTransition({ kind: 'map', id: map.id });
-    return transition?.pin?.mapId === map.id ? transition.mapView?.view : undefined;
+    return transition?.from.kind === 'note' && transition.mapView?.mapId === map.id ? transition.mapView.view : undefined;
   });
   /** 0–1: how close a scroll past the minimum zoom is to zooming out. */
   const [overscroll, setOverscroll] = useState(0);
   const { hovered, handlers: hoverHandlers } = useLinkHover();
 
   useEffect(() => clearMapTransition(), []);
+
+  useImperativeHandle(ref, () => ({
+    screenView() {
+      const element = viewportRef.current;
+      const current = viewRef.current;
+      if (!element || !current) return undefined;
+      const rect = element.getBoundingClientRect();
+      return {
+        mapId: map.id,
+        view: current,
+        viewportAt: { x: rect.left, y: rect.top },
+        viewportSize: { width: rect.width, height: rect.height },
+        backdrop: parent?.image
+          ? { mapId: parent.mapId, center: parent.pin && { x: parent.pin.x, y: parent.pin.y } }
+          : undefined,
+      };
+    },
+  }));
 
   /** Every view change goes through here, so event listeners can read the latest view from the ref. */
   function updateView(change: (current: View, viewport: Size) => View) {
@@ -159,17 +201,22 @@ export function MapViewer({
   useLayoutEffect(() => {
     const element = viewportRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const size = { width: element.clientWidth, height: element.clientHeight };
       if (size.width === 0 || size.height === 0) return;
       setViewport(size);
+      const rect = element.getBoundingClientRect();
+      setViewportAt({ x: rect.left, y: rect.top });
       let current = viewRef.current;
       if (!current && restoredView) current = clampView(restoredView, size, image);
       const next =
         !current || current.scale <= minScale(size, image) ? fitView(size, image) : clampView(current, size, image);
       viewRef.current = next;
       setView(next);
-    });
+    };
+    // Measure now, so the map is in the first frame; the observer's first call comes a frame late.
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, [image, restoredView]);
@@ -334,12 +381,9 @@ export function MapViewer({
     }
   }
 
-  /** Follows the pin, telling the page how the map is drawn right now (a note opened from it shows it blurred). */
   function followPin(pin: Pin) {
-    if (!view || !viewportRef.current) return;
     setPopover(undefined);
-    const rect = viewportRef.current.getBoundingClientRect();
-    onFollowPin(pin, { view, viewportAt: { x: rect.left, y: rect.top } });
+    onFollowPin(pin);
   }
 
   // ---------------------------------------------------------------------------
@@ -373,16 +417,29 @@ export function MapViewer({
     return { left, top };
   }
 
+  const backFromNote = entering?.from.kind === 'note' && entering.pin?.mapId === map.id;
+  // The note's backdrop is only this map, so the parent map around it fades out as this one blurs, and back in after.
+  let parentClass: string | undefined;
+  if (leaving === 'blur') parentClass = 'map-backdrop-fading-out';
+  else if (backFromNote) parentClass = 'map-backdrop-fading-in';
+
   // Animation origins, in viewport pixels.
   let layerClass = 'map-layer';
   let layerOrigin: Point | undefined;
   if (ready && leaving) {
-    layerClass += ` map-leaving-${leaving.direction}`;
-    if (leaving.direction === 'in') layerOrigin = percentToViewport(leaving.towards, image, view);
-  } else if (ready && entering?.from.kind === 'note' && entering.pin?.mapId === map.id) {
+    layerClass += ` map-leaving-${leaving}`;
+  } else if (ready && backFromNote) {
     layerClass += ' map-entering-unblur'; // back from a note that was shown over this map
   } else if (ready && entering) {
     layerClass += entering.direction === 'in' ? ' map-entering-in' : ' map-entering-out';
+    // Zooming in: grow out of the pin that was clicked, where it was on screen.
+    if (entering.direction === 'in' && ghost && ghostImage && viewportAt && entering.pin?.mapId === ghost.mapId) {
+      const pinInOldViewport = percentToViewport(entering.pin, ghostImage, ghost.view);
+      layerOrigin = {
+        x: ghost.viewportAt.x + pinInOldViewport.x - viewportAt.x,
+        y: ghost.viewportAt.y + pinInOldViewport.y - viewportAt.y,
+      };
+    }
     // Zooming out: start zoomed in on the pin that leads to the map or note we came from.
     let fromPin: Pin | undefined;
     if (entering.direction === 'out' && entering.pin?.mapId === map.id) fromPin = entering.pin;
@@ -407,7 +464,15 @@ export function MapViewer({
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={(event) => endGesture(event)}
       >
-        {parentImage && <MapBackdrop image={parentImage} center={parent.pin} />}
+        {parentImage && <MapBackdrop image={parentImage} center={parent.pin} className={parentClass} />}
+        {entering && ghost && (
+          <MapGhost
+            screen={ghost}
+            leaving={ready ? entering.direction : undefined}
+            towards={entering.pin?.mapId === ghost.mapId ? entering.pin : undefined}
+            into={entering.direction === 'out' ? layerOrigin : undefined}
+          />
+        )}
         {ready && (
           <div className={layerClass} style={layerStyle} onAnimationEnd={() => setEntering(undefined)}>
             <img

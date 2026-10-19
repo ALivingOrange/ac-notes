@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useRef, useState, type MouseEvent } from 'react';
 import { getBacklinks } from '../db/linkIndex';
 import { deleteMap, getMap, getMapContext, updateMap } from '../db/maps';
 import { createNote } from '../db/notes';
@@ -7,19 +7,26 @@ import { listPinsForMap } from '../db/pins';
 import { isLinkRef, TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../db/schema';
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
-import { useMapImage } from '../hooks/useMapImage';
+import { preloadMapImage, useMapImage } from '../hooks/useMapImage';
 import { locationOfMap } from '../lib/automation';
-import { prefersReducedMotion, startMapTransition, type MapScreenView } from '../lib/mapTransition';
+import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
 import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, mapHref, noteHref, openMap, openNote } from '../lib/routes';
 import { BacklinksPanel } from './BacklinksPanel';
-import { MapViewer, type Leaving } from './MapViewer';
+import { MapBackdrop } from './MapBackdrop';
+import { MapGhost } from './MapGhost';
+import { MapViewer, type Leaving, type MapViewerHandle } from './MapViewer';
 import { OtherCampaignMessage } from './OtherCampaignMessage';
 import { SaveStatusText } from './SaveStatusText';
 import { targetOptionId, type TargetOption } from './TargetSearch';
 
-/** How long the old map takes to animate away before the next one opens. Keep in sync with index.css. */
-const LEAVE_ANIMATION_MS = 180;
+/** How long the map takes to blur before a note opened from one of its pins pops up. Keep in sync with index.css. */
+const BLUR_ANIMATION_MS = 180;
+
+/** The longest to wait for the next map's image before opening it anyway (it then shows once loaded). */
+const MAX_PRELOAD_WAIT_MS = 1500;
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 interface MapPageProps {
   mapId: string;
@@ -36,7 +43,7 @@ interface MapPageProps {
 export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, maps, onNewMap }: MapPageProps) {
   const map = useLiveQuery(async () => (await getMap(mapId)) ?? null, [mapId]);
 
-  if (map === undefined) return <p className="page-message">Loading…</p>;
+  if (map === undefined) return <MapLoading mapId={mapId} />;
   if (map === null) {
     return (
       <div className="page-message">
@@ -65,6 +72,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
   const parentImage = useMapImage(parent?.id);
   const [title, setTitle] = useState(map.title);
   const [leaving, setLeaving] = useState<Leaving>();
+  const viewerRef = useRef<MapViewerHandle>(null);
 
   const autosave = useAutosave(async (value: string) => {
     await updateMap(map.id, { title: value });
@@ -86,31 +94,42 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     return [...noteOptions, ...mapOptions];
   }, [lookup.notes, maps, map.id]);
 
-  /** Animates this map away, then opens the other map or note, which animates in. */
-  function goTo(target: LinkRef, nextLeaving: Leaving, pin?: Pin, mapView?: MapScreenView) {
+  /**
+   * Opens another map or a note. A note: this map blurs, then the note pops up
+   * over it. A map: this one holds still until the other's image is ready,
+   * then the other page zooms it away, fading it out over the new map.
+   */
+  function goTo(target: LinkRef, direction: 'in' | 'out', pin?: Pin) {
     if (leaving) return;
-    const direction = nextLeaving.direction === 'out' ? 'out' : 'in';
+    const mapView = viewerRef.current?.screenView();
     startMapTransition({ direction, from: { kind: 'map', id: map.id }, to: target, pin, mapView });
     void autosave.flush();
-    const open = () => (target.kind === 'note' ? openNote(target.id) : openMap(target.id));
+    const leftFrom = window.location.hash;
+    const open = () => {
+      if (window.location.hash !== leftFrom) return; // went somewhere else while waiting
+      if (target.kind === 'note') openNote(target.id);
+      else openMap(target.id);
+    };
     if (prefersReducedMotion()) {
       open();
       return;
     }
-    setLeaving(nextLeaving);
-    window.setTimeout(open, LEAVE_ANIMATION_MS);
+    if (target.kind === 'note') {
+      setLeaving('blur');
+      window.setTimeout(open, BLUR_ANIMATION_MS);
+      return;
+    }
+    setLeaving('hold');
+    void Promise.race([preloadMapImage(target.id), wait(MAX_PRELOAD_WAIT_MS)]).then(open);
   }
 
-  function goToMap(targetId: string, nextLeaving: Leaving) {
-    goTo({ kind: 'map', id: targetId }, nextLeaving);
+  function goToMap(targetId: string, direction: 'in' | 'out') {
+    goTo({ kind: 'map', id: targetId }, direction);
   }
 
-  function followPin(pin: Pin, screen: MapScreenView) {
-    if (isLinkRef(pin.target) && pin.target.kind === 'note') {
-      // The map stays put and blurs; the note pops up over it.
-      goTo(pin.target, { direction: 'under' }, pin, screen);
-    } else if (isLinkRef(pin.target)) {
-      goTo(pin.target, { direction: 'in', towards: pin }, pin);
+  function followPin(pin: Pin) {
+    if (isLinkRef(pin.target)) {
+      goTo(pin.target, 'in', pin);
     } else {
       window.open(pin.target.url, '_blank', 'noopener,noreferrer');
     }
@@ -120,7 +139,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     // Plain clicks animate; Ctrl/middle clicks keep the browser's behavior.
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    goToMap(ancestorId, { direction: 'out' });
+    goToMap(ancestorId, 'out');
   }
 
   /** A note made from a pin on this map; it starts out at the map's location (see src/lib/automation.ts). */
@@ -191,7 +210,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
 
       <div className="map-body">
         {image === undefined || pins === undefined ? (
-          <p className="page-message">Loading…</p>
+          <MapLoading mapId={map.id} />
         ) : image === null ? (
           <div className="page-message">
             <h1>Can’t show this map</h1>
@@ -199,17 +218,18 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
           </div>
         ) : (
           <MapViewer
+            ref={viewerRef}
             map={map}
             image={image}
             pins={pins}
-            parent={parent ? { image: parentImage, pin: context?.parentPin } : undefined}
+            parent={parent ? { mapId: parent.id, image: parentImage, pin: context?.parentPin } : undefined}
             notesById={lookup.notesById}
             mapsById={mapsById}
             titleOf={titleOf}
             targetOptions={targetOptions}
             mapLocationTitle={mapLocation ? mapLocation.title || 'Untitled' : undefined}
             leaving={leaving}
-            onZoomOut={parent ? () => goToMap(parent.id, { direction: 'out' }) : undefined}
+            onZoomOut={parent ? () => goToMap(parent.id, 'out') : undefined}
             onFollowPin={followPin}
             onCreateNote={createNoteTarget}
             onCreateMap={createMapTarget}
@@ -258,6 +278,25 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
           <BacklinksPanel target={{ kind: 'map', id: map.id }} notesById={lookup.notesById} mapsById={mapsById} />
         </aside>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Stands in for the map while it loads (usually a moment), showing what was
+ * on screen before so nothing flashes: the map just left, or, coming back
+ * from a note shown over this map, this map blurred as the note had it.
+ */
+function MapLoading({ mapId }: { mapId: string }) {
+  const transition = peekMapTransition({ kind: 'map', id: mapId });
+  const mapView = transition?.mapView;
+  const backFromNote = transition?.from.kind === 'note' && mapView?.mapId === mapId;
+  const fromMap = transition?.from.kind === 'map' && mapView?.mapId === transition.from.id;
+  const image = useMapImage(backFromNote ? mapId : undefined);
+  return (
+    <div className="map-loading" aria-busy="true" aria-label="Loading map">
+      {backFromNote && image && <MapBackdrop image={image} sameAs={mapView} />}
+      {fromMap && <MapGhost screen={mapView} />}
     </div>
   );
 }

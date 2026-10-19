@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { recordRecentNote } from '../db/campaigns';
 import { getNote } from '../db/notes';
 import type { CampaignMap, Pin } from '../db/schema';
@@ -12,6 +12,7 @@ import {
   startMapTransition,
   type MapScreenView,
 } from '../lib/mapTransition';
+import { percentToViewport, type Point } from '../lib/mapView';
 import { openMap } from '../lib/routes';
 import { MapBackdrop } from './MapBackdrop';
 import { NoteEditor } from './NoteEditor';
@@ -58,7 +59,11 @@ export function NotePage({
     if (foundId) void recordRecentNote(campaignId, foundId);
   }, [foundId, campaignId]);
 
-  if (note === undefined) return <p className="page-message">Loading…</p>;
+  if (note === undefined) {
+    // Opened from a pin: show the blurred map right away; the note pops up once it loads.
+    if (fromPin) return <NoteOverMap noteId={noteId} pin={fromPin.pin} mapView={fromPin.mapView} />;
+    return <p className="page-message">Loading…</p>;
+  }
   if (note === null) {
     return (
       <div className="page-message">
@@ -96,13 +101,14 @@ interface NoteOverMapProps {
   pin: Pin;
   /** How the map was drawn when the pin was clicked; without it the backdrop centers on the pin. */
   mapView: MapScreenView | undefined;
-  children: ReactNode;
+  /** The note; without it (still loading) only the map is shown. */
+  children?: ReactNode;
 }
 
 /**
- * A note opened from a map pin: the note pops up as a card over its map,
- * which stays where it was on screen, blurred. Clicking the blurred border
- * closes the note and goes back to the map.
+ * A note opened from a map pin: the note pops up as a card out of the pin,
+ * over its map, which stays where it was on screen, blurred. Clicking the
+ * blurred border shrinks the note back into the pin and goes back to the map.
  */
 function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   const image = useMapImage(pin.mapId);
@@ -110,9 +116,33 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   const [leaving, setLeaving] = useState(false);
   /** Set when a press started on the border itself, so a text selection dragged out of the note doesn't count. */
   const pressedBorderRef = useRef(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  /** Where the pin is, in the card's own pixels: the card grows out of it and shrinks back into it. */
+  const [cardOrigin, setCardOrigin] = useState<Point>();
+
+  /** The pin's position relative to the card, or undefined if it isn't known. */
+  function pinInCard(): Point | undefined {
+    const card = cardRef.current;
+    const scroller = card?.parentElement;
+    if (!card || !scroller || !image || !mapView) return undefined;
+    const pinInViewport = percentToViewport(pin, image, mapView.view);
+    // offsetLeft/Top ignore the card's own (animated) transform, unlike getBoundingClientRect.
+    const scrollerRect = scroller.getBoundingClientRect();
+    const cardX = scrollerRect.left + card.offsetLeft - scroller.scrollLeft;
+    const cardY = scrollerRect.top + card.offsetTop - scroller.scrollTop;
+    return { x: mapView.viewportAt.x + pinInViewport.x - cardX, y: mapView.viewportAt.y + pinInViewport.y - cardY };
+  }
+
+  // Measured before the first paint, once the card and the map image are there.
+  const hasCard = Boolean(children);
+  useLayoutEffect(() => {
+    if (hasCard) setCardOrigin(pinInCard());
+    // pinInCard reads the latest props and DOM; these are the things that change its answer.
+  }, [hasCard, image, mapView]);
 
   function zoomOut() {
     if (leaving) return;
+    setCardOrigin(pinInCard()); // the note may have been scrolled
     startMapTransition({
       direction: 'out',
       from: { kind: 'note', id: noteId },
@@ -144,9 +174,16 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
           if (pressedBorderRef.current && event.target === event.currentTarget) zoomOut();
         }}
       >
-        <div className={cardClass} onAnimationEnd={() => setEntering(false)}>
-          {children}
-        </div>
+        {children && (
+          <div
+            ref={cardRef}
+            className={cardClass}
+            style={cardOrigin && { transformOrigin: `${cardOrigin.x}px ${cardOrigin.y}px` }}
+            onAnimationEnd={() => setEntering(false)}
+          >
+            {children}
+          </div>
+        )}
       </div>
     </div>
   );
