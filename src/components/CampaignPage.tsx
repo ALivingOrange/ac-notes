@@ -459,7 +459,7 @@ function CloudBackupSection({ campaign, busy, message, run, flushEdits, onRestor
                     disabled={disabled}
                     onClick={() => deleteFromCloud(entry)}
                   >
-                    Delete
+                    Delete backup
                   </button>
                 </span>
               </li>

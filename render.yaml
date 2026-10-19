@@ -1,0 +1,27 @@
+# Render Blueprint for the cloud backup server (server/). In the Render
+# dashboard: New → Blueprint → choose this repository. Render asks for the
+# values marked `sync: false` and generates SYNC_TOKEN. The database is on Neon,
+# not Render (Render's free Postgres expires after 30 days); see the README.
+services:
+  - type: web
+    name: ac-notes-server
+    runtime: node
+    plan: free
+    region: oregon # Put the Neon database in AWS US West 2 (Oregon) too, so queries stay fast.
+    rootDir: server
+    branch: main
+    # --include=dev: the build needs TypeScript, a dev dependency.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    # Deploy a commit to main only after GitHub CI passes on it.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL # Neon connection string (with sslmode=require)
+        sync: false
+      - key: CLIENT_ORIGIN # The app's URL on Vercel, e.g. https://ac-notes.vercel.app
+        sync: false
+      - key: SYNC_TOKEN # Copy it from the Render dashboard into the app's Cloud backup section.
+        generateValue: true

@@ -87,7 +87,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Env: server `PORT`, `DATABASE_URL`, `SYNC_TOKEN`, `CLIENT_ORIGIN`; client `VITE_SYNC_URL` (unset → the Cloud
   backup section explains it's off). Client code lives in `src/db/cloudSync.ts` (repository layer).
 - Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI shows "waking the server"), Postgres on
-  Neon. Both hosts auto-deploy `main`. CI (`.github/workflows/ci.yml`) checks the client and the server.
+  Neon. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
+  (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: README "Deploying".
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
 
 ## Map navigation

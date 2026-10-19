@@ -12,10 +12,11 @@ export interface Config {
 const DEFAULT_PORT = 8787;
 
 /**
- * Characters a bearer token may contain (RFC 6750). At least 16 of them, so the
- * token can't be guessed.
+ * What a bearer token may look like (RFC 6750): letters, digits, and ._~+/-,
+ * then any number of "=" (base64 padding, as in tokens Render generates). At
+ * least 16 characters before the padding, so it can't be guessed.
  */
-const TOKEN = /^[A-Za-z0-9._~+/-]{16,}$/;
+const TOKEN = /^[A-Za-z0-9._~+/-]{16,}=*$/;
 
 export class ConfigError extends Error {
   name = 'ConfigError';

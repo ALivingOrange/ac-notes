@@ -28,6 +28,11 @@ describe('readConfig', () => {
     expect(() => readConfig({ ...valid, SYNC_TOKEN: '  ' })).toThrow('SYNC_TOKEN');
   });
 
+  it('accepts base64 tokens, like the ones Render generates', () => {
+    const token = 'q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=';
+    expect(readConfig({ ...valid, SYNC_TOKEN: token }).syncToken).toBe(token);
+  });
+
   it('refuses short tokens, tokens that can’t go in a header, and bad ports', () => {
     expect(() => readConfig({ ...valid, SYNC_TOKEN: 'short' })).toThrow('at least 16');
     expect(() => readConfig({ ...valid, SYNC_TOKEN: 'has spaces in it, sadly' })).toThrow('at least 16');
