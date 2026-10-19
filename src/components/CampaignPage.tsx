@@ -15,7 +15,7 @@ import type { Campaign } from '../db/schema';
 import { useAutosave } from '../hooks/useAutosave';
 import { useOnline } from '../hooks/useOnline';
 import type { StorageStatus } from '../hooks/useStorageStatus';
-import { loadSyncToken, saveSyncToken, syncServerUrl } from '../lib/cloudSettings';
+import { syncServerUrl } from '../lib/cloudSettings';
 import { downloadFile } from '../lib/download';
 import { goHome } from '../lib/routes';
 import { formatBytes } from '../lib/storage';
@@ -327,7 +327,6 @@ interface CloudBackupSectionProps {
  */
 function CloudBackupSection({ campaign, busy, message, run, flushEdits, onRestored }: CloudBackupSectionProps) {
   const online = useOnline();
-  const [token, setToken] = useState(loadSyncToken);
   /** Undefined until the user asks for the list. */
   const [cloudCampaigns, setCloudCampaigns] = useState<CloudCampaign[]>();
 
@@ -343,7 +342,7 @@ function CloudBackupSection({ campaign, busy, message, run, flushEdits, onRestor
     );
   }
 
-  const disabled = busy || !online || token.trim() === '';
+  const disabled = busy || !online;
 
   function showList() {
     run(async () => {
@@ -357,7 +356,7 @@ function CloudBackupSection({ campaign, busy, message, run, flushEdits, onRestor
     run(async () => {
       await flushEdits();
       const { pushCampaign } = await loadCloudSync();
-      const saved = await pushCampaign(campaign.id);
+      const { campaign: saved } = await pushCampaign(campaign.id);
       // Show the new copy in the list, if the list is open.
       setCloudCampaigns((list) => list && sortByName([...list.filter((other) => other.id !== saved.id), saved]));
       const contents = `${plural(saved.noteCount, 'note')} and ${plural(saved.mapCount, 'map')}`;
@@ -400,22 +399,6 @@ function CloudBackupSection({ campaign, busy, message, run, flushEdits, onRestor
       {!online && (
         <p className="storage-warning">You’re offline. Cloud backup works again once you’re back online.</p>
       )}
-      <div className="field cloud-token">
-        <label htmlFor="sync-token">Sync token</label>
-        <input
-          id="sync-token"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="The SYNC_TOKEN from the server’s settings"
-          value={token}
-          onChange={(event) => {
-            setToken(event.target.value);
-            saveSyncToken(event.target.value);
-          }}
-        />
-        <p className="field-hint">Kept in this browser only. It isn’t part of backups.</p>
-      </div>
       <div className="button-row">
         <button type="button" className="primary-button" disabled={disabled} onClick={backUp}>
           Back up to cloud
