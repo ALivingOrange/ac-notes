@@ -9,7 +9,7 @@ Approachable Campaign Notes, or AC Notes, is software for managing your TTRPG ca
 ## Trying it out
 
 Open **Campaigns & backups** (the link at the bottom of the sidebar) and choose **Add the sample campaign**. It has
-three nested maps (region, town, tavern) and linked notes of every template. From the same page you can export a
+seven nested maps (world, continent, country, region, town, tavern, cellar) and linked notes of every template. From the same page you can export a
 campaign to a .zip file and import it again, or back it up online and restore it on another computer. The first
 online backup gives you a **backup key**: save it (or copy the link for another computer), because it's what gets
 your backups back, and nobody can recover it for you.

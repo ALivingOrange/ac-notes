@@ -1,13 +1,22 @@
-// The sample campaign, for demos: a region map with a town inside it and a
-// tavern inside the town, plus notes of every template that link to each
-// other. Everything is created through the repository functions, so it is
+// The sample campaign, for demos: seven nested maps (world, continent, country,
+// region, town, tavern, cellar), plus notes of every template that link to each
+// other. The places above the region are short stubs. Everything is created through the repository functions, so it is
 // stored and indexed exactly like data the user typed in.
 
 import { createCampaign, setFavoriteNote } from './campaigns';
 import { createMap } from './maps';
 import { createNote, updateNote } from './notes';
 import { createPin } from './pins';
-import { cityMapSvg, PLACES, regionMapSvg, tavernMapSvg } from './sampleMaps';
+import {
+  cellarMapSvg,
+  cityMapSvg,
+  continentMapSvg,
+  countryMapSvg,
+  PLACES,
+  regionMapSvg,
+  tavernMapSvg,
+  worldMapSvg,
+} from './sampleMaps';
 import type { Campaign, LinkRef, Note, TemplateType } from './schema';
 
 export const SAMPLE_CAMPAIGN_NAME = 'Sample: The Emberreach';
@@ -31,17 +40,32 @@ export async function createSampleCampaign(): Promise<Campaign> {
   const campaign = await createCampaign(SAMPLE_CAMPAIGN_NAME);
   const campaignId = campaign.id;
 
-  // Maps: region → town → tavern.
+  // Maps: world → continent → country → region → town → tavern → cellar.
+  const worldMap = await createMap({ campaignId, title: 'Ystra', image: svgBlob(worldMapSvg()) });
+  const continentMap = await createMap({ campaignId, title: 'Aldmere', image: svgBlob(continentMapSvg()) });
+  const countryMap = await createMap({ campaignId, title: 'Calder', image: svgBlob(countryMapSvg()) });
   const regionMap = await createMap({ campaignId, title: 'The Emberreach', image: svgBlob(regionMapSvg()) });
   const cityMap = await createMap({ campaignId, title: 'Port Vell', image: svgBlob(cityMapSvg()) });
   const tavernMap = await createMap({ campaignId, title: 'The Drowned Lantern', image: svgBlob(tavernMapSvg()) });
+  const cellarMap = await createMap({ campaignId, title: 'The Flooded Cellar', image: svgBlob(cellarMapSvg()) });
 
   // Notes are created first and filled in after, because they link to each other.
   const note = (title: string, template: TemplateType, aliases: string[] = []) =>
     createNote({ campaignId, title, template, aliases });
-  const emberreach = await note('The Emberreach', 'location', ['Emberreach']);
+  const ystra = await note('Ystra', 'location', ['the known world']);
+  const aldmere = await note('Aldmere', 'location');
+  const sarrakai = await note('Sarrakai', 'location');
+  const hollowIsles = await note('The Hollow Isles', 'location');
+  const calder = await note('Calder', 'location', ['Kingdom of Calder']);
+  const vharrow = await note('Vharrow', 'location');
+  const freeCities = await note('The Free Cities', 'location');
+  const highmoor = await note('Highmoor', 'location');
+  const thornwood = await note('The Thornwood', 'location');
+  const emberreach = await note('The Emberreach', 'location', ['Emberreach', 'the Ashen Coast']);
   const portVell = await note('Port Vell', 'location', ['Vell']);
   const lantern = await note('The Drowned Lantern', 'location', ['the Lantern']);
+  const floodedCellar = await note('The Flooded Cellar', 'location', ['the cellar']);
+  const tunnel = await note('The Cellar Tunnel', 'location');
   const ruins = await note('Ashfall Ruins', 'location');
   const mira = await note('Mira Holloway', 'npc', ['Mira']);
   const oren = await note('Captain Oren Vask', 'npc', ['Oren Vask', 'the Captain']);
@@ -55,10 +79,48 @@ export async function createSampleCampaign(): Promise<Campaign> {
   // A stub, so the "Needs a template" list has something in it.
   const harborMaster = await note('Harbor Master', 'blank');
 
+  // The places above the region: short stubs, for the DM to fill in later.
+  await updateNote(ystra.id, {
+    fields: { regionMap: { kind: 'map', id: worldMap.id } },
+    body: `The world. The campaign so far stays on ${link(aldmere)}.`,
+  });
+  await updateNote(aldmere.id, {
+    fields: { parentLocation: ref(ystra), regionMap: { kind: 'map', id: continentMap.id } },
+    body: `A temperate continent shared by ${link(calder)}, ${link(vharrow)}, and ${link(freeCities)}.`,
+  });
+  await updateNote(sarrakai.id, {
+    fields: { parentLocation: ref(ystra) },
+    body: 'A desert continent across the Sundering Sea. Ash-glass sells for triple there.',
+  });
+  await updateNote(hollowIsles.id, {
+    fields: { parentLocation: ref(ystra) },
+    body: 'Islands in the far north. Sailors say they are hollow inside.',
+  });
+  await updateNote(calder.id, {
+    fields: { parentLocation: ref(aldmere), regionMap: { kind: 'map', id: countryMap.id } },
+    body: `A kingdom ruled from ${link(highmoor)}. ${link(emberreach)} is its poorest province.`,
+  });
+  await updateNote(vharrow.id, {
+    fields: { parentLocation: ref(aldmere) },
+    body: `An old empire to the north. It has wanted ${link(calder)}’s ports for a century.`,
+  });
+  await updateNote(freeCities.id, {
+    fields: { parentLocation: ref(aldmere) },
+    body: 'Merchant city-states in the east, bound by trade and quarrelling over everything else.',
+  });
+  await updateNote(highmoor.id, {
+    fields: { parentLocation: ref(calder) },
+    body: 'The capital of Calder, on a cold plateau. The king hasn’t been seen in public for a year.',
+  });
+  await updateNote(thornwood.id, {
+    fields: { parentLocation: ref(calder) },
+    body: 'A thick forest south of Highmoor. The king’s road goes around it, not through.',
+  });
+
   await updateNote(emberreach.id, {
-    fields: { regionMap: { kind: 'map', id: regionMap.id } },
+    fields: { parentLocation: ref(calder), regionMap: { kind: 'map', id: regionMap.id } },
     body:
-      'A volcanic coast where ash falls like snow at the end of summer.\n\n' +
+      `A volcanic coast in the southwest of ${link(calder)}, where ash falls like snow at the end of summer.\n\n` +
       `Ships put in at ${link(portVell)}. Few travelers go inland as far as ${link(ruins)}.`,
   });
   await updateNote(portVell.id, {
@@ -73,7 +135,17 @@ export async function createSampleCampaign(): Promise<Campaign> {
   });
   await updateNote(lantern.id, {
     fields: { parentLocation: ref(portVell), regionMap: { kind: 'map', id: tavernMap.id } },
-    body: `A tavern built from the hull of a wrecked galleon, run by ${link(mira)}. The cellar floods at high tide.`,
+    body: `A tavern built from the hull of a wrecked galleon, run by ${link(mira)}. ${link(floodedCellar, 'The cellar')} floods at high tide.`,
+  });
+  await updateNote(floodedCellar.id, {
+    fields: { parentLocation: ref(lantern), regionMap: { kind: 'map', id: cellarMap.id } },
+    body:
+      'Barrels and stores up top; below them an old vault that is underwater most of the day.\n\n' +
+      `${link(ashenHand)} cultists broke in through the vault wall in ${link(session2)}.`,
+  });
+  await updateNote(tunnel.id, {
+    fields: { parentLocation: ref(floodedCellar) },
+    body: 'A freshly dug tunnel, knee-deep in seawater, heading east under the town. Nobody has followed it yet.',
   });
   await updateNote(ruins.id, {
     fields: { parentLocation: ref(emberreach) },
@@ -123,15 +195,24 @@ export async function createSampleCampaign(): Promise<Campaign> {
   await updateNote(session2.id, {
     fields: { date: '2026-09-19' },
     body:
-      `- Cultists of ${link(ashenHand)} broke into the Lantern’s cellar at high tide\n` +
+      `- Cultists of ${link(ashenHand)} broke into ${link(floodedCellar, 'the Lantern’s cellar')} at high tide\n` +
       `- ${link(mira, 'Mira')} drove them off; the ${link(relic)} was nearly stolen\n` +
       // Not a note yet: it shows as a broken link, and clicking it creates a stub.
       '- A fleeing cultist shouted about [[The Sunken Bell]]\n' +
-      '- Next time: follow the tunnel under the cellar',
+      `- Next time: follow ${link(tunnel, 'the tunnel')} under the cellar`,
   });
 
   // Pins. Map pins lead into the next map down; the others open notes.
-  const { region, city, tavern } = PLACES;
+  const { world, continent, country, region, city, tavern, cellar } = PLACES;
+  await createPin({ mapId: worldMap.id, ...world.aldmere, target: { kind: 'map', id: continentMap.id } });
+  await createPin({ mapId: worldMap.id, ...world.sarrakai, target: ref(sarrakai) });
+  await createPin({ mapId: worldMap.id, ...world.hollowIsles, target: ref(hollowIsles) });
+  await createPin({ mapId: continentMap.id, ...continent.calder, target: { kind: 'map', id: countryMap.id } });
+  await createPin({ mapId: continentMap.id, ...continent.vharrow, target: ref(vharrow) });
+  await createPin({ mapId: continentMap.id, ...continent.freeCities, target: ref(freeCities) });
+  await createPin({ mapId: countryMap.id, ...country.emberreach, target: { kind: 'map', id: regionMap.id } });
+  await createPin({ mapId: countryMap.id, ...country.highmoor, target: ref(highmoor) });
+  await createPin({ mapId: countryMap.id, ...country.thornwood, target: ref(thornwood) });
   await createPin({ mapId: regionMap.id, ...region.portVell, target: { kind: 'map', id: cityMap.id } });
   await createPin({ mapId: regionMap.id, ...region.ashfallRuins, target: ref(ruins) });
   await createPin({ mapId: cityMap.id, ...city.drownedLantern, target: { kind: 'map', id: tavernMap.id } });
@@ -140,12 +221,15 @@ export async function createSampleCampaign(): Promise<Campaign> {
   await createPin({ mapId: tavernMap.id, ...tavern.bar, target: ref(mira) });
   await createPin({ mapId: tavernMap.id, ...tavern.cornerTable, target: ref(tobin) });
   await createPin({ mapId: tavernMap.id, ...tavern.hearth, target: ref(relic) });
+  await createPin({ mapId: tavernMap.id, ...tavern.cellarStairs, target: { kind: 'map', id: cellarMap.id } });
   await createPin({
-    mapId: tavernMap.id,
-    ...tavern.cellarStairs,
+    mapId: cellarMap.id,
+    ...cellar.breach,
     target: ref(session2),
-    label: 'Cellar (flooded)',
+    label: 'Where the cultists broke in',
   });
+  await createPin({ mapId: cellarMap.id, ...cellar.tunnel, target: ref(tunnel) });
+  await createPin({ mapId: cellarMap.id, ...cellar.sigil, target: ref(ashenHand), label: 'Ashen Hand sigil' });
 
   await setFavoriteNote(campaignId, portVell.id, true);
   await setFavoriteNote(campaignId, mira.id, true);

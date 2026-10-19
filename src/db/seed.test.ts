@@ -9,16 +9,23 @@ import { isLinkRef, type LinkRef } from './schema';
 import { createSampleCampaign, SAMPLE_CAMPAIGN_NAME } from './seed';
 
 describe('sample campaign', () => {
-  it('nests three maps, each zooming out to the one above it', async () => {
+  it('nests seven maps, each zooming out to the one above it', async () => {
     const campaign = await createSampleCampaign();
     const maps = await listMaps(campaign.id);
     const byTitle = new Map(maps.map((map) => [map.title, map]));
-    const tavern = byTitle.get('The Drowned Lantern');
-    if (!tavern) throw new Error('expected the tavern map');
+    const cellar = byTitle.get('The Flooded Cellar');
+    if (!cellar) throw new Error('expected the cellar map');
 
-    const context = await getMapContext(tavern.id);
-    expect(context?.ancestors.map((map) => map.title)).toEqual(['The Emberreach', 'Port Vell']);
-    expect(context?.parentPin?.target).toEqual({ kind: 'map', id: tavern.id });
+    const context = await getMapContext(cellar.id);
+    expect(context?.ancestors.map((map) => map.title)).toEqual([
+      'Ystra',
+      'Aldmere',
+      'Calder',
+      'The Emberreach',
+      'Port Vell',
+      'The Drowned Lantern',
+    ]);
+    expect(context?.parentPin?.target).toEqual({ kind: 'map', id: cellar.id });
     for (const map of maps) {
       expect((await getMapImage(map.id))?.type).toBe('image/svg+xml');
     }
