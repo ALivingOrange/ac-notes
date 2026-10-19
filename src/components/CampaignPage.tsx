@@ -1,29 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState, type FormEvent } from 'react';
-import type { CampaignBackup } from '../db/backup';
-import {
-  countCampaignRecords,
-  createCampaign,
-  deleteCampaign,
-  getCampaign,
-  getCampaignToOpen,
-  listCampaigns,
-  renameCampaign,
-} from '../db/campaigns';
-import type { CloudCampaign } from '../db/cloudSync';
+import { createCampaign, deleteCampaign, getCampaignToOpen, listCampaigns, renameCampaign } from '../db/campaigns';
 import type { Campaign } from '../db/schema';
 import { useAutosave } from '../hooks/useAutosave';
-import { useOnline } from '../hooks/useOnline';
 import type { StorageStatus } from '../hooks/useStorageStatus';
-import { syncServerUrl } from '../lib/cloudSettings';
 import { downloadFile } from '../lib/download';
+import { plural } from '../lib/format';
 import { goHome } from '../lib/routes';
 import { formatBytes } from '../lib/storage';
+import { confirmImport } from './confirmImport';
+import { CONNECTING, MessageText, type Message } from './MessageText';
+import { OnlineBackupSection } from './OnlineBackupSection';
 import { SaveStatusText } from './SaveStatusText';
 
-type Message = { kind: 'info' | 'error'; text: string };
-
-/** Where a message is shown: under the page title, or in the Cloud backup section it is about. */
+/** Where a message is shown: under the page title, or in the Online backup section it is about. */
 type MessagePlace = 'page' | 'cloud';
 
 interface CampaignPageProps {
@@ -35,16 +25,11 @@ interface CampaignPageProps {
   onSwitchCampaign: (campaignId: string) => void;
 }
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
-}
-
 // Backups (with the zip library) and the sample campaign are loaded only when
 // they are used, which keeps the bundle the app starts with smaller. The
 // service worker precaches them anyway, so they work offline.
 const loadBackup = () => import('../db/backup');
 const loadSeed = () => import('../db/seed');
-const loadCloudSync = () => import('../db/cloudSync');
 
 /** Errors whose messages are written for the user. (Checked by name, since the classes are loaded lazily.) */
 const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError'];
@@ -55,15 +40,6 @@ function describeError(error: unknown): string {
   return 'Something went wrong. Nothing was changed.';
 }
 
-/** Shown while waiting for the cloud backup server. Its free hosting sleeps when unused. */
-const CONTACTING_SERVER = 'Contacting the server… If it has been asleep, waking it up can take up to a minute.';
-
-/** "2026-10-13T18:04:00.000Z" → "Oct 13, 2026, 11:04 AM" (in the user's locale) */
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'an unknown date';
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-}
 
 /**
  * Campaign settings: rename, switch to or create another campaign, back up
@@ -98,10 +74,10 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
     }
   }
 
-  /** Like run, for requests to the cloud backup server, which may need a while to wake up. */
+  /** Like run, for requests to the online backup server, which may need a while to wake up. */
   function runCloud(action: () => Promise<Message | undefined>) {
     void run(async () => {
-      setMessage({ kind: 'info', text: CONTACTING_SERVER, place: 'cloud' });
+      setMessage({ ...CONNECTING, place: 'cloud' });
       return action();
     }, 'cloud');
   }
@@ -252,7 +228,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
         </div>
       </section>
 
-      <CloudBackupSection
+      <OnlineBackupSection
         campaign={campaign}
         busy={busy}
         message={message?.place === 'cloud' ? message : undefined}
@@ -284,178 +260,6 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
         </button>
       </section>
     </div>
-  );
-}
-
-/** Asks before an import replaces a campaign that is already here. */
-async function confirmImport(backup: CampaignBackup): Promise<boolean> {
-  const existing = await getCampaign(backup.campaign.id);
-  if (!existing) return true;
-  const counts = await countCampaignRecords(existing.id);
-  return window.confirm(
-    `Replace “${existing.name || 'Untitled campaign'}” with the backup from ${formatDate(backup.exportedAt)}?\n\n` +
-      `The ${plural(counts.notes, 'note')} and ${plural(counts.maps, 'map')} here will be replaced by the ` +
-      `${plural(backup.notes.length, 'note')} and ${plural(backup.maps.length, 'map')} in the backup.`,
-  );
-}
-
-function MessageText({ message }: { message: Message }) {
-  return (
-    <p className={message.kind === 'error' ? 'form-error campaign-message' : 'campaign-message'} role="status">
-      {message.text}
-    </p>
-  );
-}
-
-interface CloudBackupSectionProps {
-  /** The open campaign, which "Back up to cloud" uploads. */
-  campaign: Campaign;
-  busy: boolean;
-  /** The result of the last cloud action, if any. */
-  message: Message | undefined;
-  /** Runs one action at a time (see CampaignPage), showing its result in this section. */
-  run: (action: () => Promise<Message | undefined>) => void;
-  /** Saves edits that are still waiting, so the backup has them. */
-  flushEdits: () => Promise<void>;
-  onRestored: (campaign: Campaign) => void;
-}
-
-/**
- * Backs up campaigns to the AC Notes server and restores them from it. Every
- * request is made by a button here; without a server (VITE_SYNC_URL unset) or
- * a connection, the section just says so.
- */
-function CloudBackupSection({ campaign, busy, message, run, flushEdits, onRestored }: CloudBackupSectionProps) {
-  const online = useOnline();
-  /** Undefined until the user asks for the list. */
-  const [cloudCampaigns, setCloudCampaigns] = useState<CloudCampaign[]>();
-
-  if (!syncServerUrl()) {
-    return (
-      <section className="settings-section" aria-labelledby="cloud-heading">
-        <h2 id="cloud-heading">Cloud backup</h2>
-        <p className="muted">
-          Cloud backup isn’t set up for this copy of the app, so everything stays in this browser. (It is turned on
-          by building the app with VITE_SYNC_URL set to a backup server.)
-        </p>
-      </section>
-    );
-  }
-
-  const disabled = busy || !online;
-
-  function showList() {
-    run(async () => {
-      const { listCloudCampaigns } = await loadCloudSync();
-      setCloudCampaigns(await listCloudCampaigns());
-      return undefined;
-    });
-  }
-
-  function backUp() {
-    run(async () => {
-      await flushEdits();
-      const { pushCampaign } = await loadCloudSync();
-      const { campaign: saved } = await pushCampaign(campaign.id);
-      // Show the new copy in the list, if the list is open.
-      setCloudCampaigns((list) => list && sortByName([...list.filter((other) => other.id !== saved.id), saved]));
-      const contents = `${plural(saved.noteCount, 'note')} and ${plural(saved.mapCount, 'map')}`;
-      return { kind: 'info', text: `Backed up ${contents} (${formatBytes(saved.sizeBytes)}).` };
-    });
-  }
-
-  function restore(entry: CloudCampaign) {
-    run(async () => {
-      const { pullCampaign } = await loadCloudSync();
-      const restored = await pullCampaign(entry.id, confirmImport);
-      if (restored) onRestored(restored);
-      return undefined;
-    });
-  }
-
-  function deleteFromCloud(entry: CloudCampaign) {
-    const entryName = entry.name || 'Untitled campaign';
-    const confirmed = window.confirm(
-      `Delete the cloud backup of “${entryName}”?\n\nOnly the copy on the server is deleted. The campaign in this ` +
-        'browser (if it is here) isn’t affected.',
-    );
-    if (!confirmed) return;
-    run(async () => {
-      const { deleteCloudCampaign } = await loadCloudSync();
-      await deleteCloudCampaign(entry.id);
-      setCloudCampaigns((list) => list?.filter((other) => other.id !== entry.id));
-      return { kind: 'info', text: `Deleted the cloud backup of “${entryName}”.` };
-    });
-  }
-
-  return (
-    <section className="settings-section" aria-labelledby="cloud-heading">
-      <h2 id="cloud-heading">Cloud backup</h2>
-      <p>
-        Keeps a copy of a campaign on the AC Notes server, so you can restore it in another browser or after this
-        one’s data is cleared. Nothing is sent until you press a button here. Restoring a campaign that is already
-        here replaces it, after asking.
-      </p>
-      {!online && (
-        <p className="storage-warning">You’re offline. Cloud backup works again once you’re back online.</p>
-      )}
-      <div className="button-row">
-        <button type="button" className="primary-button" disabled={disabled} onClick={backUp}>
-          Back up to cloud
-        </button>
-        <button type="button" className="small-button" disabled={disabled} onClick={showList}>
-          {cloudCampaigns ? 'Refresh the list' : 'Show cloud backups'}
-        </button>
-      </div>
-      {message && <MessageText message={message} />}
-      {cloudCampaigns &&
-        (cloudCampaigns.length === 0 ? (
-          <p className="muted">No campaigns are backed up yet.</p>
-        ) : (
-          <ul className="campaign-list cloud-list">
-            {cloudCampaigns.map((entry) => (
-              <li key={entry.id}>
-                <span>
-                  {entry.name || 'Untitled campaign'}
-                  {entry.id === campaign.id && (
-                    <>
-                      {' '}
-                      <span className="template-tag">Open now</span>
-                    </>
-                  )}
-                  <span className="field-hint cloud-details">
-                    {[
-                      plural(entry.noteCount, 'note'),
-                      plural(entry.mapCount, 'map'),
-                      formatBytes(entry.sizeBytes),
-                      `backed up ${formatDate(entry.updatedAt)}`,
-                    ].join(' · ')}
-                  </span>
-                </span>
-                <span className="button-row">
-                  <button type="button" className="small-button" disabled={disabled} onClick={() => restore(entry)}>
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    className="small-button"
-                    disabled={disabled}
-                    onClick={() => deleteFromCloud(entry)}
-                  >
-                    Delete backup
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ))}
-    </section>
-  );
-}
-
-function sortByName(campaigns: CloudCampaign[]): CloudCampaign[] {
-  return campaigns.sort(
-    (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id),
   );
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BackupKeyPage } from './components/BackupKeyPage';
 import { CampaignPage } from './components/CampaignPage';
 import { CommandPalette } from './components/CommandPalette';
 import { MapPage } from './components/MapPage';
@@ -168,6 +169,8 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
             maps={maps}
             onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
           />
+        ) : route.page === 'backupKey' ? (
+          <BackupKeyPage key={route.key} linkKey={route.key} />
         ) : route.page === 'campaign' ? (
           <CampaignPage
             campaign={campaign}
