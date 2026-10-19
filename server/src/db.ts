@@ -1,8 +1,12 @@
-// The server's repository layer: every database query is in this file. The
-// routes in app.ts only call these functions.
+// The server's repository layer: every database query is in this file, except
+// for the schema changes in migrate.ts. The routes in app.ts only call these
+// functions. Every campaign belongs to an owner (a backup key), and every
+// campaign query is limited to one owner.
 
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateType } from './backupFormat.js';
+import { formatBackupKey, generateBackupKey, hashBackupKey } from './backupKey.js';
 
 export function createPool(connectionString: string): pg.Pool {
   const pool = new pg.Pool({ connectionString });
@@ -12,7 +16,7 @@ export function createPool(connectionString: string): pg.Pool {
   return pool;
 }
 
-/** What the list of cloud backups shows for each campaign. */
+/** What the list of online backups shows for each campaign. */
 export interface CampaignSummary {
   id: string;
   name: string;
@@ -26,21 +30,60 @@ export interface CampaignSummary {
   mapCount: number;
 }
 
-/** Thrown when a backup has records that already belong to another campaign on the server. */
+/** How much storage backups may take up. */
+export interface StorageLimits {
+  /** Most bytes one owner's backups may take up together. */
+  ownerQuotaBytes: number;
+  /** Most bytes all backups on the server may take up together. */
+  totalQuotaBytes: number;
+}
+
+/** Thrown when a backup has records that already belong to another of the owner's campaigns. */
 export class RecordsTakenError extends Error {
   name = 'RecordsTakenError';
   constructor() {
     super(
-      'Some records in this backup already belong to another campaign on the server, ' +
+      'Some records in this backup already belong to another of your online backups, ' +
         'so saving it would overwrite them.',
     );
+  }
+}
+
+/** Thrown when a backup would take the owner past their quota. */
+export class QuotaExceededError extends Error {
+  name = 'QuotaExceededError';
+  constructor(quotaBytes: number) {
+    super(`Your online backups are full (${formatBytes(quotaBytes)}). Delete some backups to make room.`);
+  }
+}
+
+/** Thrown when a backup would take the whole server past its storage cap. */
+export class ServerFullError extends Error {
+  name = 'ServerFullError';
+  constructor() {
+    super('The backup server is full right now. Your campaign is still safe in this browser.');
   }
 }
 
 /** Postgres error code for a duplicate primary key. */
 const UNIQUE_VIOLATION = '23505';
 
-async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClient) => Promise<T>, begin = 'BEGIN') {
+const UNITS = ['B', 'KB', 'MB', 'GB'];
+
+/** 1536 → "1.5 KB", 104_857_600 → "100 MB" (the same as formatBytes in the app). */
+function formatBytes(bytes: number): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const rounded = unit > 0 && value < 10 ? Number(value.toFixed(1)) : Math.round(value);
+  return `${rounded} ${UNITS[unit]}`;
+}
+
+/** Runs `run` in one transaction: it commits if `run` succeeds, and rolls back if it throws. */
+export async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClient) => Promise<T>, begin = 'BEGIN') {
   const client = await pool.connect();
   let brokenConnection: Error | undefined;
   try {
@@ -62,6 +105,57 @@ async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClient) => P
 }
 
 // ---------------------------------------------------------------------------
+// Owners (backup keys)
+// ---------------------------------------------------------------------------
+
+/**
+ * Makes a new owner with a new backup key, and returns the key (formatted).
+ * This is the only time the server has the key: it stores only its hash.
+ */
+export async function createOwner(pool: pg.Pool): Promise<{ ownerId: string; key: string }> {
+  const ownerId = randomUUID();
+  const key = generateBackupKey();
+  await pool.query('INSERT INTO owners (id, key_hash) VALUES ($1, $2)', [ownerId, hashBackupKey(key)]);
+  return { ownerId, key: formatBackupKey(key) };
+}
+
+/** The owner of a normalized backup key, or undefined if no owner has it. */
+export async function findOwner(pool: pg.Pool, normalizedKey: string): Promise<string | undefined> {
+  const result = await pool.query<{ id: string }>('SELECT id FROM owners WHERE key_hash = $1', [
+    hashBackupKey(normalizedKey),
+  ]);
+  return result.rows[0]?.id;
+}
+
+export interface OwnerUsage {
+  /** When the key was made (ISO 8601). */
+  createdAt: string;
+  /** Bytes the owner's backups take up together. */
+  usedBytes: number;
+  campaignCount: number;
+}
+
+export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<OwnerUsage | undefined> {
+  const result = await pool.query<{ created_at: Date; used_bytes: number; campaign_count: number }>(
+    `SELECT o.created_at, coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
+            count(c.id)::int AS campaign_count
+     FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
+     WHERE o.id = $1
+     GROUP BY o.id`,
+    [ownerId],
+  );
+  const [row] = result.rows;
+  return (
+    row && { createdAt: row.created_at.toISOString(), usedBytes: row.used_bytes, campaignCount: row.campaign_count }
+  );
+}
+
+/** Deletes an owner with all of their backups, so their key stops working. */
+export async function deleteOwner(pool: pg.Pool, ownerId: string): Promise<void> {
+  await pool.query('DELETE FROM owners WHERE id = $1', [ownerId]);
+}
+
+// ---------------------------------------------------------------------------
 // Listing
 // ---------------------------------------------------------------------------
 
@@ -77,9 +171,10 @@ interface SummaryRow {
 
 const SUMMARY_QUERY = `
   SELECT c.id, c.name, c.exported_at, c.updated_at, c.size_bytes,
-         (SELECT count(*) FROM notes n WHERE n.campaign_id = c.id)::int AS note_count,
-         (SELECT count(*) FROM maps m WHERE m.campaign_id = c.id)::int AS map_count
-  FROM campaigns c`;
+         (SELECT count(*) FROM notes n WHERE n.owner_id = c.owner_id AND n.campaign_id = c.id)::int AS note_count,
+         (SELECT count(*) FROM maps m WHERE m.owner_id = c.owner_id AND m.campaign_id = c.id)::int AS map_count
+  FROM campaigns c
+  WHERE c.owner_id = $1`;
 
 function toSummary(row: SummaryRow): CampaignSummary {
   return {
@@ -93,14 +188,18 @@ function toSummary(row: SummaryRow): CampaignSummary {
   };
 }
 
-/** Every stored campaign, sorted by name (case-insensitive). */
-export async function listCampaigns(pool: pg.Pool): Promise<CampaignSummary[]> {
-  const result = await pool.query<SummaryRow>(`${SUMMARY_QUERY} ORDER BY lower(c.name), c.id`);
+/** Every campaign the owner has stored, sorted by name (case-insensitive). */
+export async function listCampaigns(pool: pg.Pool, ownerId: string): Promise<CampaignSummary[]> {
+  const result = await pool.query<SummaryRow>(`${SUMMARY_QUERY} ORDER BY lower(c.name), c.id`, [ownerId]);
   return result.rows.map(toSummary);
 }
 
-export async function getCampaignSummary(pool: pg.Pool, id: string): Promise<CampaignSummary | undefined> {
-  const result = await pool.query<SummaryRow>(`${SUMMARY_QUERY} WHERE c.id = $1`, [id]);
+export async function getCampaignSummary(
+  pool: pg.Pool,
+  ownerId: string,
+  id: string,
+): Promise<CampaignSummary | undefined> {
+  const result = await pool.query<SummaryRow>(`${SUMMARY_QUERY} AND c.id = $2`, [ownerId, id]);
   const [row] = result.rows;
   return row && toSummary(row);
 }
@@ -217,28 +316,43 @@ function toImage(row: ImageRow): Image {
 }
 
 /**
- * Everything stored for a campaign, or undefined if there is no such campaign.
- * Records are sorted by id, so the same data always gives the same backup.
+ * Everything the owner has stored for a campaign, or undefined if there is no
+ * such campaign. Records are sorted by id, so the same data always gives the
+ * same backup.
  */
-export async function getCampaignBackup(pool: pg.Pool, id: string): Promise<CampaignBackup | undefined> {
+export async function getCampaignBackup(
+  pool: pg.Pool,
+  ownerId: string,
+  id: string,
+): Promise<CampaignBackup | undefined> {
   // One snapshot for all five queries, so an upload that happens meanwhile can't mix old and new rows.
   return inTransaction(
     pool,
     async (client) => {
-      const campaigns = await client.query<CampaignRow>('SELECT * FROM campaigns WHERE id = $1', [id]);
+      const params = [ownerId, id];
+      const campaigns = await client.query<CampaignRow>(
+        'SELECT * FROM campaigns WHERE owner_id = $1 AND id = $2',
+        params,
+      );
       const [campaign] = campaigns.rows;
       if (!campaign) return undefined;
 
-      const notes = await client.query<NoteRow>('SELECT * FROM notes WHERE campaign_id = $1 ORDER BY id', [id]);
-      const maps = await client.query<MapRow>('SELECT * FROM maps WHERE campaign_id = $1 ORDER BY id', [id]);
+      const notes = await client.query<NoteRow>(
+        'SELECT * FROM notes WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id',
+        params,
+      );
+      const maps = await client.query<MapRow>(
+        'SELECT * FROM maps WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id',
+        params,
+      );
       const pins = await client.query<PinRow>(
-        `SELECT pins.* FROM pins JOIN maps ON maps.id = pins.map_id
-         WHERE maps.campaign_id = $1 ORDER BY pins.id`,
-        [id],
+        `SELECT pins.* FROM pins JOIN maps ON maps.owner_id = pins.owner_id AND maps.id = pins.map_id
+         WHERE maps.owner_id = $1 AND maps.campaign_id = $2 ORDER BY pins.id`,
+        params,
       );
       const images = await client.query<ImageRow>(
-        'SELECT id, mime, bytes FROM images WHERE campaign_id = $1 ORDER BY id',
-        [id],
+        'SELECT id, mime, bytes FROM images WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id',
+        params,
       );
       return {
         exportedAt: campaign.exported_at?.toISOString() ?? '',
@@ -281,24 +395,48 @@ function parseDate(iso: string): Date | null {
 }
 
 /**
- * Stores a backup, replacing everything stored for that campaign before.
- * All or nothing: if any part fails, the old copy stays as it was. Throws a
- * RecordsTakenError if a record's id belongs to another campaign.
+ * Stores a backup for its owner, replacing everything they stored for that
+ * campaign before. All or nothing: if any part fails, the old copy stays as it
+ * was. Throws a QuotaExceededError or a ServerFullError if there is no room
+ * for it, and a RecordsTakenError if a record's id belongs to another of the
+ * owner's campaigns.
  */
-export async function saveCampaignBackup(pool: pg.Pool, backup: CampaignBackup, sizeBytes: number): Promise<void> {
+export async function saveCampaignBackup(
+  pool: pg.Pool,
+  ownerId: string,
+  backup: CampaignBackup,
+  sizeBytes: number,
+  limits: StorageLimits,
+): Promise<void> {
   const { campaign } = backup;
   try {
     await inTransaction(pool, async (client) => {
-      // Two uploads of the same campaign at once take turns instead of failing.
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [campaign.id]);
+      // One owner's uploads take turns, so two of them can't both pass the quota check below. (Two
+      // owners uploading at once could together go a little over the server-wide cap; it leaves room
+      // under the database's real limit for that.)
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [ownerId]);
+
+      // What is stored already, not counting the copy of this campaign that is being replaced.
+      const usage = await client.query<{ owner_bytes: number; total_bytes: number }>(
+        `SELECT coalesce(sum(size_bytes) FILTER (WHERE owner_id = $1), 0)::double precision AS owner_bytes,
+                coalesce(sum(size_bytes), 0)::double precision AS total_bytes
+         FROM campaigns
+         WHERE NOT (owner_id = $1 AND id = $2)`,
+        [ownerId, campaign.id],
+      );
+      const { owner_bytes: ownerBytes = 0, total_bytes: totalBytes = 0 } = usage.rows[0] ?? {};
+      if (ownerBytes + sizeBytes > limits.ownerQuotaBytes) throw new QuotaExceededError(limits.ownerQuotaBytes);
+      if (totalBytes + sizeBytes > limits.totalQuotaBytes) throw new ServerFullError();
+
       // Its notes, maps, pins, and images go with it (ON DELETE CASCADE).
-      await client.query('DELETE FROM campaigns WHERE id = $1', [campaign.id]);
+      await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, campaign.id]);
 
       await client.query(
-        `INSERT INTO campaigns (id, name, favorite_note_ids, recent_note_ids, active_session_id,
+        `INSERT INTO campaigns (owner_id, id, name, favorite_note_ids, recent_note_ids, active_session_id,
                                 exported_at, size_bytes, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())`,
         [
+          ownerId,
           campaign.id,
           campaign.name,
           campaign.favoriteNoteIds,
@@ -311,8 +449,9 @@ export async function saveCampaignBackup(pool: pg.Pool, backup: CampaignBackup, 
       await insertRows(
         client,
         'notes',
-        ['id', 'campaign_id', 'title', 'aliases', 'template', 'fields', 'body', 'created_at', 'updated_at'],
+        ['owner_id', 'id', 'campaign_id', 'title', 'aliases', 'template', 'fields', 'body', 'created_at', 'updated_at'],
         backup.notes.map((note) => [
+          ownerId,
           note.id,
           campaign.id,
           note.title,
@@ -327,8 +466,9 @@ export async function saveCampaignBackup(pool: pg.Pool, backup: CampaignBackup, 
       await insertRows(
         client,
         'maps',
-        ['id', 'campaign_id', 'title', 'image_id', 'primary_parent_map_id', 'created_at', 'updated_at'],
+        ['owner_id', 'id', 'campaign_id', 'title', 'image_id', 'primary_parent_map_id', 'created_at', 'updated_at'],
         backup.maps.map((map) => [
+          ownerId,
           map.id,
           campaign.id,
           map.title,
@@ -341,8 +481,9 @@ export async function saveCampaignBackup(pool: pg.Pool, backup: CampaignBackup, 
       await insertRows(
         client,
         'pins',
-        ['id', 'map_id', 'x', 'y', 'target_kind', 'target_id', 'target_url', 'label'],
+        ['owner_id', 'id', 'map_id', 'x', 'y', 'target_kind', 'target_id', 'target_url', 'label'],
         backup.pins.map((pin) => [
+          ownerId,
           pin.id,
           pin.mapId,
           pin.x,
@@ -355,13 +496,12 @@ export async function saveCampaignBackup(pool: pg.Pool, backup: CampaignBackup, 
       );
       // Images can be large, so each one gets its own query.
       for (const image of backup.images) {
-        await client.query('INSERT INTO images (id, campaign_id, mime, bytes) VALUES ($1, $2, $3, $4)', [
-          image.id,
-          campaign.id,
-          image.type,
-          image.bytes,
-        ]);
+        await client.query(
+          'INSERT INTO images (owner_id, id, campaign_id, mime, bytes) VALUES ($1, $2, $3, $4, $5)',
+          [ownerId, image.id, campaign.id, image.type, image.bytes],
+        );
       }
+      await client.query('UPDATE owners SET last_used_at = now() WHERE id = $1', [ownerId]);
     });
   } catch (error) {
     if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) throw new RecordsTakenError();
@@ -369,8 +509,8 @@ export async function saveCampaignBackup(pool: pg.Pool, backup: CampaignBackup, 
   }
 }
 
-/** Deletes a campaign and everything stored with it. Returns false if there was no such campaign. */
-export async function deleteCampaign(pool: pg.Pool, id: string): Promise<boolean> {
-  const result = await pool.query('DELETE FROM campaigns WHERE id = $1', [id]);
+/** Deletes one of the owner's campaigns and everything stored with it. False if they had no such campaign. */
+export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string): Promise<boolean> {
+  const result = await pool.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);
   return (result.rowCount ?? 0) > 0;
 }

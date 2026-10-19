@@ -1,7 +1,8 @@
-# Render Blueprint for the cloud backup server (server/). In the Render
+# Render Blueprint for the online backup server (server/). In the Render
 # dashboard: New → Blueprint → choose this repository. Render asks for the
-# values marked `sync: false` and generates SYNC_TOKEN. The database is on Neon,
-# not Render (Render's free Postgres expires after 30 days); see the README.
+# values marked `sync: false`. The database is on Neon, not Render (Render's
+# free Postgres expires after 30 days); see the README. The storage limits
+# have defaults; see server/.env.example to change them.
 services:
   - type: web
     name: ac-notes-server
@@ -23,5 +24,3 @@ services:
         sync: false
       - key: CLIENT_ORIGIN # The app's URL on Vercel, e.g. https://ac-notes.vercel.app
         sync: false
-      - key: SYNC_TOKEN # Copy it from the Render dashboard into the app's Cloud backup section.
-        generateValue: true

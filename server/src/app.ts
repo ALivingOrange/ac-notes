@@ -1,78 +1,158 @@
 // The HTTP API. Kept apart from index.ts so the tests can call the routes
 // directly, without opening a port.
 //
-//   GET    /api/health          { ok: true }, no token needed
-//   GET    /api/campaigns       summaries of every stored campaign
+//   GET    /api/health          { ok: true }
+//   POST   /api/owners          make a new backup key: 201 { key }
+//   GET    /api/owners/me       the key's usage: { createdAt, usedBytes, quotaBytes, campaignCount }
+//   DELETE /api/owners/me       delete all of the key's backups, and the key
+//   GET    /api/campaigns       summaries of the key's stored campaigns
 //   GET    /api/campaigns/:id   the campaign's backup zip
 //   PUT    /api/campaigns/:id   store a backup zip (replaces what was stored)
 //   DELETE /api/campaigns/:id   delete the stored copy
 //
-// Everything except the health check needs "Authorization: Bearer <SYNC_TOKEN>".
+// The /me and campaign routes need "Authorization: Bearer <backup key>", and
+// only ever see that key's campaigns: another key's campaign is "not found".
 // Errors are JSON: { "error": "<message for the user>" }.
 
 import { Hono, type Context } from 'hono';
-import { bearerAuth } from 'hono/bearer-auth';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
+import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import type pg from 'pg';
 import { backupFromZip, backupToZip, BackupFormatError, isUuid } from './backupFormat.js';
+import { normalizeBackupKey } from './backupKey.js';
 import {
+  createOwner,
   deleteCampaign,
+  deleteOwner,
+  findOwner,
   getCampaignBackup,
   getCampaignSummary,
+  getOwnerUsage,
   listCampaigns,
+  QuotaExceededError,
   RecordsTakenError,
   saveCampaignBackup,
+  ServerFullError,
+  type StorageLimits,
 } from './db.js';
 
 /** Largest backup the server accepts. Map images make up most of a backup. */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-export interface AppOptions {
-  pool: pg.Pool;
-  /** The shared secret every request (except the health check) must send. */
-  syncToken: string;
-  /** Origins the app is served from, e.g. "https://ac-notes.vercel.app". Browsers block the rest. */
-  clientOrigins: string[];
+const MB = 1024 * 1024;
+
+/** Limits that keep one person (or a script) from filling the free database. */
+export interface Limits extends StorageLimits {
+  /** Most backup keys the server makes in any hour, for everyone together. */
+  keysPerHour: number;
 }
 
-function errorResponse(c: Context, status: 400 | 401 | 404 | 409 | 413 | 500, error: string) {
+export const DEFAULT_LIMITS: Limits = {
+  ownerQuotaBytes: 100 * MB,
+  // Under the 0.5 GB that Neon's free plan allows, leaving room for indexes.
+  totalQuotaBytes: 400 * MB,
+  keysPerHour: 60,
+};
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export interface AppOptions {
+  pool: pg.Pool;
+  /** Origins the app is served from, e.g. "https://ac-notes.vercel.app". Browsers block the rest. */
+  clientOrigins: string[];
+  /** Defaults to DEFAULT_LIMITS. */
+  limits?: Partial<Limits>;
+  /** The time in milliseconds, for the key rate limit. Tests pass a fake clock. */
+  now?: () => number;
+}
+
+/** What the routes behind requireBackupKey can read from the context. */
+interface Env {
+  Variables: { ownerId: string };
+}
+
+function errorResponse(c: Context, status: 400 | 401 | 404 | 409 | 413 | 429 | 500 | 507, error: string) {
   return c.json({ error }, status);
 }
 
-export function createApp({ pool, syncToken, clientOrigins }: AppOptions): Hono {
-  const app = new Hono();
+const UNKNOWN_KEY = 'This backup key isn’t recognized. Check it and try again.';
+const NO_BACKUP = 'There is no online backup of this campaign.';
 
-  // First, so the browser's preflight requests are answered before the token is checked.
+/**
+ * Allows at most `limit` events in any `windowMs`, counted for the whole
+ * server. Not per IP address: behind Render's proxy, the address a request
+ * says it comes from can be faked. Kept in memory, so it starts over when the
+ * server restarts, which is fine for a limit this coarse.
+ */
+function slidingWindow(limit: number, windowMs: number, now: () => number): () => boolean {
+  let times: number[] = [];
+  return function tryTake() {
+    const time = now();
+    times = times.filter((earlier) => earlier > time - windowMs);
+    if (times.length >= limit) return false;
+    times.push(time);
+    return true;
+  };
+}
+
+export function createApp({ pool, clientOrigins, limits: limitOptions, now = Date.now }: AppOptions): Hono<Env> {
+  const limits: Limits = { ...DEFAULT_LIMITS, ...limitOptions };
+  const tryMakeKey = slidingWindow(limits.keysPerHour, HOUR_MS, now);
+  const app = new Hono<Env>();
+
+  // First, so the browser's preflight requests are answered before the key is checked.
   app.use(
     '/api/*',
     cors({
       origin: clientOrigins,
-      allowMethods: ['GET', 'PUT', 'DELETE'],
+      allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
       allowHeaders: ['Authorization', 'Content-Type'],
       maxAge: 600,
     }),
   );
 
+  /** Finds the owner of the request's backup key, or answers 401. */
+  const requireBackupKey = createMiddleware<Env>(async (c, next) => {
+    const match = /^Bearer (.+)$/i.exec(c.req.header('Authorization') ?? '');
+    const key = match?.[1] === undefined ? undefined : normalizeBackupKey(match[1]);
+    const ownerId = key === undefined ? undefined : await findOwner(pool, key);
+    if (ownerId === undefined) return errorResponse(c, 401, UNKNOWN_KEY);
+    c.set('ownerId', ownerId);
+    await next();
+  });
+  app.use('/api/owners/me', requireBackupKey);
+  app.use('/api/campaigns', requireBackupKey);
+  app.use('/api/campaigns/*', requireBackupKey);
+
   app.get('/api/health', (c) => c.json({ ok: true }));
 
-  const wrongToken = { message: { error: 'The sync token is missing or wrong.' } };
-  const requireToken = bearerAuth({
-    token: syncToken,
-    noAuthenticationHeader: wrongToken,
-    invalidAuthenticationHeader: wrongToken,
-    invalidToken: wrongToken,
+  app.post('/api/owners', async (c) => {
+    if (!tryMakeKey()) {
+      return errorResponse(c, 429, 'Too many people started online backups in the last hour. Try again later.');
+    }
+    const { key } = await createOwner(pool);
+    return c.json({ key }, 201);
   });
-  app.use('/api/campaigns', requireToken);
-  app.use('/api/campaigns/*', requireToken);
 
-  app.get('/api/campaigns', async (c) => c.json(await listCampaigns(pool)));
+  app.get('/api/owners/me', async (c) => {
+    const usage = await getOwnerUsage(pool, c.var.ownerId);
+    if (!usage) return errorResponse(c, 401, UNKNOWN_KEY); // deleted since the middleware found it
+    return c.json({ ...usage, quotaBytes: limits.ownerQuotaBytes });
+  });
+
+  app.delete('/api/owners/me', async (c) => {
+    await deleteOwner(pool, c.var.ownerId);
+    return c.body(null, 204);
+  });
+
+  app.get('/api/campaigns', async (c) => c.json(await listCampaigns(pool, c.var.ownerId)));
 
   app.get('/api/campaigns/:id', async (c) => {
     const id = c.req.param('id');
-    const backup = isUuid(id) ? await getCampaignBackup(pool, id) : undefined;
-    if (!backup) return errorResponse(c, 404, 'There is no cloud backup of this campaign.');
+    const backup = isUuid(id) ? await getCampaignBackup(pool, c.var.ownerId, id) : undefined;
+    if (!backup) return errorResponse(c, 404, NO_BACKUP);
     return c.body(new Uint8Array(backupToZip(backup)), 200, { 'Content-Type': 'application/zip' });
   });
 
@@ -95,25 +175,27 @@ export function createApp({ pool, syncToken, clientOrigins }: AppOptions): Hono 
       if (backup.campaign.id !== id) return errorResponse(c, 400, 'This backup is of a different campaign.');
 
       try {
-        await saveCampaignBackup(pool, backup, bytes.byteLength);
+        await saveCampaignBackup(pool, c.var.ownerId, backup, bytes.byteLength, limits);
       } catch (error) {
+        if (error instanceof QuotaExceededError) return errorResponse(c, 413, error.message);
+        if (error instanceof ServerFullError) return errorResponse(c, 507, error.message);
         if (error instanceof RecordsTakenError) return errorResponse(c, 409, error.message);
         throw error;
       }
-      return c.json(await getCampaignSummary(pool, id));
+      return c.json(await getCampaignSummary(pool, c.var.ownerId, id));
     },
   );
 
   app.delete('/api/campaigns/:id', async (c) => {
     const id = c.req.param('id');
-    const deleted = isUuid(id) && (await deleteCampaign(pool, id));
-    if (!deleted) return errorResponse(c, 404, 'There is no cloud backup of this campaign.');
+    const deleted = isUuid(id) && (await deleteCampaign(pool, c.var.ownerId, id));
+    if (!deleted) return errorResponse(c, 404, NO_BACKUP);
     return c.body(null, 204);
   });
 
   app.notFound((c) => errorResponse(c, 404, 'Not found.'));
   app.onError((error, c) => {
-    // Middleware such as bearerAuth reports a bad request by throwing its response.
+    // Some of Hono's middleware reports a bad request by throwing its response.
     if (error instanceof HTTPException) return error.getResponse();
     console.error(error);
     return errorResponse(c, 500, 'Something went wrong on the server. Nothing was changed.');

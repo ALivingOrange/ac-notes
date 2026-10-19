@@ -1,5 +1,5 @@
-// Starts the cloud backup server: reads the settings, creates the tables if
-// needed, and listens for requests. See app.ts for the routes.
+// Starts the online backup server: reads the settings, creates or updates the
+// tables if needed, and listens for requests. See app.ts for the routes.
 
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
@@ -22,7 +22,7 @@ const config = loadConfig();
 const pool = createPool(config.databaseUrl);
 await migrate(pool);
 
-const app = createApp({ pool, syncToken: config.syncToken, clientOrigins: config.clientOrigins });
+const app = createApp({ pool, clientOrigins: config.clientOrigins, limits: config.limits });
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}`);
 });

@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_LIMITS } from '../src/app.js';
 import { readConfig } from '../src/config.js';
 
 const valid = {
   DATABASE_URL: 'postgres://localhost/ac_notes',
-  SYNC_TOKEN: 'abcdef0123456789abcdef',
   CLIENT_ORIGIN: 'https://ac-notes.example',
 };
 
+const MB = 1024 * 1024;
+
 describe('readConfig', () => {
-  it('reads the settings, with a default port', () => {
+  it('reads the settings, with a default port and limits', () => {
     expect(readConfig(valid)).toEqual({
       port: 8787,
       databaseUrl: 'postgres://localhost/ac_notes',
-      syncToken: 'abcdef0123456789abcdef',
       clientOrigins: ['https://ac-notes.example'],
+      limits: DEFAULT_LIMITS,
     });
     expect(readConfig({ ...valid, PORT: '10000' }).port).toBe(10000);
   });
@@ -24,18 +26,25 @@ describe('readConfig', () => {
   });
 
   it('names every missing setting', () => {
-    expect(() => readConfig({})).toThrow('Set these environment variables: DATABASE_URL, SYNC_TOKEN, CLIENT_ORIGIN.');
-    expect(() => readConfig({ ...valid, SYNC_TOKEN: '  ' })).toThrow('SYNC_TOKEN');
+    expect(() => readConfig({})).toThrow('Set these environment variables: DATABASE_URL, CLIENT_ORIGIN.');
+    expect(() => readConfig({ ...valid, CLIENT_ORIGIN: '  ' })).toThrow('CLIENT_ORIGIN');
   });
 
-  it('accepts base64 tokens, like the ones Render generates', () => {
-    const token = 'q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=';
-    expect(readConfig({ ...valid, SYNC_TOKEN: token }).syncToken).toBe(token);
+  it('no longer needs SYNC_TOKEN, and ignores it if it is still set', () => {
+    expect(readConfig({ ...valid, SYNC_TOKEN: 'left-over-token' })).not.toHaveProperty('syncToken');
   });
 
-  it('refuses short tokens, tokens that can’t go in a header, and bad ports', () => {
-    expect(() => readConfig({ ...valid, SYNC_TOKEN: 'short' })).toThrow('at least 16');
-    expect(() => readConfig({ ...valid, SYNC_TOKEN: 'has spaces in it, sadly' })).toThrow('at least 16');
+  it('reads optional limits', () => {
+    const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', KEYS_PER_HOUR: '5' });
+    expect(config.limits).toEqual({ ownerQuotaBytes: 20 * MB, totalQuotaBytes: 0.5 * MB, keysPerHour: 5 });
+  });
+
+  it('refuses bad ports and limits', () => {
     expect(() => readConfig({ ...valid, PORT: 'eighty' })).toThrow('PORT is not a port');
+    expect(() => readConfig({ ...valid, OWNER_QUOTA_MB: '-1' })).toThrow('OWNER_QUOTA_MB must be a positive number');
+    expect(() => readConfig({ ...valid, TOTAL_QUOTA_MB: 'lots' })).toThrow('TOTAL_QUOTA_MB');
+    expect(() => readConfig({ ...valid, KEYS_PER_HOUR: '2.5' })).toThrow(
+      'KEYS_PER_HOUR must be a positive whole number',
+    );
   });
 });

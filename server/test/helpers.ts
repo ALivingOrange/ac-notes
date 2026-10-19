@@ -2,12 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
-import { createApp } from '../src/app.js';
+import { createApp, type Limits } from '../src/app.js';
 import type { CampaignBackup } from '../src/backupFormat.js';
 import { createPool } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
 
-export const TOKEN = 'test-token-0123456789';
 export const ORIGIN = 'http://app.test';
 
 /**
@@ -123,8 +122,8 @@ function unsortedBackup(): CampaignBackup {
 }
 
 /**
- * Sets up the API against the test database: creates the tables, empties them
- * before each test, and closes the connections at the end.
+ * Sets up the API against the test database: brings the tables up to date,
+ * empties them before each test, and closes the connections at the end.
  */
 export function useTestApp() {
   const url = process.env.TEST_DATABASE_URL;
@@ -135,20 +134,38 @@ export function useTestApp() {
     );
   }
   const pool = createPool(url);
-  const app = createApp({ pool, syncToken: TOKEN, clientOrigins: [ORIGIN] });
+  /** A fake clock, in milliseconds, for the key rate limit. */
+  const clock = { now: 0 };
+
+  /** An app on the test database; `limits` makes some of them small enough to test. */
+  function makeApp(limits?: Partial<Limits>) {
+    return createApp({ pool, clientOrigins: [ORIGIN], limits, now: () => clock.now });
+  }
+  const app = makeApp();
 
   beforeAll(() => migrate(pool));
   beforeEach(async () => {
-    await pool.query('TRUNCATE campaigns CASCADE');
+    // Every campaign and record belongs to an owner, so this empties every table.
+    await pool.query('TRUNCATE owners CASCADE');
+    // An hour later, so earlier tests' keys don't count towards the key rate limit.
+    clock.now += 60 * 60 * 1000;
   });
   afterAll(() => pool.end());
 
-  /** Sends a request with the sync token. */
-  function request(path: string, init: RequestInit = {}) {
-    const headers = new Headers(init.headers);
-    if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${TOKEN}`);
-    return app.request(path, { ...init, headers });
+  /** Makes a new backup key, as the app does the first time it backs up. */
+  async function newKey(target = app): Promise<string> {
+    const response = await target.request('/api/owners', { method: 'POST' });
+    if (response.status !== 201) throw new Error(`POST /api/owners answered ${response.status}`);
+    const { key } = (await response.json()) as { key: string };
+    return key;
   }
 
-  return { app, pool, request };
+  /** Sends a request with a backup key. */
+  function requestWith(key: string, path: string, init: RequestInit = {}, target = app) {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${key}`);
+    return target.request(path, { ...init, headers });
+  }
+
+  return { app, pool, clock, makeApp, newKey, requestWith };
 }
