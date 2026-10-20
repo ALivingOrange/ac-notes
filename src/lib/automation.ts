@@ -7,6 +7,10 @@
 //    "Region map" is that map.
 // 2. A note created while a session is active: its body ends with
 //    "Introduced in [[the session]].", so the session gets a backlink.
+// 3. A location that had no Region map gets one: if the location is pinned
+//    on other maps, the editor asks whether those pins should point at the
+//    new map instead (newRegionMapId says when). Nothing changes unless the
+//    user says yes.
 
 import {
   isLinkRef,
@@ -55,6 +59,23 @@ export function fieldsForPinnedNote(template: TemplateType, locationId: string |
   const key = LOCATION_FIELD_KEYS[template];
   if (key === undefined || locationId === undefined) return {};
   return { [key]: { kind: 'note', id: locationId } };
+}
+
+/**
+ * Rule 3: the new map's id when a location's Region map is set and it had
+ * none before (or only one that was deleted); otherwise undefined. `previous`
+ * and `next` are the field's values before and after the edit.
+ */
+export function newRegionMapId(
+  template: TemplateType,
+  fieldKey: string,
+  previous: FieldValue | undefined,
+  next: FieldValue | undefined,
+  mapExists: (mapId: string) => boolean,
+): string | undefined {
+  if (template !== 'location' || fieldKey !== 'regionMap') return undefined;
+  const hadMap = isLinkRef(previous) && mapExists(previous.id);
+  return !hadMap && isLinkRef(next) && next.kind === 'map' ? next.id : undefined;
 }
 
 /** Whether a note can be the active session: it exists and uses the session template. */

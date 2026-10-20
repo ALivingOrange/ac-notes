@@ -12,7 +12,6 @@ import { preloadMapImage, useMapImage } from '../hooks/useMapImage';
 import { usePanelOpen } from '../hooks/usePreference';
 import { locationOfMap } from '../lib/automation';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
-import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, mapHref, openMap, openNote } from '../lib/routes';
 import { ActionErrorText } from './ActionErrorText';
 import { BacklinksPanel } from './BacklinksPanel';
@@ -39,13 +38,11 @@ interface MapPageProps {
   campaignId: string;
   onSwitchCampaign: (campaignId: string) => void;
   lookup: NoteLookup;
-  /** Every map in the campaign, sorted by title. */
-  maps: CampaignMap[];
   /** Opens the new-map dialog; `onCreated` runs with the new map if one is made. */
   onNewMap: (title: string, onCreated: (map: CampaignMap) => void) => void;
 }
 
-export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, maps, onNewMap }: MapPageProps) {
+export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, onNewMap }: MapPageProps) {
   const map = useLiveQuery(async () => (await getMap(mapId)) ?? null, [mapId]);
 
   if (map === undefined) return <MapLoading mapId={mapId} />;
@@ -61,7 +58,7 @@ export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, maps, onN
     const otherCampaignId = map.campaignId;
     return <OtherCampaignMessage kind="map" onOpenCampaign={() => onSwitchCampaign(otherCampaignId)} />;
   }
-  return <MapEditor key={map.id} map={map} lookup={lookup} maps={maps} onNewMap={onNewMap} />;
+  return <MapEditor key={map.id} map={map} lookup={lookup} onNewMap={onNewMap} />;
 }
 
 interface MapEditorProps extends Omit<MapPageProps, 'mapId' | 'campaignId' | 'onSwitchCampaign'> {
@@ -69,7 +66,7 @@ interface MapEditorProps extends Omit<MapPageProps, 'mapId' | 'campaignId' | 'on
 }
 
 /** One map: breadcrumbs, title, the viewer, and a side panel with the map's location note, settings, and backlinks. */
-function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
+function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   const context = useLiveQuery(() => getMapContext(map.id), [map.id]);
   const pins = useLiveQuery(() => listPinsForMap(map.id), [map.id]);
   const image = useMapImage(map.id);
@@ -85,8 +82,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     await updateMap(map.id, { title: value });
   });
 
-  const mapsById = useMemo(() => new Map(maps.map((m) => [m.id, m])), [maps]);
-  const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, mapsById), [lookup.notesById, mapsById]);
+  const { maps, mapsById } = lookup;
   const targetOptions = useMemo<TargetOption[]>(() => {
     const noteOptions = lookup.notes.map((note): TargetOption => {
       const ref: LinkRef = { kind: 'note', id: note.id };
@@ -233,7 +229,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
             parent={parent ? { mapId: parent.id, image: parentImage, pin: context?.parentPin } : undefined}
             notesById={lookup.notesById}
             mapsById={mapsById}
-            titleOf={titleOf}
+            titleOf={lookup.titleOf}
             targetOptions={targetOptions}
             mapLocationTitle={mapLocation ? mapLocation.title || 'Untitled' : undefined}
             leaving={leaving}

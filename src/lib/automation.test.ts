@@ -6,6 +6,7 @@ import {
   isUnwrittenBody,
   locationIdOfNote,
   locationOfMap,
+  newRegionMapId,
   sessionIntroLine,
   withSessionIntro,
 } from './automation';
@@ -80,5 +81,21 @@ describe('automation rules', () => {
     expect(isUnwrittenBody('')).toBe(true);
     expect(isUnwrittenBody(sessionIntroLine('s'))).toBe(true);
     expect(isUnwrittenBody(withSessionIntro('Runs the inn.', 's'))).toBe(false);
+  });
+
+  it("offers to retarget pins only when a location gets its first Region map", () => {
+    const city = { kind: 'map' as const, id: 'city-map' };
+    const town = { kind: 'map' as const, id: 'town-map' };
+    const exists = (id: string) => id !== 'deleted-map';
+
+    expect(newRegionMapId('location', 'regionMap', undefined, city, exists)).toBe('city-map');
+    // A deleted map doesn't count as having one.
+    expect(newRegionMapId('location', 'regionMap', { kind: 'map', id: 'deleted-map' }, city, exists)).toBe('city-map');
+    // Changing from one map to another, or clearing it, asks nothing.
+    expect(newRegionMapId('location', 'regionMap', town, city, exists)).toBeUndefined();
+    expect(newRegionMapId('location', 'regionMap', city, undefined, exists)).toBeUndefined();
+    // Only a location's Region map.
+    expect(newRegionMapId('npc', 'regionMap', undefined, city, exists)).toBeUndefined();
+    expect(newRegionMapId('location', 'parentLocation', undefined, { kind: 'note', id: 'n' }, exists)).toBeUndefined();
   });
 });

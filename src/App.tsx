@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BackupKeyPage } from './components/BackupKeyPage';
 import { CampaignPage } from './components/CampaignPage';
 import { ActionErrorText } from './components/ActionErrorText';
@@ -19,8 +19,8 @@ import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
 import { activeSession } from './lib/automation';
-import { makeTitleLookup } from './lib/noteSummary';
 import { loadPreference, savePreference } from './lib/preferences';
+import type { TitleLookup } from './lib/noteSummary';
 import { CAMPAIGN_HREF, openMap, openNote } from './lib/routes';
 
 /**
@@ -46,6 +46,7 @@ interface MapDialogState extends NewMapRequest {
 // Stand-ins while the notes load, kept stable so memoized children don't recompute.
 const NO_NOTES: Note[] = [];
 const NO_NOTES_BY_ID = new Map<string, Note>();
+const NO_TITLES: TitleLookup = () => undefined;
 
 /** Preference key for the campaign that was open last. */
 const OPEN_CAMPAIGN_KEY = 'campaignId';
@@ -92,10 +93,6 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
   const action = useActionError();
 
   const notesById = lookup?.notesById;
-  const titleOf = useMemo(
-    () => makeTitleLookup(notesById ?? NO_NOTES_BY_ID, new Map(maps.map((map) => [map.id, map]))),
-    [notesById, maps],
-  );
   const session = activeSession(campaign, notesById ?? NO_NOTES_BY_ID);
 
   useEffect(() => {
@@ -167,7 +164,6 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
             campaignId={campaign.id}
             onSwitchCampaign={onSwitchCampaign}
             lookup={lookup}
-            maps={maps}
             favoriteNoteIds={campaign.favoriteNoteIds}
             activeSessionId={session?.id}
           />
@@ -178,7 +174,6 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
             campaignId={campaign.id}
             onSwitchCampaign={onSwitchCampaign}
             lookup={lookup}
-            maps={maps}
             onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
           />
         ) : route.page === 'backupKey' ? (
@@ -207,7 +202,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
         notes={lookup?.notes ?? NO_NOTES}
         notesById={notesById ?? NO_NOTES_BY_ID}
         recentNoteIds={campaign.recentNoteIds}
-        titleOf={titleOf}
+        titleOf={lookup?.titleOf ?? NO_TITLES}
         onCreate={(title) => action.run(() => createBlankNote(title))}
       />
     </div>

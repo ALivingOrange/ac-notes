@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { recordRecentNote } from '../db/campaigns';
 import { getNote } from '../db/notes';
-import type { CampaignMap, Note, Pin } from '../db/schema';
+import type { Note, Pin } from '../db/schema';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { useMapImage } from '../hooks/useMapImage';
 import { usePanelOpen } from '../hooks/usePreference';
@@ -31,7 +31,6 @@ interface NotePageProps {
   campaignId: string;
   onSwitchCampaign: (campaignId: string) => void;
   lookup: NoteLookup;
-  maps: CampaignMap[];
   favoriteNoteIds: readonly string[];
   activeSessionId: string | undefined;
 }
@@ -42,7 +41,6 @@ export function NotePage({
   campaignId,
   onSwitchCampaign,
   lookup,
-  maps,
   favoriteNoteIds,
   activeSessionId,
 }: NotePageProps) {
@@ -87,7 +85,6 @@ export function NotePage({
       key={note.id}
       note={note}
       lookup={lookup}
-      maps={maps}
       favorite={favoriteNoteIds.includes(note.id)}
       sessionActive={activeSessionId === note.id}
     />

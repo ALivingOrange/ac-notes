@@ -4,6 +4,7 @@ import { getCampaign, getCampaignToOpen } from '../db/campaigns';
 import { listMaps } from '../db/maps';
 import { listNotes } from '../db/notes';
 import type { Campaign, CampaignMap, Note } from '../db/schema';
+import { makeTitleLookup, type TitleLookup } from '../lib/noteSummary';
 import { buildNameIndex, type NameIndex } from '../lib/wikilinks';
 
 /**
@@ -34,29 +35,39 @@ export function useLiveCampaign(initial: Campaign): Campaign {
   return useLiveQuery(() => getCampaign(initial.id), [initial.id]) ?? initial;
 }
 
-/** Every note in the campaign, plus the lookups the editor and renderer need. */
+/**
+ * Every note and map in the campaign, plus the lookups the editor and
+ * renderer need. Built once per change, so components don't rebuild them.
+ */
 export interface NoteLookup {
   /** Sorted by title. */
   notes: Note[];
   notesById: Map<string, Note>;
+  /** Sorted by title. */
+  maps: CampaignMap[];
   mapsById: Map<string, CampaignMap>;
+  /** The current title of a linked note or map. */
+  titleOf: TitleLookup;
   /** Resolves `[[Name]]` against note titles, map titles, and note aliases. */
   nameIndex: NameIndex;
 }
 
 /** Live view of the campaign's notes (and the given maps); undefined while the first load runs. */
-export function useNoteLookup(campaignId: string, maps: readonly CampaignMap[]): NoteLookup | undefined {
+export function useNoteLookup(campaignId: string, maps: CampaignMap[]): NoteLookup | undefined {
   const notes = useLiveQuery(() => listNotes(campaignId), [campaignId]);
-  return useMemo(
-    () =>
-      notes && {
-        notes,
-        notesById: new Map(notes.map((note) => [note.id, note])),
-        mapsById: new Map(maps.map((map) => [map.id, map])),
-        nameIndex: buildNameIndex(notes, maps),
-      },
-    [notes, maps],
-  );
+  return useMemo(() => {
+    if (!notes) return undefined;
+    const notesById = new Map(notes.map((note) => [note.id, note]));
+    const mapsById = new Map(maps.map((map) => [map.id, map]));
+    return {
+      notes,
+      notesById,
+      maps,
+      mapsById,
+      titleOf: makeTitleLookup(notesById, mapsById),
+      nameIndex: buildNameIndex(notes, maps),
+    };
+  }, [notes, maps]);
 }
 
 // Stable while the maps load, so the lookup above isn't rebuilt on every render.

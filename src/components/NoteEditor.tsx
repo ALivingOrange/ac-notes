@@ -8,7 +8,6 @@ import {
   TEMPLATE_LABELS,
   TEMPLATE_TYPES,
   TEMPLATES,
-  type CampaignMap,
   type FieldDef,
   type LinkRef,
   type Note,
@@ -17,9 +16,8 @@ import {
 import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
-import { isUnwrittenBody } from '../lib/automation';
+import { isUnwrittenBody, newRegionMapId } from '../lib/automation';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib/noteDraft';
-import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, openMap, openNote } from '../lib/routes';
 import { toStorage } from '../lib/wikilinks';
 import { ActionErrorText } from './ActionErrorText';
@@ -35,7 +33,6 @@ interface NoteEditorProps {
   /** The note as it was when the editor opened. Later changes come from the draft. */
   note: Note;
   lookup: NoteLookup;
-  maps: CampaignMap[];
   /** Whether the note is in the campaign's favorites. */
   favorite: boolean;
   /** Whether this note is the campaign's active session. */
@@ -46,7 +43,7 @@ interface NoteEditorProps {
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
-export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: NoteEditorProps) {
+export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex, lookup.mapsById));
   const draftRef = useRef(draft);
   // Notes open ready to read, unless nothing has been written in them yet.
@@ -72,10 +69,9 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
     [lookup.notes],
   );
   const mapOptions = useMemo<LinkOption[]>(
-    () => maps.map((map) => ({ id: map.id, title: map.title, aliases: [], detail: 'Map' })),
-    [maps],
+    () => lookup.maps.map((map) => ({ id: map.id, title: map.title, aliases: [], detail: 'Map' })),
+    [lookup.maps],
   );
-  const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, lookup.mapsById), [lookup.notesById, lookup.mapsById]);
 
   async function createLinkedStub(title: string): Promise<LinkRef> {
     const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
@@ -139,12 +135,10 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
     const inputId = `field-${field.key}`;
     const value = draft.fields[field.key];
     const setValue = (next: string | LinkRef | undefined) => {
-      const previous = draftRef.current.fields[field.key];
-      const hadMap = isLinkRef(previous) && lookup.mapsById.has(previous.id);
-      change({ fields: withField(draftRef.current.fields, field.key, next) });
-      if (draftRef.current.template === 'location' && field.key === 'regionMap' && !hadMap && isLinkRef(next)) {
-        action.run(() => offerToReplacePins(next.id));
-      }
+      const { template, fields } = draftRef.current;
+      const mapId = newRegionMapId(template, field.key, fields[field.key], next, (id) => lookup.mapsById.has(id));
+      change({ fields: withField(fields, field.key, next) });
+      if (mapId !== undefined) action.run(() => offerToReplacePins(mapId));
     };
 
     return (
@@ -263,7 +257,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
             value={draft.bodyText}
             onChange={(bodyText) => change({ bodyText })}
             notes={lookup.notes}
-            maps={maps}
+            maps={lookup.maps}
             nameIndex={lookup.nameIndex}
           />
         ) : (
@@ -272,7 +266,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
             notesById={lookup.notesById}
             mapsById={lookup.mapsById}
             onBrokenLinkClick={(name) => action.run(() => followBrokenLink(name))}
-            previewFor={(target) => linkPreview(target, lookup, titleOf)}
+            previewFor={(target) => linkPreview(target, lookup)}
           />
         )}
       </section>

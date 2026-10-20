@@ -1,9 +1,8 @@
-import { useMemo, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { createStubForLink } from '../db/notes';
 import { isLinkRef, TEMPLATE_LABELS, TEMPLATES, type FieldDef, type Note } from '../db/schema';
 import { useActionError } from '../hooks/useActionError';
 import type { NoteLookup } from '../hooks/useCampaignData';
-import { makeTitleLookup } from '../lib/noteSummary';
 import { noteHref, openMap, openNote } from '../lib/routes';
 import { ActionErrorText } from './ActionErrorText';
 import { linkPreview } from './linkPreview';
@@ -22,7 +21,6 @@ interface LocationPanelProps {
  * fields (maps as thumbnails), and body. The title opens the note to edit it.
  */
 export function LocationPanel({ location, lookup, currentMapId }: LocationPanelProps) {
-  const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, lookup.mapsById), [lookup.notesById, lookup.mapsById]);
   const action = useActionError();
 
   async function followBrokenLink(name: string) {
@@ -43,7 +41,7 @@ export function LocationPanel({ location, lookup, currentMapId }: LocationPanelP
       );
     }
     if (!isLinkRef(value) || (value.kind === 'map' && value.id === currentMapId)) return null;
-    const title = titleOf(value);
+    const title = lookup.titleOf(value);
     let shown: ReactNode;
     if (title === undefined) {
       shown = <span className="link-chip link-chip-broken">Missing {value.kind}</span>;
@@ -77,7 +75,7 @@ export function LocationPanel({ location, lookup, currentMapId }: LocationPanelP
         notesById={lookup.notesById}
         mapsById={lookup.mapsById}
         onBrokenLinkClick={(name) => action.run(() => followBrokenLink(name))}
-        previewFor={(target) => linkPreview(target, lookup, titleOf)}
+        previewFor={(target) => linkPreview(target, lookup)}
       />
       <ActionErrorText error={action.error} />
     </section>
