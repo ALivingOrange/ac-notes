@@ -8,6 +8,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
+    "import-obsidian": "node scripts/import-obsidian.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },

@@ -1,0 +1,304 @@
+import { describe, expect, it } from 'vitest';
+import { backupFromZip, backupToZip, importCampaign } from '../db/backup';
+import { db, type Note } from '../db/schema';
+import { importVault, readVaultFolder, shouldReadVaultFile, type FolderFile, type VaultFile } from './obsidianImport';
+
+/** Ids are "id-1", "id-2", ... in the order they are made (the campaign first, then notes by path). */
+function run(files: Record<string, string>) {
+  let count = 0;
+  const vaultFiles: VaultFile[] = Object.entries(files).map(([path, text]) => ({ path, text }));
+  return importVault(vaultFiles, { campaignName: 'Vault', now: 1000, newId: () => `id-${++count}` });
+}
+
+function note(notes: Note[], title: string): Note {
+  const found = notes.find((candidate) => candidate.title === title);
+  if (!found) throw new Error(`No note titled ${title}`);
+  return found;
+}
+
+describe('shouldReadVaultFile', () => {
+  it('reads notes and the templates-folder settings, nothing else', () => {
+    expect(shouldReadVaultFile('NPCs/Mira.md')).toBe(true);
+    expect(shouldReadVaultFile('.obsidian/templates.json')).toBe(true);
+    expect(shouldReadVaultFile('.obsidian/plugins/templater-obsidian/data.json')).toBe(true);
+    expect(shouldReadVaultFile('.obsidian/app.json')).toBe(false);
+    expect(shouldReadVaultFile('Maps/world.png')).toBe(false);
+    expect(shouldReadVaultFile('Drawing.excalidraw.md')).toBe(false);
+  });
+});
+
+describe('readVaultFolder', () => {
+  function folderFile(webkitRelativePath: string, text: string): FolderFile {
+    return { webkitRelativePath, lastModified: 5, text: async () => text };
+  }
+
+  it('names the vault after the chosen folder and reads only the files the importer needs', async () => {
+    const vault = await readVaultFolder([
+      folderFile('My World/NPCs/Mira.md', 'hi'),
+      folderFile('My World/Maps/world.png', 'not text'),
+      folderFile('My World/.obsidian/templates.json', '{}'),
+    ]);
+    expect(vault).toEqual({
+      name: 'My World',
+      files: [
+        { path: 'NPCs/Mira.md', text: 'hi', modifiedAt: 5 },
+        { path: '.obsidian/templates.json', text: '{}', modifiedAt: 5 },
+      ],
+    });
+  });
+});
+
+describe('importVault: which files become notes', () => {
+  it('skips hidden folders and template folders (default name or configured)', () => {
+    const { backup, report } = run({
+      'Mira.md': 'hi',
+      '.trash/Old.md': 'gone',
+      'Templates/NPC.md': '{{title}}',
+      'Meta/Blueprints/Town.md': 'template',
+      '.obsidian/templates.json': '{"folder": "Meta/Blueprints"}',
+    });
+    expect(backup.notes.map((n) => n.title)).toEqual(['Mira']);
+    expect(report.skipped).toEqual([
+      { path: '.trash/Old.md', reason: 'hidden folder' },
+      { path: 'Meta/Blueprints/Town.md', reason: 'templates folder' },
+      { path: 'Templates/NPC.md', reason: 'templates folder' },
+    ]);
+  });
+
+  it('imports empty files as blank notes, since other notes link to them', () => {
+    const { backup } = run({ 'Unity.md': '' });
+    expect(backup.notes).toEqual([
+      {
+        id: 'id-2',
+        campaignId: 'id-1',
+        title: 'Unity',
+        aliases: [],
+        template: 'blank',
+        fields: {},
+        body: '',
+        createdAt: 1000,
+        updatedAt: 1000,
+      },
+    ]);
+  });
+
+  it('gives the same structure for the same files, whatever order they come in', () => {
+    const files = { 'B.md': '[[A]]', 'A.md': '#npc\n[[B]]' };
+    const reversed = { 'A.md': '#npc\n[[B]]', 'B.md': '[[A]]' };
+    expect(run(files).backup).toEqual(run(reversed).backup);
+  });
+});
+
+describe('importVault: templates', () => {
+  it('uses the type property first, then tags, then the closest folder, then the file name', () => {
+    const { backup, report } = run({
+      'Places/Mira.md': '---\ntype: NPC\n---\n',
+      'Places/Guild.md': '---\ntags: [faction, important]\n---\n',
+      'Places/Sword.md': 'A fine blade. #item/magic',
+      'World/02 Locations/Waterdeep.md': '',
+      'Characters/Allies/Volo.md': '',
+      'Session 12.md': '',
+      '2026-10-03.md': '',
+      'Musings.md': '',
+    });
+    const templates = Object.fromEntries(report.notes.map((n) => [n.title, [n.template, n.reason]]));
+    expect(templates).toEqual({
+      Mira: ['npc', 'property "NPC"'],
+      Guild: ['faction', 'tag #faction'],
+      Sword: ['item', 'tag #item/magic'],
+      Waterdeep: ['location', 'folder "02 Locations"'],
+      Volo: ['npc', 'folder "Allies"'],
+      'Session 12': ['session', 'file name'],
+      '2026-10-03': ['session', 'file name'],
+      Musings: ['blank', 'nothing matched'],
+    });
+    // The type property was used, so it isn't repeated in the body.
+    expect(note(backup.notes, 'Mira').body).toBe('');
+    expect(note(backup.notes, '2026-10-03').fields).toEqual({ date: '2026-10-03' });
+  });
+
+  it('stops at a folder that names a non-template kind of note', () => {
+    const { report } = run({ 'NPCs/Bestiary/Goblin.md': '', 'Bestiary/Villains/Strahd.md': '' });
+    expect(report.notes.map((n) => [n.title, n.template, n.reason])).toEqual([
+      ['Strahd', 'npc', 'folder "Villains"'],
+      ['Goblin', 'blank', 'folder "Bestiary" isn\'t a template'],
+    ]);
+  });
+
+  it('picks a template from telling field names when nothing else matched', () => {
+    const { report } = run({
+      'Mira.md': '**Race:** Human\n**Class:** Rogue',
+      'Sword.md': 'Rarity:: rare',
+      'Mixed.md': 'Race: elf\nRarity: rare',
+    });
+    expect(report.notes.map((n) => [n.title, n.template, n.reason])).toEqual([
+      ['Mira', 'npc', 'fields race, class'],
+      ['Mixed', 'blank', 'fields fit several templates'],
+      ['Sword', 'item', 'fields rarity'],
+    ]);
+  });
+
+  it('ignores tags inside code and headings', () => {
+    const { report } = run({ 'Notes.md': '# Npc ideas\n`#npc`\n```\n#location\n```' });
+    expect(report.notes[0]?.template).toBe('blank');
+  });
+});
+
+describe('importVault: fields', () => {
+  it('fills link fields from frontmatter, removing what it used and keeping the rest', () => {
+    const { backup } = run({
+      'Waterdeep.md': '',
+      "Zhentarim.md": '',
+      'NPCs/Mira.md': [
+        '---',
+        'aliases:',
+        '  - The Red',
+        'location: "[[Waterdeep]]"',
+        'faction: Zhentarim',
+        'status: alive',
+        'age: 34',
+        'tags: [npc, rogue]',
+        'cssclasses: wide',
+        '---',
+        'Body.',
+      ].join('\n'),
+    });
+    const mira = note(backup.notes, 'Mira');
+    expect(mira.aliases).toEqual(['The Red']);
+    expect(mira.fields).toEqual({
+      location: { kind: 'note', id: note(backup.notes, 'Waterdeep').id },
+      faction: { kind: 'note', id: note(backup.notes, 'Zhentarim').id },
+      status: 'alive',
+    });
+    expect(mira.body).toBe('**age:** 34\n**tags:** #npc #rogue\n\nBody.');
+  });
+
+  it('reads Dataview, bold, table, and plain field lines', () => {
+    const { backup } = run({
+      'Waterdeep.md': '',
+      'Neverwinter.md': '',
+      'Factions/Harpers.md': 'leader:: [[Mira]]\n**Headquarters:** [[Waterdeep]]\nSecretive.',
+      'Factions/Lords.md': '| Field | Value |\n|---|---|\n| HQ | [Neverwinter](Neverwinter.md) |',
+      'Items/Sword.md': '- Owner: Mira\n- Location: [[Waterdeep]], in a vault',
+      'NPCs/Mira.md': '',
+    });
+    const id = (title: string) => note(backup.notes, title).id;
+
+    const harpers = note(backup.notes, 'Harpers');
+    expect(harpers.fields).toEqual({ leader: { kind: 'note', id: id('Mira') }, headquarters: { kind: 'note', id: id('Waterdeep') } });
+    expect(harpers.body).toBe('Secretive.');
+
+    // The table's only row became a field, so its header goes too.
+    expect(note(backup.notes, 'Lords')).toMatchObject({
+      fields: { headquarters: { kind: 'note', id: id('Neverwinter') } },
+      body: '',
+    });
+
+    // A line with more than the link on it fills the field but stays in the body.
+    const sword = note(backup.notes, 'Sword');
+    expect(sword.fields).toEqual({ owner: { kind: 'note', id: id('Mira') }, location: { kind: 'note', id: id('Waterdeep') } });
+    expect(sword.body).toBe(`- Location: [[id:${id('Waterdeep')}]], in a vault`);
+  });
+
+  it('leaves a field line in the body when its link goes nowhere', () => {
+    const { backup } = run({ 'NPCs/Mira.md': 'Location: [[Atlantis]]' });
+    expect(note(backup.notes, 'Mira')).toMatchObject({ fields: {}, body: 'Location: [[Atlantis]]' });
+  });
+
+  it('ignores field lines in code blocks', () => {
+    const { backup } = run({ 'NPCs/Mira.md': '```\nstatus: dead\n```' });
+    expect(note(backup.notes, 'Mira').fields).toEqual({});
+  });
+});
+
+describe('importVault: links', () => {
+  // Sorted by path, these get ids id-2 to id-6 (id-1 is the campaign).
+  const files = {
+    'Lore/Star Elves.md': '---\naliases: [Elves of the Stars]\n---\n',
+    'Mira.md': '',
+    'Other/Star Elves.md': 'A second note with the same name, further from the root.',
+    'Places/Akhra Island.md': '',
+    'Rules/Multisaves.md': '',
+  };
+  const [loreElves, otherElves, island, saves] = ['id-2', 'id-4', 'id-5', 'id-6'];
+
+  /** Mira's body after import, when it was `body`. */
+  function convert(body: string) {
+    const { backup, report } = run({ ...files, 'Mira.md': body });
+    return { body: note(backup.notes, 'Mira').body, report };
+  }
+
+  it('turns wikilinks into id links, keeping display text and dropping headings', () => {
+    expect(convert('[[Star Elves]], [[Multisaves#Mental|a save]], ![[Akhra Island]], [[Multisaves#Mental]]').body).toBe(
+      `[[id:${loreElves}]], [[id:${saves}|a save]], [[id:${island}]], [[id:${saves}]]`,
+    );
+  });
+
+  it('prefers the note nearest the root, and uses paths when given', () => {
+    expect(convert('[[Star Elves]] [[Other/Star Elves]]').body).toBe(`[[id:${loreElves}]] [[id:${otherElves}]]`);
+  });
+
+  it('keeps the alias as the visible text when a link uses one', () => {
+    expect(convert('[[Elves of the Stars]]').body).toBe(`[[id:${loreElves}|Elves of the Stars]]`);
+  });
+
+  it('turns markdown links to notes into id links', () => {
+    expect(
+      convert(
+        '[an island](Akhra%20Island.md) [saves](../Rules/Multisaves.md#Mental) [Akhra Island](<Akhra Island.md>) [site](https://example.com)',
+      ).body,
+    ).toBe(`[[id:${island}|an island]] [[id:${saves}|saves]] [[id:${island}]] [site](https://example.com)`);
+  });
+
+  it('keeps links to missing notes as broken title links, and counts them', () => {
+    const { body, report } = convert("[[Trih]] [Blood](Unity's%20Blood) [[Trih|the jester]]");
+    expect(body).toBe("[[Trih]] [[Unity's Blood|Blood]] [[Trih|the jester]]");
+    expect(report.brokenLinks).toEqual(new Map([['Trih', 2], ["Unity's Blood", 1]]));
+  });
+
+  it('replaces attachments with a note saying they were not imported', () => {
+    const { body, report } = convert('![[map.png]] ![alt](images/city%20map.jpg)');
+    expect(body).toBe('*(not imported: map.png)* *(not imported: city map.jpg)*');
+    expect(report.attachments).toBe(2);
+  });
+
+  it('drops custom text from escaped table links so the table stays intact', () => {
+    expect(convert('| [[Multisaves\\|saves]] |').body).toBe(`| [[id:${saves}]] |`);
+  });
+
+  it('leaves links in code alone', () => {
+    const code = '`[[Multisaves]]`\n```\n[[Multisaves]]\n```';
+    expect(convert(code).body).toBe(code);
+  });
+});
+
+describe('importVault: other Obsidian syntax', () => {
+  it('turns callouts into bold labels', () => {
+    const { backup } = run({ 'A.md': '> [!note]- Spoilers\n> hidden\n> [!WARNING]' });
+    expect(backup.notes[0]?.body).toBe('> **Note:** Spoilers\n> hidden\n> **Warning**');
+  });
+
+  it('handles Windows line endings and a byte order mark', () => {
+    const { backup } = run({ 'NPCs/A.md': '﻿---\r\nstatus: ok\r\n---\r\nLine one\r\nLine two' });
+    expect(backup.notes[0]).toMatchObject({ fields: { status: 'ok' }, body: 'Line one\nLine two' });
+  });
+});
+
+describe('importVault: the result is a valid backup', () => {
+  it('survives a zip round trip and imports with its links indexed', async () => {
+    const { backup } = run({
+      'Places/Waterdeep.md': '',
+      'NPCs/Mira.md': '---\nlocation: "[[Waterdeep]]"\n---\nLives in [[Waterdeep]].',
+    });
+    const restored = backupFromZip(await backupToZip(backup));
+    await importCampaign(restored);
+
+    const mira = note(backup.notes, 'Mira');
+    const waterdeep = note(backup.notes, 'Waterdeep');
+    const links = await db.linkIndex.where('[targetKind+targetId]').equals(['note', waterdeep.id]).toArray();
+    expect(links.map((link) => [link.sourceId, link.via]).sort()).toEqual([
+      [mira.id, 'field'],
+      [mira.id, 'wikilink'],
+    ]);
+  });
+});

@@ -22,3 +22,9 @@ coverage
 .env
 .env.local
 *.local
+
+# Personal campaign notes (real data, used to test the Obsidian importer locally)
+personal-campaign/
+
+# Campaign backups written by the importer or downloaded while testing
+/*.zip

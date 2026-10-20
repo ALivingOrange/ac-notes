@@ -62,6 +62,22 @@ npm run preview    # serve the production build locally
 Online backup is off (its section is hidden) unless the app is built with `VITE_SYNC_URL`. To use a local server,
 copy `.env.example` to `.env.local` (it points at `http://localhost:8787`) and restart `npm run dev`.
 
+### Importing an Obsidian vault
+
+In the app, **Campaigns & backups → Import Obsidian folder…** makes a new campaign from a vault folder (it asks
+first, with a count of what it found). The same importer runs from the command line, which also prints what it did
+with every note:
+
+```sh
+npm run import-obsidian -- <vault folder> [--name "Campaign name"] [--out file.zip]
+```
+
+That writes a campaign backup .zip; import it with **Import from .zip…**. Templates come from a note's `type:` property, tags,
+folder names (`NPCs/`, `Locations/`, ...), session-like file names, or telling field names, and anything else
+becomes a blank note. `[[wikilinks]]` and `[text](Note.md)` links become real links, and fields like `location:`
+or `**Leader:** [[Someone]]` fill the template's fields. Maps and images aren't imported. The script runs the
+TypeScript directly, so it needs Node 22.18 or newer.
+
 ### The online backup server
 
 The server needs Postgres. The easiest local one is a container (Docker works the same as Podman):

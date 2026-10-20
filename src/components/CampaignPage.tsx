@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createCampaign, deleteCampaign, getCampaignToOpen, listCampaigns, renameCampaign } from '../db/campaigns';
 import type { Campaign } from '../db/schema';
 import { useAutosave } from '../hooks/useAutosave';
@@ -9,6 +9,7 @@ import { plural } from '../lib/format';
 import { goHome } from '../lib/routes';
 import { formatBytes } from '../lib/storage';
 import { confirmImport } from './confirmImport';
+import { confirmVaultImport } from './confirmVaultImport';
 import { CONNECTING, MessageText, type Message } from './MessageText';
 import { OnlineBackupSection } from './OnlineBackupSection';
 import { SaveStatusText } from './SaveStatusText';
@@ -30,6 +31,7 @@ interface CampaignPageProps {
 // service worker precaches them anyway, so they work offline.
 const loadBackup = () => import('../db/backup');
 const loadSeed = () => import('../db/seed');
+const loadObsidianImport = () => import('../lib/obsidianImport');
 
 /** Errors whose messages are written for the user. (Checked by name, since the classes are loaded lazily.) */
 const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError'];
@@ -52,6 +54,10 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message & { place: MessagePlace }>();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  // React has no prop for choosing a folder, so the attribute is set directly.
+  useEffect(() => folderInputRef.current?.setAttribute('webkitdirectory', ''), []);
 
   const autosave = useAutosave(async (value: string) => {
     await renameCampaign(campaign.id, value.trim());
@@ -123,6 +129,21 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
       const backup = backupFromZip(new Uint8Array(await file.arrayBuffer()));
       if (!(await confirmImport(backup))) return undefined;
       openCampaign(await importCampaign(backup));
+      return undefined;
+    });
+  }
+
+  function importObsidianFolder(files: File[]) {
+    void run(async () => {
+      const { importVault, readVaultFolder } = await loadObsidianImport();
+      const vault = await readVaultFolder(files);
+      const result = importVault(vault.files, { campaignName: vault.name || 'Imported vault' });
+      if (result.backup.notes.length === 0) {
+        return { kind: 'error', text: 'That folder has no markdown notes, so nothing was imported.' };
+      }
+      if (!confirmVaultImport(result)) return undefined;
+      const { importCampaign } = await loadBackup();
+      openCampaign(await importCampaign(result.backup));
       return undefined;
     });
   }
@@ -226,6 +247,29 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
             }}
           />
         </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="obsidian-heading">
+        <h2 id="obsidian-heading">Import from Obsidian</h2>
+        <p>
+          Makes a new campaign from a folder of Obsidian notes (a vault). Notes get a template from their folder,
+          tags, or a <code>type:</code> property, and fields like <code>location:</code> are filled in; the rest
+          become blank notes. Links between notes keep working. Maps and images aren’t imported.
+        </p>
+        <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
+          Import Obsidian folder…
+        </button>
+        <input
+          ref={folderInputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = ''; // so choosing the same folder again still fires
+            if (files.length > 0) importObsidianFolder(files);
+          }}
+        />
       </section>
 
       <OnlineBackupSection

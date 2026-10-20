@@ -71,6 +71,19 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
   (`src/db/seed.ts`).
 
+## Obsidian import
+- `src/lib/obsidianImport.ts` turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
+  images. The "Import Obsidian folder…" button on `#/campaign` reads a folder (`webkitdirectory`, via
+  `readVaultFolder`), confirms with counts, and calls `importCampaign`. `npm run import-obsidian -- <vault>`
+  (`scripts/import-obsidian.ts`, loads src through Vite's `runnerImport`) writes the same backup as a zip and
+  prints a per-note report.
+- Rules, in a fixed order, no guessing: template from the `type:` property, then tags, then the closest folder
+  (a known non-template folder like `Bestiary` stops the search), then the file name, then telling field names;
+  else `blank`. Fields come from frontmatter or `Key:: v` / `**Key:** v` / `| Key | v |` / `Key: v` lines,
+  matched by name; a line that became a field is removed, everything else is kept.
+- Links to vault notes become id links; links to missing notes stay `[[Title]]` (broken). Templates folders and
+  hidden folders are skipped.
+
 ## Server (online backup)
 - IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up
   online") or pulls ("Restore") with a button; nothing syncs in the background. The UI calls it "online backup" and avoids
