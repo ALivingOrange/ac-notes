@@ -76,7 +76,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   with the same id (after confirming); it refuses if any id belongs to another campaign.
 - Persistent storage is requested on startup; if denied, the sidebar warns. Usage is shown in the sidebar footer
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
-  (`src/db/seed.ts`).
+  (`src/sample/seed.ts`).
 
 ## Obsidian import
 - `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or

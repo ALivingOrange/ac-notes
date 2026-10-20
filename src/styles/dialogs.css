@@ -1,0 +1,114 @@
+/* ---------------------------------------------------------------------------
+   Dialogs: template picker and command palette
+   --------------------------------------------------------------------------- */
+
+.modal {
+  padding: 0;
+  width: min(30rem, 90vw);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+}
+
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.dialog-content {
+  padding: 1.25rem;
+}
+
+.command-palette {
+  width: min(38rem, 92vw);
+  margin-top: 12vh;
+}
+
+.command-palette .dialog-content {
+  padding: 0.75rem;
+}
+
+.palette-input {
+  width: 100%;
+  font-size: 1.05rem;
+  padding: 0.5rem 0.65rem;
+}
+
+.palette-results {
+  position: static;
+  width: auto;
+  max-height: 55vh;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.palette-results .suggestion-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-empty {
+  margin: 0.75rem 0.5rem 0;
+  color: var(--text-muted);
+}
+
+.command-palette .dialog-hint {
+  margin: 0.75rem 0.25rem 0;
+}
+
+.template-picker h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.template-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.template-choices button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+.template-choices button:hover,
+.template-choices button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.template-choices button kbd {
+  grid-row: span 2;
+}
+
+.template-name {
+  font-weight: 600;
+}
+
+.template-blurb {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dialog-hint {
+  margin: 1rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}

@@ -1,0 +1,41 @@
+/* ---------------------------------------------------------------------------
+   Buttons
+   --------------------------------------------------------------------------- */
+
+.primary-button,
+.small-button,
+.danger-button {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  cursor: pointer;
+}
+
+.primary-button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  padding: 0.45rem 0.75rem;
+}
+
+.primary-button kbd {
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.small-button {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.small-button:hover,
+.danger-button:hover {
+  background: var(--bg-hover);
+}
+
+.danger-button {
+  color: var(--danger);
+  padding: 0.3rem 0.75rem;
+}

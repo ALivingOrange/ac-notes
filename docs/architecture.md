@@ -26,6 +26,17 @@ flowchart LR
 | Database | PostgreSQL | Neon | `server/src/migrate.ts` |
 | CI | GitHub Actions | GitHub | `.github/workflows/ci.yml` |
 
+Inside `src/`:
+
+| Folder | What it holds |
+|---|---|
+| `components/` | React components, by area: `layout/` (sidebar, panels, command palette), `notes/`, `maps/`, `campaigns/` (the Campaigns & backups page), and `common/` (small shared pieces) |
+| `hooks/` | React hooks: live data from the repository, autosave, map gestures, preferences |
+| `db/` | The repository layer: every read and write of IndexedDB goes through its functions. `schema.ts` holds the data model, `database.ts` the Dexie tables |
+| `lib/` | Plain logic with no React or database: wikilinks, automation rules, search, grouping, map math, the Obsidian importer |
+| `sample/` | The sample campaign (`seed.ts`) and its map images |
+| `styles/` | CSS, one file per part of the screen, imported in order by `styles/index.css` |
+
 ## Why the server is a backup, not the main store
 
 At the table, the app has to answer instantly and keep working on a bad connection. So the browser's IndexedDB stays

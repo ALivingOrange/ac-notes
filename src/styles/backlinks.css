@@ -1,0 +1,46 @@
+/* ---------------------------------------------------------------------------
+   Backlinks
+   --------------------------------------------------------------------------- */
+
+.backlinks {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.backlinks h2 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+.backlinks .count {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.backlink-group h3 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.75rem 0 0.25rem;
+}
+
+.backlink-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backlink-group li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+  padding: 0.15rem 0;
+}
+
+.backlink-detail {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}

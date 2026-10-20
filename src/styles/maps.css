@@ -1,0 +1,828 @@
+/* ---------------------------------------------------------------------------
+   Maps
+   --------------------------------------------------------------------------- */
+
+.map-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.map-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: baseline;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.breadcrumb a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.breadcrumb-separator {
+  margin: 0 0.4rem;
+  color: var(--text-muted);
+}
+
+.map-title-input {
+  font-size: 1.3rem;
+  min-width: 10rem;
+}
+
+.map-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.map-parent-field {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.map-details .backlinks {
+  margin-top: 1.25rem;
+}
+
+.field-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* A location note shown read-only in a side panel. */
+.location-panel-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.location-panel-title a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.location-panel-title a:hover {
+  text-decoration: underline;
+}
+
+.location-panel-fields {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.location-panel-fields div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.4rem;
+}
+
+.location-panel-fields dt {
+  color: var(--text-muted);
+}
+
+.location-panel-fields dt::after {
+  content: ':';
+}
+
+.location-panel-fields dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.location-panel-fields .location-panel-map {
+  flex-direction: column;
+  row-gap: 0.2rem;
+}
+
+.location-panel .markdown,
+.location-panel .markdown-empty {
+  min-height: 0;
+  font-size: 0.925rem;
+}
+
+/* Viewer */
+
+/* Stands in for the viewer (or the whole map page) while the map loads. */
+.map-loading {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 100%;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+}
+
+.map-viewer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.map-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+  user-select: none;
+  touch-action: none;
+}
+
+/* Clicking around the map (the blurred border) zooms out. */
+.map-viewport-has-parent {
+  cursor: zoom-out;
+}
+
+.map-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Keep in sync with the map-blur keyframes below. */
+  filter: blur(10px) brightness(0.65) saturate(0.8);
+  pointer-events: none;
+}
+
+.map-backdrop img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.map-layer {
+  position: absolute;
+  inset: 0;
+  transition: transform 120ms ease-out;
+}
+
+.map-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  cursor: crosshair;
+  box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
+}
+
+.map-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A pin's top-left corner sits on its point; this centers the marker on it instead. */
+.map-pin {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -9px);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.map-pin:focus-visible {
+  outline: none;
+}
+
+.map-pin-marker {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #2f6fdf;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+
+.map-pin:hover .map-pin-marker,
+.map-pin:focus-visible .map-pin-marker {
+  outline: 3px solid rgb(47 111 223 / 0.45);
+}
+
+/* Map pins lead into another map. */
+.map-pin-map .map-pin-marker {
+  border-radius: 4px;
+  background: #2e8b57;
+}
+
+.map-pin-map .map-pin-marker::after {
+  content: '+';
+}
+
+.map-pin-url .map-pin-marker {
+  background: #7b4fc9;
+}
+
+.map-pin-url .map-pin-marker::after {
+  content: '↗';
+  font-size: 10px;
+}
+
+/* Points at a note or map that was deleted. */
+.map-pin-broken .map-pin-marker {
+  border: 2px dashed #c0392b;
+  background: #ffffff;
+  color: #c0392b;
+}
+
+.map-pin-broken .map-pin-marker::after {
+  content: '?';
+}
+
+.map-pin-broken .map-pin-label {
+  color: #c0392b;
+  text-decoration: line-through;
+}
+
+.map-pin-draft {
+  pointer-events: none;
+}
+
+.map-pin-draft .map-pin-marker {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.map-pin-dragging {
+  cursor: grabbing;
+}
+
+.map-pin-label {
+  margin-top: 2px;
+  max-width: 12rem;
+  padding: 0 0.35rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.88);
+  color: #1f2933;
+}
+
+.map-hint {
+  position: absolute;
+  bottom: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.2rem 0.75rem;
+  max-width: calc(100% - 2rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #ffffff;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+/* An action on the map failed (see useActionError). */
+.map-error {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+
+/* Pin popover. Width and height are mirrored in MapViewer.tsx for positioning. */
+.pin-popover {
+  position: absolute;
+  z-index: 15;
+  width: 18rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  padding: 0.6rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.3);
+}
+
+.target-search input {
+  width: 100%;
+}
+
+.target-results {
+  position: static;
+  width: auto;
+  max-height: 14rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.target-step-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.target-step-title button {
+  flex-shrink: 0;
+}
+
+.pin-popover .template-choices button {
+  padding: 0.35rem 0.5rem;
+}
+
+.target-empty {
+  margin: 0.5rem 0.25rem 0;
+  font-size: 0.85rem;
+}
+
+.pin-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pin-editor-target {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.pin-editor-buttons {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/*
+ * Zoom transitions between maps. The new map zooms in at full opacity while
+ * the old one (.map-ghost, drawn where it was) zooms the same way and fades
+ * out on top of it, so one blends into the other with no gap.
+ */
+@keyframes map-enter-in {
+  from {
+    transform: scale(0.2);
+  }
+}
+
+@keyframes map-enter-out {
+  from {
+    transform: scale(3);
+  }
+}
+
+@keyframes map-ghost-leave-in {
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+@keyframes map-ghost-leave-out {
+  to {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+}
+
+.map-entering-in {
+  animation: map-enter-in 280ms ease-out;
+}
+
+.map-entering-out {
+  animation: map-enter-out 280ms ease-out;
+}
+
+/* The old map, over the new map's page, exactly where it was on screen. */
+.map-ghost {
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.map-ghost img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.map-ghost-leaving-in {
+  animation: map-ghost-leave-in 280ms ease-out forwards;
+}
+
+.map-ghost-leaving-out {
+  animation: map-ghost-leave-out 280ms ease-out forwards;
+}
+
+/* Waiting for the next map's image: stay still and ignore the pointer. */
+.map-leaving-hold {
+  pointer-events: none;
+}
+
+/* A note opened from a pin: the map blurs in place (no zoom) and the note pops up over it. */
+@keyframes map-blur {
+  to {
+    filter: blur(10px) brightness(0.65) saturate(0.8);
+  }
+}
+
+@keyframes map-unblur {
+  from {
+    filter: blur(10px) brightness(0.65) saturate(0.8);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.map-leaving-blur {
+  animation: map-blur 180ms ease-in forwards;
+  pointer-events: none;
+}
+
+/* The note's backdrop has no pins, so they fade as the map blurs. */
+.map-leaving-blur .map-pins {
+  animation: fade-out 180ms ease-in forwards;
+}
+
+.map-entering-unblur {
+  animation: map-unblur 220ms ease-out;
+}
+
+.map-entering-unblur .map-pins {
+  animation: fade-in 220ms ease-out;
+}
+
+/* The parent map around a child map: gone while a note is shown over the child. */
+.map-backdrop-fading-out {
+  animation: fade-out 180ms ease-in forwards;
+}
+
+.map-backdrop-fading-in {
+  animation: fade-in 220ms ease-out;
+}
+
+/* The card grows out of the pin it was opened from (its transform-origin, set in NotePage.tsx) and shrinks back into it. */
+@keyframes note-pop-in {
+  from {
+    transform: scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes note-pop-out {
+  to {
+    transform: scale(0.15);
+    opacity: 0;
+  }
+}
+
+.note-popping-in {
+  animation: note-pop-in 220ms ease-out;
+}
+
+/* Duration mirrored in NotePage.tsx. */
+.note-popping-out {
+  animation: note-pop-out 180ms ease-in forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-layer,
+  .map-layer .map-pins,
+  .map-ghost,
+  .map-backdrop,
+  .note-over-map-card {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* A note opened from a map pin, shown over the blurred map. Clicking the border goes back to the map. */
+.note-over-map {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+}
+
+.note-over-map-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 2rem 1.5rem;
+  cursor: zoom-out;
+}
+
+.note-over-map-card {
+  max-width: 52rem;
+  margin: 0 auto;
+  background: var(--bg);
+  border-radius: 8px;
+  box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
+  cursor: auto;
+  /* Without a pin position: pop up from about the middle of the screen, not the middle of a long note. */
+  transform-origin: 50% 35vh;
+}
+
+/* New map dialog */
+
+.new-map-dialog h2,
+.replace-pins-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.drop-zone {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 10rem;
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.drop-zone:hover,
+.drop-zone-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-zone-preview {
+  max-width: 100%;
+  max-height: 14rem;
+}
+
+.drop-zone-name {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+}
+
+.form-error {
+  margin: 0.5rem 0 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+/* An action failed; shown in a strip across the top of the page (see useActionError). */
+.page-error {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  background: var(--warning-soft);
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.dialog-buttons .small-button {
+  padding: 0.4rem 0.75rem;
+  font-size: inherit;
+}
+
+/* Pointing a location's pins at its new Region map */
+
+.replace-pins-dialog p {
+  margin: 0 0 0.75rem;
+}
+
+.replace-pins-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.replace-pins-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+/* Obsidian import: one column of note cards per template */
+
+.vault-import-dialog {
+  width: min(84rem, 96vw);
+}
+
+.vault-import-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.vault-import-dialog .muted {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.vault-columns {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.vault-column {
+  height: 55vh;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border: 2px dashed transparent;
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.vault-column-target {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vault-column h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.vault-column h3 .muted {
+  font-weight: normal;
+}
+
+/* A folder is a box around its notes; its name is the handle that drags them all. */
+.vault-folder {
+  padding: 0.25rem 0.35rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+}
+
+.vault-folder + .vault-folder {
+  margin-top: 0.5rem;
+}
+
+.vault-folder:has(> .vault-folder-name:hover) {
+  border-color: var(--accent);
+}
+
+.vault-folder-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.15rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.vault-folder-name:hover {
+  color: var(--text);
+}
+
+.vault-folder-name:active {
+  cursor: grabbing;
+}
+
+.vault-folder-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-folder-count {
+  font-weight: normal;
+}
+
+.vault-folder ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.vault-note {
+  display: grid;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  cursor: grab;
+}
+
+.vault-note:hover,
+.vault-note:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.vault-note-moved {
+  border-left: 3px solid var(--accent);
+}
+
+.vault-note-title,
+.vault-note-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-note-title {
+  font-size: 0.875rem;
+}
+
+.vault-note-detail {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.vault-import-notes {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.8rem;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

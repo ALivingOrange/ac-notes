@@ -1,0 +1,116 @@
+/* ---------------------------------------------------------------------------
+   Layout
+   --------------------------------------------------------------------------- */
+
+.app-layout {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  height: 100vh;
+}
+
+.main-pane {
+  overflow-y: auto;
+}
+
+/* Side panels can be hidden. A hidden panel leaves a thin strip that shows it again. */
+.panel-hide-button {
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  padding: 0 0.4rem;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.panel-hide-button:hover {
+  border-color: var(--border);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.panel-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 2rem;
+  min-height: 0;
+  padding: 0.6rem 0;
+  border: none;
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.panel-rail:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.panel-rail-left {
+  border-right: 1px solid var(--border);
+}
+
+.panel-rail-right {
+  border-left: 1px solid var(--border);
+}
+
+.panel-rail-arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.panel-rail-label {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font-size: 0.8rem;
+}
+
+/* A panel on the right of a map or note. */
+.side-panel {
+  width: 20rem;
+  flex-shrink: 0;
+  padding: 0.75rem 1rem 1rem;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.side-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+/* A note, with its location panel (if any) beside it. */
+.note-layout {
+  display: flex;
+  height: 100%;
+}
+
+.note-layout-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.note-location {
+  background: var(--bg);
+}
+
+.page-message {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+  color: var(--text-muted);
+}
+
+.page-message h1 {
+  color: var(--text);
+}

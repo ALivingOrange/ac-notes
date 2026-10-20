@@ -1,0 +1,12 @@
+/* All of the app's styles, one file per part of the screen, in this order
+   (later files may rely on earlier ones, e.g. the theme's colors). */
+@import './theme.css';
+@import './buttons.css';
+@import './layout.css';
+@import './sidebar.css';
+@import './note-editor.css';
+@import './backlinks.css';
+@import './hover-previews.css';
+@import './dialogs.css';
+@import './maps.css';
+@import './campaign-page.css';

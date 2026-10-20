@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { BackupKeyPage } from './components/BackupKeyPage';
-import { CampaignPage } from './components/CampaignPage';
-import { ActionErrorText } from './components/ActionErrorText';
-import { CommandPalette } from './components/CommandPalette';
-import { MapPage } from './components/MapPage';
-import { NewMapDialog, type NewMapRequest } from './components/NewMapDialog';
-import { NotePage } from './components/NotePage';
-import { PanelRail } from './components/PanelToggle';
-import { Sidebar } from './components/Sidebar';
-import { TemplatePicker } from './components/TemplatePicker';
+import { BackupKeyPage } from './components/campaigns/BackupKeyPage';
+import { CampaignPage } from './components/campaigns/CampaignPage';
+import { ActionErrorText } from './components/common/ActionErrorText';
+import { CommandPalette } from './components/layout/CommandPalette';
+import { PanelRail } from './components/layout/PanelToggle';
+import { Sidebar } from './components/layout/Sidebar';
+import { TemplatePicker } from './components/layout/TemplatePicker';
+import { MapPage } from './components/maps/MapPage';
+import { NewMapDialog, type NewMapRequest } from './components/maps/NewMapDialog';
+import { NotePage } from './components/notes/NotePage';
 import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
 import { createNote } from './db/notes';
@@ -19,8 +19,8 @@ import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
 import { activeSession } from './lib/automation';
-import { loadPreference, savePreference } from './lib/preferences';
 import type { TitleLookup } from './lib/noteSummary';
+import { loadPreference, savePreference } from './lib/preferences';
 import { CAMPAIGN_HREF, openMap, openNote } from './lib/routes';
 
 /**

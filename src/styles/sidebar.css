@@ -1,0 +1,214 @@
+/* ---------------------------------------------------------------------------
+   Sidebar
+   --------------------------------------------------------------------------- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 17rem;
+  padding: 1rem 0.75rem;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+}
+
+.sidebar-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-name {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.campaign-name {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.campaign-name:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Boxes in the sidebar: the storage warning and the running session. */
+.sidebar-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+
+.sidebar-notice p {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+
+.sidebar-warning {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+
+.session-notice {
+  align-items: center;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.session-notice a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.session-notice-label {
+  display: block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: auto;
+  padding: 0.75rem 0.25rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sidebar-footer-warning {
+  color: var(--warning);
+}
+
+.sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.sidebar-button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sidebar-button.small-button {
+  padding: 0.35rem 0.75rem;
+  font-size: inherit;
+}
+
+.note-list h2 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.5rem 0.25rem 0.25rem;
+}
+
+.note-list .count {
+  font-weight: normal;
+}
+
+.note-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.group-select {
+  padding: 0.1rem 0.3rem;
+  font-size: 0.75rem;
+}
+
+.note-list-hint {
+  margin: 0 0.25rem 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.note-group h3 {
+  margin: 0.6rem 0.25rem 0.1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.note-group h3 a {
+  display: inline;
+  padding: 0;
+  color: var(--text);
+}
+
+.note-group h3 a:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+.note-group h3 .count {
+  color: var(--text-muted);
+}
+
+.note-group-broken {
+  color: var(--broken);
+}
+
+.note-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.note-list a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.note-list a:hover {
+  background: var(--bg-hover);
+}
+
+.note-list a[aria-current='page'] {
+  background: var(--accent-soft);
+}
+
+.note-list-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-tag {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}

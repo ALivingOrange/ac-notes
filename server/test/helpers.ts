@@ -10,7 +10,7 @@ import { migrate } from '../src/migrate.js';
 export const ORIGIN = 'http://app.test';
 
 /**
- * The sample campaign (src/db/seed.ts) as the app exports it: 14 notes, 3 maps,
+ * The sample campaign (src/sample/seed.ts) as the app exports it: 14 notes, 3 maps,
  * 9 pins, and 3 SVG images. Made by calling exportCampaign() in a client test.
  */
 export function sampleCampaignZip(): Uint8Array {

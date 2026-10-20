@@ -1,0 +1,269 @@
+import { useId, useMemo, type ReactNode } from 'react';
+import { TEMPLATE_LABELS, type CampaignMap, type Note } from '../../db/schema';
+import { usePreference } from '../../hooks/usePreference';
+import type { StorageStatus } from '../../hooks/useStorageStatus';
+import {
+  GROUP_BY_EMPTY,
+  GROUP_BY_HINTS,
+  GROUP_BY_LABELS,
+  GROUP_BY_OPTIONS,
+  groupNotes,
+  isGroupBy,
+  type GroupBy,
+} from '../../lib/groups';
+import { CAMPAIGN_HREF, mapHref, noteHref } from '../../lib/routes';
+import { formatBytes } from '../../lib/storage';
+import { PanelHideButton } from './PanelToggle';
+
+interface SidebarProps {
+  campaignName: string;
+  /** Sorted by title. */
+  notes: Note[];
+  notesById: ReadonlyMap<string, Note>;
+  favoriteNoteIds: readonly string[];
+  /** Most recent first. */
+  recentNoteIds: readonly string[];
+  /** Sorted by title. */
+  maps: CampaignMap[];
+  /** The session being played, if one was started. */
+  activeSession: Note | undefined;
+  storage: StorageStatus;
+  activeNoteId: string | undefined;
+  activeMapId: string | undefined;
+  onNewNote: () => void;
+  onNewMap: () => void;
+  onSearch: () => void;
+  onEndSession: () => void;
+  onHide: () => void;
+}
+
+const isYes = (value: string): value is 'yes' | 'no' => value === 'yes' || value === 'no';
+
+export function Sidebar({
+  campaignName,
+  notes,
+  notesById,
+  favoriteNoteIds,
+  recentNoteIds,
+  maps,
+  activeSession,
+  storage,
+  activeNoteId,
+  activeMapId,
+  onNewNote,
+  onNewMap,
+  onSearch,
+  onEndSession,
+  onHide,
+}: SidebarProps) {
+  const [warningDismissed, setWarningDismissed] = usePreference('storageWarningDismissed', 'no', isYes);
+
+  // Ids of deleted notes are skipped. `notes` is sorted by title, so favorites are too.
+  const favoriteIds = new Set(favoriteNoteIds);
+  const favorites = notes.filter((note) => favoriteIds.has(note.id));
+  const recents = recentNoteIds.flatMap((id) => notesById.get(id) ?? []);
+  const needsTemplate = notes.filter((note) => note.template === 'blank');
+  const persistenceDenied = storage.persistence === 'denied';
+
+  return (
+    <aside className="sidebar">
+      <header className="sidebar-header">
+        <div className="sidebar-names">
+          <a className="app-name" href="#/">
+            AC Notes
+          </a>
+          <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
+            {campaignName || 'Untitled campaign'}
+          </a>
+        </div>
+        <PanelHideButton side="left" label="sidebar" onHide={onHide} />
+      </header>
+
+      {persistenceDenied && warningDismissed === 'no' && (
+        <div className="sidebar-notice sidebar-warning" role="alert">
+          <p>
+            The browser may delete these notes if the disk runs low. <a href={CAMPAIGN_HREF}>Export a backup</a> now and
+            then.
+          </p>
+          <button type="button" className="small-button" onClick={() => setWarningDismissed('yes')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="sidebar-actions">
+        <button type="button" className="primary-button sidebar-button" onClick={onNewNote} title="Ctrl+N (or Alt+N)">
+          New note <kbd>Ctrl+N</kbd>
+        </button>
+        <button type="button" className="small-button sidebar-button" onClick={onSearch} title="Ctrl+K">
+          Search <kbd>Ctrl+K</kbd>
+        </button>
+        <button type="button" className="small-button sidebar-button" onClick={onNewMap}>
+          New map
+        </button>
+      </div>
+
+      {activeSession && (
+        <div className="sidebar-notice session-notice" role="status">
+          <p>
+            <span className="session-notice-label">Session in progress</span>
+            <a href={noteHref(activeSession.id)}>{activeSession.title || 'Untitled'}</a>
+          </p>
+          <button type="button" className="small-button" onClick={onEndSession} title="New notes stop linking to it">
+            End
+          </button>
+        </div>
+      )}
+
+      {favorites.length > 0 && <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} />}
+      {recents.length > 0 && <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} />}
+      <MapList maps={maps} activeMapId={activeMapId} />
+      {needsTemplate.length > 0 && (
+        <NoteList heading="Needs a template" notes={needsTemplate} activeNoteId={activeNoteId} showCount />
+      )}
+      <GroupedNotes notes={notes} notesById={notesById} activeNoteId={activeNoteId} />
+
+      <footer className="sidebar-footer">
+        <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a>
+        {storage.usage && <span>{formatBytes(storage.usage.usage)} stored</span>}
+        {persistenceDenied && (
+          <span className="sidebar-footer-warning" title="The browser didn’t grant persistent storage.">
+            ⚠ Storage isn’t persistent
+          </span>
+        )}
+      </footer>
+    </aside>
+  );
+}
+
+interface NoteListProps {
+  heading: string;
+  notes: Note[];
+  activeNoteId: string | undefined;
+  showCount?: boolean;
+}
+
+function NoteList({ heading, notes, activeNoteId, showCount }: NoteListProps) {
+  const headingId = useId();
+  return (
+    <nav className="note-list" aria-labelledby={headingId}>
+      <h2 id={headingId}>
+        {heading} {showCount && <span className="count">{notes.length}</span>}
+      </h2>
+      <NoteItems notes={notes} activeNoteId={activeNoteId} />
+    </nav>
+  );
+}
+
+interface NoteItemsProps {
+  notes: Note[];
+  activeNoteId: string | undefined;
+  /** Show each note's template next to its title. */
+  showTemplate?: boolean;
+}
+
+function NoteItems({ notes, activeNoteId, showTemplate }: NoteItemsProps) {
+  return (
+    <ul>
+      {notes.map((note) => (
+        <li key={note.id}>
+          <a href={noteHref(note.id)} aria-current={note.id === activeNoteId ? 'page' : undefined}>
+            <span className="note-list-title">{note.title || 'Untitled'}</span>
+            {showTemplate && <span className="template-tag">{TEMPLATE_LABELS[note.template]}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface GroupedNotesProps {
+  /** Sorted by title. */
+  notes: Note[];
+  notesById: ReadonlyMap<string, Note>;
+  activeNoteId: string | undefined;
+}
+
+/** Every note, either as one list or grouped by template, location, or faction. */
+function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
+  const headingId = useId();
+  const [groupBy, setGroupBy] = usePreference<GroupBy>('groupBy', 'none', isGroupBy);
+  const groups = useMemo(() => groupNotes(notes, notesById, groupBy), [notes, notesById, groupBy]);
+  const hint = GROUP_BY_HINTS[groupBy];
+
+  let content: ReactNode;
+  if (groupBy === 'none') {
+    content =
+      notes.length === 0 ? (
+        <p className="muted">{GROUP_BY_EMPTY.none}</p>
+      ) : (
+        <NoteItems notes={notes} activeNoteId={activeNoteId} showTemplate />
+      );
+  } else if (groups.length === 0) {
+    content = <p className="muted">{GROUP_BY_EMPTY[groupBy]}</p>;
+  } else {
+    content = groups.map((group) => (
+      <section key={group.key} className="note-group">
+        <h3>
+          {group.noteId ? (
+            <a href={noteHref(group.noteId)}>{group.heading}</a>
+          ) : (
+            <span className={group.broken ? 'note-group-broken' : undefined}>{group.heading}</span>
+          )}{' '}
+          <span className="count">{group.notes.length}</span>
+        </h3>
+        <NoteItems notes={group.notes} activeNoteId={activeNoteId} showTemplate={groupBy !== 'template'} />
+      </section>
+    ));
+  }
+
+  return (
+    <nav className="note-list" aria-labelledby={headingId}>
+      <div className="note-list-header">
+        <h2 id={headingId}>
+          Notes <span className="count">{notes.length}</span>
+        </h2>
+        <select
+          className="group-select"
+          aria-label="Group notes"
+          value={groupBy}
+          onChange={(event) => {
+            if (isGroupBy(event.target.value)) setGroupBy(event.target.value);
+          }}
+        >
+          {GROUP_BY_OPTIONS.map((option) => (
+            <option key={option} value={option}>
+              {GROUP_BY_LABELS[option]}
+            </option>
+          ))}
+        </select>
+      </div>
+      {hint && <p className="note-list-hint">{hint}</p>}
+      {content}
+    </nav>
+  );
+}
+
+function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: string | undefined }) {
+  const headingId = useId();
+  return (
+    <nav className="note-list" aria-labelledby={headingId}>
+      <h2 id={headingId}>
+        Maps <span className="count">{maps.length}</span>
+      </h2>
+      {maps.length === 0 ? (
+        <p className="muted">No maps yet.</p>
+      ) : (
+        <ul>
+          {maps.map((map) => (
+            <li key={map.id}>
+              <a href={mapHref(map.id)} aria-current={map.id === activeMapId ? 'page' : undefined}>
+                <span className="note-list-title">{map.title || 'Untitled'}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </nav>
+  );
+}

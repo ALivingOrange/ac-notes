@@ -1,0 +1,337 @@
+/* ---------------------------------------------------------------------------
+   Note editor
+   --------------------------------------------------------------------------- */
+
+.note-editor {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+.note-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.title-input {
+  flex: 1;
+  font-size: 1.75rem;
+  font-weight: 700;
+  border-color: transparent;
+  background: transparent;
+  padding: 0.2rem 0.4rem;
+  margin-left: -0.4rem;
+}
+
+.title-input:hover {
+  border-color: var(--border);
+}
+
+.save-status {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.save-status-failed {
+  color: var(--danger);
+}
+
+.favorite-button {
+  border: none;
+  background: none;
+  padding: 0 0.2rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.favorite-button[aria-pressed='true'] {
+  color: var(--favorite);
+}
+
+.favorite-button:hover {
+  color: var(--favorite);
+}
+
+.note-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.field-wide {
+  grid-column: span 2;
+}
+
+.field label,
+.field-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field .link-chip {
+  align-self: flex-start;
+}
+
+.session-button {
+  padding: 0.3rem 0.75rem;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.session-button-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.session-button-active:hover {
+  background: var(--accent);
+  opacity: 0.85;
+}
+
+/* Link fields */
+
+.link-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.15rem;
+}
+
+.link-field-searching input {
+  width: 100%;
+}
+
+.link-chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.link-chip:hover {
+  text-decoration: underline;
+}
+
+.link-chip-broken {
+  background: transparent;
+  border: 1px dashed var(--broken);
+  color: var(--broken);
+}
+
+/* A map link field shows the map as a captioned thumbnail. */
+.link-field-map {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.link-field-buttons {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.map-thumbnail {
+  display: block;
+  max-width: 20rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.map-thumbnail figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.map-thumbnail:hover figure {
+  border-color: var(--accent);
+}
+
+.map-thumbnail img,
+.map-thumbnail-placeholder {
+  display: block;
+  width: 100%;
+  height: 8rem;
+  object-fit: cover;
+}
+
+.map-thumbnail-placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.map-thumbnail figcaption {
+  padding: 0.25rem 0.6rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-thumbnail:hover figcaption {
+  text-decoration: underline;
+}
+
+/* Suggestions dropdown, shared by link fields and the [[ autocomplete */
+
+.suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  width: 18rem;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+.suggestions li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.suggestions li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+
+.suggestion-detail {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Body */
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 0.3rem 0.75rem;
+  margin-bottom: -1px;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.body-editor {
+  position: relative;
+}
+
+.body-textarea {
+  display: block;
+  width: 100%;
+  min-height: 24rem;
+  resize: vertical;
+  padding: 0.75rem;
+  line-height: 1.6;
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+  font-size: 0.925rem;
+}
+
+.markdown,
+.markdown-empty {
+  padding: 0.25rem 0.1rem;
+  min-height: 6rem;
+}
+
+.markdown-empty {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown pre,
+.markdown code {
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.markdown pre {
+  padding: 0.75rem;
+  overflow-x: auto;
+  background: var(--bg-sidebar);
+  border-radius: var(--radius);
+}
+
+.markdown blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--border);
+  color: var(--text-muted);
+}
+
+/* Wikilinks in rendered markdown */
+
+.wikilink {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.wikilink:hover {
+  border-bottom-width: 2px;
+}
+
+.wikilink-broken {
+  color: var(--broken);
+  border-bottom-style: dashed;
+}
+
+button.wikilink {
+  font: inherit;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wikilink-missing {
+  cursor: help;
+}

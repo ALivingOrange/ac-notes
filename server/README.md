@@ -82,5 +82,5 @@ fails if anything comes back changed (a record gained a property the server does
 differ; when that happens, add it to `backupFormat.ts`, `db.ts`, and a new migration in `migrate.ts`, and bump
 `BACKUP_VERSION` in both places.
 
-`test/fixtures/sample-campaign.zip` is the app's sample campaign (`src/db/seed.ts`) as the app exported it. The tests
+`test/fixtures/sample-campaign.zip` is the app's sample campaign (`src/sample/seed.ts`) as the app exported it. The tests
 check that uploading it and downloading it again gives back exactly the same `campaign.json` and image files.
