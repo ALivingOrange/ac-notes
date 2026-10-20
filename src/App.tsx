@@ -5,6 +5,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { MapPage } from './components/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/NewMapDialog';
 import { NotePage } from './components/NotePage';
+import { PanelRail } from './components/PanelToggle';
 import { Sidebar } from './components/Sidebar';
 import { TemplatePicker } from './components/TemplatePicker';
 import { setActiveSession } from './db/campaigns';
@@ -12,6 +13,7 @@ import { createMap } from './db/maps';
 import { createNote } from './db/notes';
 import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
+import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
 import { activeSession } from './lib/automation';
@@ -84,6 +86,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mapDialog, setMapDialog] = useState<MapDialogState | null>(null);
+  const [sidebarOpen, setSidebarOpen] = usePanelOpen('sidebarPanel', true);
 
   const notesById = lookup?.notesById;
   const titleOf = useMemo(
@@ -129,22 +132,27 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
 
   return (
     <div className="app-layout">
-      <Sidebar
-        campaignName={campaign.name}
-        notes={lookup?.notes ?? NO_NOTES}
-        notesById={notesById ?? NO_NOTES_BY_ID}
-        favoriteNoteIds={campaign.favoriteNoteIds}
-        recentNoteIds={campaign.recentNoteIds}
-        maps={maps}
-        activeSession={session}
-        storage={storage}
-        activeNoteId={route.page === 'note' ? route.noteId : undefined}
-        activeMapId={route.page === 'map' ? route.mapId : undefined}
-        onNewNote={() => setPickerOpen(true)}
-        onNewMap={() => setMapDialog({})}
-        onSearch={() => setPaletteOpen(true)}
-        onEndSession={() => void setActiveSession(campaign.id, undefined)}
-      />
+      {sidebarOpen ? (
+        <Sidebar
+          campaignName={campaign.name}
+          notes={lookup?.notes ?? NO_NOTES}
+          notesById={notesById ?? NO_NOTES_BY_ID}
+          favoriteNoteIds={campaign.favoriteNoteIds}
+          recentNoteIds={campaign.recentNoteIds}
+          maps={maps}
+          activeSession={session}
+          storage={storage}
+          activeNoteId={route.page === 'note' ? route.noteId : undefined}
+          activeMapId={route.page === 'map' ? route.mapId : undefined}
+          onNewNote={() => setPickerOpen(true)}
+          onNewMap={() => setMapDialog({})}
+          onSearch={() => setPaletteOpen(true)}
+          onEndSession={() => void setActiveSession(campaign.id, undefined)}
+          onHide={() => setSidebarOpen(false)}
+        />
+      ) : (
+        <PanelRail side="left" label="Sidebar" onShow={() => setSidebarOpen(true)} />
+      )}
       <main className="main-pane">
         {!lookup ? (
           <p className="page-message">Loading…</p>

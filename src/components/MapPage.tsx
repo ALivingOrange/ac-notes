@@ -8,15 +8,18 @@ import { isLinkRef, TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Pin, t
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { preloadMapImage, useMapImage } from '../hooks/useMapImage';
+import { usePanelOpen } from '../hooks/usePreference';
 import { locationOfMap } from '../lib/automation';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
 import { makeTitleLookup } from '../lib/noteSummary';
-import { goHome, mapHref, noteHref, openMap, openNote } from '../lib/routes';
+import { goHome, mapHref, openMap, openNote } from '../lib/routes';
 import { BacklinksPanel } from './BacklinksPanel';
+import { LocationPanel } from './LocationPanel';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
 import { MapViewer, type Leaving, type MapViewerHandle } from './MapViewer';
 import { OtherCampaignMessage } from './OtherCampaignMessage';
+import { PanelHideButton, PanelRail } from './PanelToggle';
 import { SaveStatusText } from './SaveStatusText';
 import { targetOptionId, type TargetOption } from './TargetSearch';
 
@@ -63,7 +66,7 @@ interface MapEditorProps extends Omit<MapPageProps, 'mapId' | 'campaignId' | 'on
   map: CampaignMap;
 }
 
-/** One map: breadcrumbs, title, the viewer, and a side panel with settings and backlinks. */
+/** One map: breadcrumbs, title, the viewer, and a side panel with the map's location note, settings, and backlinks. */
 function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
   const context = useLiveQuery(() => getMapContext(map.id), [map.id]);
   const pins = useLiveQuery(() => listPinsForMap(map.id), [map.id]);
@@ -73,6 +76,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
   const [title, setTitle] = useState(map.title);
   const [leaving, setLeaving] = useState<Leaving>();
   const viewerRef = useRef<MapViewerHandle>(null);
+  const [detailsOpen, setDetailsOpen] = usePanelOpen('mapDetailsPanel', true);
 
   const autosave = useAutosave(async (value: string) => {
     await updateMap(map.id, { title: value });
@@ -236,47 +240,50 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
           />
         )}
 
-        <aside className="map-details">
-          <div className="field">
-            <label htmlFor="map-parent">Zoom out to</label>
-            <select
-              id="map-parent"
-              value={map.primaryParentMapId ?? ''}
-              onChange={(event) =>
-                void updateMap(map.id, { primaryParentMapId: event.target.value === '' ? undefined : event.target.value })
-              }
-            >
-              <option value="">Automatic{parent && !map.primaryParentMapId ? ` (${parent.title || 'Untitled'})` : ''}</option>
-              {maps
-                .filter((other) => other.id !== map.id)
-                .map((other) => (
-                  <option key={other.id} value={other.id}>
-                    {other.title || 'Untitled'}
-                  </option>
-                ))}
-              {primaryParentMissing && <option value={map.primaryParentMapId}>Missing map (deleted)</option>}
-            </select>
-            <p className="field-hint">
-              Automatic uses the first map (by title) with a pin to this one.
-            </p>
-          </div>
-          <div className="field">
-            <span className="field-label">Location</span>
+        {detailsOpen ? (
+          <aside className="map-details side-panel" aria-label="Map details">
+            <div className="side-panel-header">
+              <span className="field-label">Location</span>
+              <PanelHideButton side="right" label="map details" onHide={() => setDetailsOpen(false)} />
+            </div>
             {mapLocation ? (
-              <a className="link-chip" href={noteHref(mapLocation.id)}>
-                {mapLocation.title || 'Untitled'}
-              </a>
+              <LocationPanel location={mapLocation} lookup={lookup} currentMapId={map.id} />
             ) : (
-              <span className="muted">None</span>
+              <p className="field-hint">
+                None. Set this map as a location’s Region map to show that location here; notes created from pins
+                here will start out there.
+              </p>
             )}
-            <p className="field-hint">
-              {mapLocation
-                ? 'Notes created from pins here start out in this location.'
-                : 'Set this map as a location’s Region map, and notes created from pins here will start out there.'}
-            </p>
-          </div>
-          <BacklinksPanel target={{ kind: 'map', id: map.id }} notesById={lookup.notesById} mapsById={mapsById} />
-        </aside>
+            <div className="field map-parent-field">
+              <label htmlFor="map-parent">Zoom out to</label>
+              <select
+                id="map-parent"
+                value={map.primaryParentMapId ?? ''}
+                onChange={(event) =>
+                  void updateMap(map.id, { primaryParentMapId: event.target.value === '' ? undefined : event.target.value })
+                }
+              >
+                <option value="">Automatic{parent && !map.primaryParentMapId ? ` (${parent.title || 'Untitled'})` : ''}</option>
+                {maps
+                  .filter((other) => other.id !== map.id)
+                  .map((other) => (
+                    <option key={other.id} value={other.id}>
+                      {other.title || 'Untitled'}
+                    </option>
+                  ))}
+                {primaryParentMissing && <option value={map.primaryParentMapId}>Missing map (deleted)</option>}
+              </select>
+              <p className="field-hint">Automatic uses the first map (by title) with a pin to this one.</p>
+            </div>
+            <BacklinksPanel target={{ kind: 'map', id: map.id }} notesById={lookup.notesById} mapsById={mapsById} />
+          </aside>
+        ) : (
+          <PanelRail
+            side="right"
+            label={mapLocation ? mapLocation.title || 'Untitled' : 'Map details'}
+            onShow={() => setDetailsOpen(true)}
+          />
+        )}
       </div>
     </div>
   );

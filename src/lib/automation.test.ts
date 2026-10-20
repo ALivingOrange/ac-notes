@@ -4,6 +4,7 @@ import {
   activeSession,
   fieldsForPinnedNote,
   isUnwrittenBody,
+  locationIdOfNote,
   locationOfMap,
   sessionIntroLine,
   withSessionIntro,
@@ -37,6 +38,16 @@ describe('automation rules', () => {
     expect(locationOfMap('city-map', notes)?.id).toBe('a');
     expect(locationOfMap('city-map', [...notes].reverse())?.id).toBe('a');
     expect(locationOfMap('nowhere', notes)).toBeUndefined();
+  });
+
+  it("reads a note's location from its template's location field", () => {
+    const at = (id: string) => ({ kind: 'note' as const, id });
+    expect(locationIdOfNote(note({ template: 'npc', fields: { location: at('city') } }))).toBe('city');
+    expect(locationIdOfNote(note({ template: 'location', fields: { parentLocation: at('region') } }))).toBe('region');
+    expect(locationIdOfNote(note({ template: 'faction', fields: { headquarters: at('hall') } }))).toBe('hall');
+    // No location field filled in, or a template without one.
+    expect(locationIdOfNote(note({ template: 'npc', fields: { faction: at('guild') } }))).toBeUndefined();
+    expect(locationIdOfNote(note({ template: 'blank', fields: { location: at('city') } }))).toBeUndefined();
   });
 
   it("fills in each template's location field for notes created from a pin", () => {

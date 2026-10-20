@@ -1,7 +1,8 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { LinkKind, LinkRef } from '../db/schema';
-import { mapHref, noteHref } from '../lib/routes';
+import { noteHref } from '../lib/routes';
 import { hasExactName, searchByName, type Searchable } from '../lib/search';
+import { MapThumbnail } from './MapThumbnail';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from './SuggestionList';
 
 /** Something a link field can point at: a note or a map. */
@@ -88,23 +89,40 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
 
   if (!showSearch && value) {
     const linked = options.find((option) => option.id === value.id);
-    return (
-      <div className="link-field">
-        {!linked ? (
-          <span className="link-chip link-chip-broken" title="The linked record was deleted.">
-            Missing {kind}
-          </span>
-        ) : (
-          <a className="link-chip" href={kind === 'note' ? noteHref(linked.id) : mapHref(linked.id)}>
-            {linked.title || 'Untitled'}
-          </a>
-        )}
+    const buttons = (
+      <>
         <button type="button" className="small-button" id={id} onClick={startSearch}>
           Change
         </button>
         <button type="button" className="small-button" aria-label="Remove link" onClick={() => onChange(undefined)}>
           ×
         </button>
+      </>
+    );
+    if (!linked) {
+      return (
+        <div className="link-field">
+          <span className="link-chip link-chip-broken" title="The linked record was deleted.">
+            Missing {kind}
+          </span>
+          {buttons}
+        </div>
+      );
+    }
+    if (kind === 'map') {
+      return (
+        <div className="link-field link-field-map">
+          <MapThumbnail mapId={linked.id} title={linked.title} />
+          <div className="link-field-buttons">{buttons}</div>
+        </div>
+      );
+    }
+    return (
+      <div className="link-field">
+        <a className="link-chip" href={noteHref(linked.id)}>
+          {linked.title || 'Untitled'}
+        </a>
+        {buttons}
       </div>
     );
   }

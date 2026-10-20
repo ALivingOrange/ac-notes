@@ -149,12 +149,104 @@ kbd {
 
 .app-layout {
   display: grid;
-  grid-template-columns: 17rem 1fr;
+  grid-template-columns: auto 1fr;
   height: 100vh;
 }
 
 .main-pane {
   overflow-y: auto;
+}
+
+/* Side panels can be hidden. A hidden panel leaves a thin strip that shows it again. */
+.panel-hide-button {
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  padding: 0 0.4rem;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.panel-hide-button:hover {
+  border-color: var(--border);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.panel-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 2rem;
+  min-height: 0;
+  padding: 0.6rem 0;
+  border: none;
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.panel-rail:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.panel-rail-left {
+  border-right: 1px solid var(--border);
+}
+
+.panel-rail-right {
+  border-left: 1px solid var(--border);
+}
+
+.panel-rail-arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.panel-rail-label {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font-size: 0.8rem;
+}
+
+/* A panel on the right of a map or note. */
+.side-panel {
+  width: 20rem;
+  flex-shrink: 0;
+  padding: 0.75rem 1rem 1rem;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.side-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+/* A note, with its location panel (if any) beside it. */
+.note-layout {
+  display: flex;
+  height: 100%;
+}
+
+.note-layout-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.note-location {
+  background: var(--bg);
 }
 
 .page-message {
@@ -176,6 +268,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  width: 17rem;
   padding: 1rem 0.75rem;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
@@ -184,8 +277,16 @@ kbd {
 
 .sidebar-header {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0 0.25rem;
+}
+
+.sidebar-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .app-name {
@@ -511,6 +612,64 @@ a.link-chip:hover {
   background: transparent;
   border: 1px dashed var(--broken);
   color: var(--broken);
+}
+
+/* A map link field shows the map as a captioned thumbnail. */
+.link-field-map {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.link-field-buttons {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.map-thumbnail {
+  display: block;
+  max-width: 20rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.map-thumbnail figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.map-thumbnail:hover figure {
+  border-color: var(--accent);
+}
+
+.map-thumbnail img,
+.map-thumbnail-placeholder {
+  display: block;
+  width: 100%;
+  height: 8rem;
+  object-fit: cover;
+}
+
+.map-thumbnail-placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.map-thumbnail figcaption {
+  padding: 0.25rem 0.6rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-thumbnail:hover figcaption {
+  text-decoration: underline;
 }
 
 /* Suggestions dropdown, shared by link fields and the [[ autocomplete */
@@ -935,16 +1094,10 @@ button.wikilink {
   min-height: 0;
 }
 
-.map-details {
-  width: 17rem;
-  flex-shrink: 0;
-  padding: 1rem;
-  border-left: 1px solid var(--border);
-  overflow-y: auto;
-}
-
-.map-details .field + .field {
-  margin-top: 1rem;
+.map-parent-field {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
 }
 
 .map-details .backlinks {
@@ -955,6 +1108,64 @@ button.wikilink {
   margin: 0.2rem 0 0;
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+/* A location note shown read-only in a side panel. */
+.location-panel-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.location-panel-title a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.location-panel-title a:hover {
+  text-decoration: underline;
+}
+
+.location-panel-fields {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.location-panel-fields div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.4rem;
+}
+
+.location-panel-fields dt {
+  color: var(--text-muted);
+}
+
+.location-panel-fields dt::after {
+  content: ':';
+}
+
+.location-panel-fields dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.location-panel-fields .location-panel-map {
+  flex-direction: column;
+  row-gap: 0.2rem;
+}
+
+.location-panel .markdown,
+.location-panel .markdown-empty {
+  min-height: 0;
+  font-size: 0.925rem;
 }
 
 /* Viewer */

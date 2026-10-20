@@ -20,3 +20,11 @@ export function usePreference<T extends string>(
   }
   return [value, update];
 }
+
+const isOpenOrClosed = (value: string): value is 'open' | 'closed' => value === 'open' || value === 'closed';
+
+/** Whether a side panel is shown, remembered across visits. */
+export function usePanelOpen(key: string, openByDefault: boolean): [boolean, (open: boolean) => void] {
+  const [value, setValue] = usePreference(key, openByDefault ? 'open' : 'closed', isOpenOrClosed);
+  return [value === 'open', (open) => setValue(open ? 'open' : 'closed')];
+}

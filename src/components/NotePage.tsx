@@ -2,9 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { recordRecentNote } from '../db/campaigns';
 import { getNote } from '../db/notes';
-import type { CampaignMap, Pin } from '../db/schema';
+import type { CampaignMap, Note, Pin } from '../db/schema';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { useMapImage } from '../hooks/useMapImage';
+import { usePanelOpen } from '../hooks/usePreference';
+import { locationIdOfNote } from '../lib/automation';
 import {
   clearMapTransition,
   peekMapTransition,
@@ -14,9 +16,11 @@ import {
 } from '../lib/mapTransition';
 import { percentToViewport, type Point } from '../lib/mapView';
 import { openMap } from '../lib/routes';
+import { LocationPanel } from './LocationPanel';
 import { MapBackdrop } from './MapBackdrop';
 import { NoteEditor } from './NoteEditor';
 import { OtherCampaignMessage } from './OtherCampaignMessage';
+import { PanelHideButton, PanelRail } from './PanelToggle';
 
 /** How long the note takes to pop away before its map opens. Keep in sync with index.css. */
 const LEAVE_ANIMATION_MS = 180;
@@ -61,7 +65,9 @@ export function NotePage({
 
   if (note === undefined) {
     // Opened from a pin: show the blurred map right away; the note pops up once it loads.
-    if (fromPin) return <NoteOverMap noteId={noteId} pin={fromPin.pin} mapView={fromPin.mapView} />;
+    if (fromPin) {
+      return <NoteLayout main={<NoteOverMap noteId={noteId} pin={fromPin.pin} mapView={fromPin.mapView} />} />;
+    }
     return <p className="page-message">Loading…</p>;
   }
   if (note === null) {
@@ -86,12 +92,51 @@ export function NotePage({
       sessionActive={activeSessionId === note.id}
     />
   );
-  return fromPin ? (
-    <NoteOverMap noteId={note.id} pin={fromPin.pin} mapView={fromPin.mapView}>
-      {editor}
-    </NoteOverMap>
-  ) : (
-    editor
+  const locationId = locationIdOfNote(note);
+  const location = locationId === undefined ? undefined : lookup.notesById.get(locationId);
+  return (
+    <NoteLayout
+      main={
+        fromPin ? (
+          <NoteOverMap noteId={note.id} pin={fromPin.pin} mapView={fromPin.mapView}>
+            {editor}
+          </NoteOverMap>
+        ) : (
+          editor
+        )
+      }
+      side={location && <LocationSidePanel location={location} lookup={lookup} />}
+    />
+  );
+}
+
+/**
+ * The note, with an optional panel on its right. The same elements are used
+ * with or without the panel (and while loading), so the editor isn't remounted
+ * when a location is picked.
+ */
+function NoteLayout({ main, side }: { main: ReactNode; side?: ReactNode }) {
+  return (
+    <div className="note-layout">
+      <div className="note-layout-main">{main}</div>
+      {side}
+    </div>
+  );
+}
+
+/** The location a note is in, beside it. Hidden (as a thin strip) until the user shows it. */
+function LocationSidePanel({ location, lookup }: { location: Note; lookup: NoteLookup }) {
+  const [open, setOpen] = usePanelOpen('noteLocationPanel', false);
+  const title = location.title || 'Untitled';
+  if (!open) return <PanelRail side="right" label={title} onShow={() => setOpen(true)} />;
+  return (
+    <aside className="note-location side-panel" aria-label="Location">
+      <div className="side-panel-header">
+        <span className="field-label">Location</span>
+        <PanelHideButton side="right" label="location" onHide={() => setOpen(false)} />
+      </div>
+      <LocationPanel location={location} lookup={lookup} />
+    </aside>
   );
 }
 

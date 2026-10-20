@@ -23,9 +23,8 @@ import { toStorage } from '../lib/wikilinks';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor } from './BodyEditor';
 import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
-import { MapPreview } from './MapPreview';
+import { linkPreview } from './linkPreview';
 import { MarkdownView } from './MarkdownView';
-import { NotePreview } from './NotePreview';
 import { SaveStatusText } from './SaveStatusText';
 
 interface NoteEditorProps {
@@ -71,15 +70,6 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
     [maps],
   );
   const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, lookup.mapsById), [lookup.notesById, lookup.mapsById]);
-
-  function previewFor(target: LinkRef) {
-    if (target.kind === 'map') {
-      const linked = lookup.mapsById.get(target.id);
-      return linked ? <MapPreview map={linked} /> : null;
-    }
-    const linked = lookup.notesById.get(target.id);
-    return linked ? <NotePreview note={linked} notesById={lookup.notesById} mapsById={lookup.mapsById} titleOf={titleOf} /> : null;
-  }
 
   async function createLinkedStub(title: string): Promise<LinkRef> {
     const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
@@ -247,7 +237,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
             notesById={lookup.notesById}
             mapsById={lookup.mapsById}
             onBrokenLinkClick={(name) => void followBrokenLink(name)}
-            previewFor={previewFor}
+            previewFor={(target) => linkPreview(target, lookup, titleOf)}
           />
         )}
       </section>

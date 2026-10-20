@@ -36,6 +36,17 @@ export function locationOfMap(mapId: string, notes: readonly Note[]): Note | und
 }
 
 /**
+ * The note named in the note's location field (LOCATION_FIELD_KEYS): an NPC's
+ * or item's location, a location's parent location, a faction's headquarters.
+ * Undefined if the template has no location field or it isn't filled in.
+ */
+export function locationIdOfNote(note: Note): string | undefined {
+  const key = LOCATION_FIELD_KEYS[note.template];
+  const value = key === undefined ? undefined : note.fields[key];
+  return isLinkRef(value) && value.kind === 'note' ? value.id : undefined;
+}
+
+/**
  * The fields a note starts with when it is created from a pin: the template's
  * location field set to `locationId`. Templates without a location field, or
  * maps without a location, start with no fields.

@@ -13,6 +13,7 @@ import {
 } from '../lib/groups';
 import { CAMPAIGN_HREF, mapHref, noteHref } from '../lib/routes';
 import { formatBytes } from '../lib/storage';
+import { PanelHideButton } from './PanelToggle';
 
 interface SidebarProps {
   campaignName: string;
@@ -33,6 +34,7 @@ interface SidebarProps {
   onNewMap: () => void;
   onSearch: () => void;
   onEndSession: () => void;
+  onHide: () => void;
 }
 
 const isYes = (value: string): value is 'yes' | 'no' => value === 'yes' || value === 'no';
@@ -52,6 +54,7 @@ export function Sidebar({
   onNewMap,
   onSearch,
   onEndSession,
+  onHide,
 }: SidebarProps) {
   const [warningDismissed, setWarningDismissed] = usePreference('storageWarningDismissed', 'no', isYes);
 
@@ -65,12 +68,15 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <header className="sidebar-header">
-        <a className="app-name" href="#/">
-          AC Notes
-        </a>
-        <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
-          {campaignName || 'Untitled campaign'}
-        </a>
+        <div className="sidebar-names">
+          <a className="app-name" href="#/">
+            AC Notes
+          </a>
+          <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
+            {campaignName || 'Untitled campaign'}
+          </a>
+        </div>
+        <PanelHideButton side="left" label="sidebar" onHide={onHide} />
       </header>
 
       {persistenceDenied && warningDismissed === 'no' && (
