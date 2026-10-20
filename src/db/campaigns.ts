@@ -1,8 +1,9 @@
 // Campaign repository. A campaign also keeps the sidebar's favorites and
 // recently opened notes.
 
+import { db } from './database';
 import { deleteLinksForSource } from './linkIndex';
-import { db, newId, type Campaign } from './schema';
+import { newId, type Campaign } from './schema';
 
 /** How many recently opened notes a campaign remembers. */
 export const RECENT_NOTES_LIMIT = 8;

@@ -15,6 +15,8 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Desktop browser only for MVP (no touch/tablet work yet)
 
 ## Data model (source of truth — keep `src/db/schema.ts` in sync)
+`schema.ts` holds the plain types and constants; the Dexie tables and their indexes are in `src/db/database.ts`,
+which only `src/db/` and tests import.
 - **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
   fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt

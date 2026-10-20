@@ -2,8 +2,9 @@
 
 import Dexie from 'dexie';
 import { compareMaps, makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
+import { db } from './database';
 import { deleteLinksForSource } from './linkIndex';
-import { db, newId, type CampaignMap, type Pin } from './schema';
+import { newId, type CampaignMap, type Pin } from './schema';
 
 export interface NewMap {
   campaignId: string;

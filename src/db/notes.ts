@@ -5,8 +5,9 @@
 import { fieldsForPinnedNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote } from './campaigns';
+import { db } from './database';
 import { deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
-import { db, newId, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
+import { newId, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
 
 export interface NewNote {
   campaignId: string;

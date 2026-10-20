@@ -12,11 +12,11 @@ import {
   setActiveSession,
   setFavoriteNote,
 } from './campaigns';
+import { db } from './database';
 import { getAllLinks } from './linkIndex';
 import { createMap } from './maps';
 import { createNote, deleteNote } from './notes';
 import { createPin } from './pins';
-import { db } from './schema';
 
 describe('campaigns repository', () => {
   it('creates, lists, and renames campaigns', async () => {

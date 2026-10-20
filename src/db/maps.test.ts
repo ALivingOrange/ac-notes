@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
+import { db } from './database';
 import { getOutgoingLinks } from './linkIndex';
 import { createMap, deleteMap, getMap, getMapContext, getMapImage, listMaps, updateMap } from './maps';
 import { createPin, deletePin, listPinsForMap } from './pins';
-import { db } from './schema';
 
 describe('maps repository', () => {
   it('stores the image blob with the map and lists maps by campaign', async () => {

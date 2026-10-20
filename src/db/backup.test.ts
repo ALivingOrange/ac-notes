@@ -23,11 +23,12 @@ import {
   setActiveSession,
   setFavoriteNote,
 } from './campaigns';
+import { db } from './database';
 import { getAllLinks, rebuildLinkIndex } from './linkIndex';
 import { createMap, deleteMap } from './maps';
 import { createNote, listNotes, updateNote } from './notes';
 import { createPin } from './pins';
-import { db, newId, TEMPLATE_TYPES, type LinkIndexEntry } from './schema';
+import { newId, TEMPLATE_TYPES, type LinkIndexEntry } from './schema';
 
 /** A small campaign that uses every kind of record and link. */
 async function buildCampaign(name: string) {

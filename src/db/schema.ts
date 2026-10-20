@@ -1,7 +1,7 @@
 // Data model for AC Notes. This file is the source of truth and must stay in
-// sync with the "Data model" section of CLAUDE.md.
-
-import Dexie, { type Table } from 'dexie';
+// sync with the "Data model" section of CLAUDE.md. It holds only plain
+// definitions, so code outside src/db/ can use them without loading the
+// database; the Dexie tables are in database.ts.
 
 // ---------------------------------------------------------------------------
 // Links
@@ -190,53 +190,8 @@ export interface LinkIndexEntry {
   via: LinkVia;
 }
 
-/** Compound primary key of the linkIndex table (see the stores() call below). */
+/** Compound primary key of the linkIndex table (see the stores() call in database.ts). */
 export type LinkIndexKey = [LinkKind, string, LinkVia, LinkKind, string];
-
-// ---------------------------------------------------------------------------
-// Database
-// ---------------------------------------------------------------------------
-
-export class AppDB extends Dexie {
-  declare campaigns: Table<Campaign, string>;
-  declare notes: Table<Note, string>;
-  declare maps: Table<CampaignMap, string>;
-  declare pins: Table<Pin, string>;
-  declare images: Table<StoredImage, string>;
-  declare linkIndex: Table<LinkIndexEntry, LinkIndexKey>;
-
-  /** `name` is only changed by tests that need a separate database. */
-  constructor(name = 'ac-notes') {
-    super(name);
-    this.version(1).stores({
-      campaigns: 'id',
-      notes: 'id, campaignId, [campaignId+template], updatedAt',
-      maps: 'id, campaignId, primaryParentMapId',
-      pins: 'id, mapId',
-      images: 'id',
-      // The primary key is made of every column, so the same link can only be
-      // stored once, and rebuilding the index from scratch produces exactly the
-      // same rows as incremental updates.
-      linkIndex:
-        '[sourceKind+sourceId+via+targetKind+targetId], [sourceKind+sourceId], [targetKind+targetId]',
-    });
-    // Version 2 adds favorites and recents to campaigns (not indexed, so the
-    // stores stay the same). Existing campaigns start with empty lists.
-    this.version(2)
-      .stores({})
-      .upgrade((tx) =>
-        tx
-          .table<Campaign, string>('campaigns')
-          .toCollection()
-          .modify((campaign) => {
-            campaign.favoriteNoteIds ??= [];
-            campaign.recentNoteIds ??= [];
-          }),
-      );
-  }
-}
-
-export const db = new AppDB();
 
 export function newId(): string {
   return crypto.randomUUID();

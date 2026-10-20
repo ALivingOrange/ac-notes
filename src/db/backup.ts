@@ -6,9 +6,9 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { deleteCampaignRecords } from './campaigns';
+import { db } from './database';
 import { linksFromNote, linksFromPins, setLinksForSource } from './linkIndex';
 import {
-  db,
   isLinkRef,
   TEMPLATE_TYPES,
   type Campaign,

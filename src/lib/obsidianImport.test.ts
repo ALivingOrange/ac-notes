@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { backupFromZip, backupToZip, importCampaign } from '../db/backup';
-import { db, type Note, type TemplateType } from '../db/schema';
+import { db } from '../db/database';
+import { type Note, type TemplateType } from '../db/schema';
 import { importVault, readVaultFolder, shouldReadVaultFile, type FolderFile, type VaultFile } from './obsidianImport';
 
 /** Ids are "id-1", "id-2", ... in the order they are made (the campaign first, then notes by path). */

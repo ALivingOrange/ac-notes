@@ -4,8 +4,9 @@
 // transaction (a pin's links come from the map it sits on).
 
 import { compareMaps } from '../lib/mapNavigation';
+import { db } from './database';
 import { refreshPinLinks } from './linkIndex';
-import { db, isLinkRef, newId, type CampaignMap, type LinkRef, type Pin, type PinTarget } from './schema';
+import { isLinkRef, newId, type CampaignMap, type LinkRef, type Pin, type PinTarget } from './schema';
 
 export interface NewPin {
   mapId: string;

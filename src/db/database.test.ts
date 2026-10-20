@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
-import { AppDB } from './schema';
+import { AppDB } from './database';
 
 describe('database upgrades', () => {
   it('version 2 gives existing campaigns empty favorites and recents', async () => {

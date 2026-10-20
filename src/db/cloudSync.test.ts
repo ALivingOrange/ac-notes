@@ -20,11 +20,11 @@ import {
   type BackupAccount,
   type CloudCampaign,
 } from './cloudSync';
+import { db } from './database';
 import { getAllLinks } from './linkIndex';
 import { createMap } from './maps';
 import { createNote } from './notes';
 import { createPin } from './pins';
-import { db } from './schema';
 
 const SERVER = 'https://sync.example';
 const KEY = '7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ';

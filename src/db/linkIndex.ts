@@ -2,8 +2,8 @@
 // links as a whole after saving it, and never edit individual rows.
 
 import { linkedRefs } from '../lib/wikilinks';
+import { db } from './database';
 import {
-  db,
   isLinkRef,
   TEMPLATES,
   type LinkIndexEntry,
