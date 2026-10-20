@@ -1,9 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
 import { createStubForLink } from '../db/notes';
 import { isLinkRef, TEMPLATE_LABELS, TEMPLATES, type FieldDef, type Note } from '../db/schema';
+import { useActionError } from '../hooks/useActionError';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { makeTitleLookup } from '../lib/noteSummary';
 import { noteHref, openMap, openNote } from '../lib/routes';
+import { ActionErrorText } from './ActionErrorText';
 import { linkPreview } from './linkPreview';
 import { MapThumbnail } from './MapThumbnail';
 import { MarkdownView } from './MarkdownView';
@@ -21,6 +23,7 @@ interface LocationPanelProps {
  */
 export function LocationPanel({ location, lookup, currentMapId }: LocationPanelProps) {
   const titleOf = useMemo(() => makeTitleLookup(lookup.notesById, lookup.mapsById), [lookup.notesById, lookup.mapsById]);
+  const action = useActionError();
 
   async function followBrokenLink(name: string) {
     const target = await createStubForLink(location.id, name);
@@ -73,9 +76,10 @@ export function LocationPanel({ location, lookup, currentMapId }: LocationPanelP
         body={location.body}
         notesById={lookup.notesById}
         mapsById={lookup.mapsById}
-        onBrokenLinkClick={(name) => void followBrokenLink(name)}
+        onBrokenLinkClick={(name) => action.run(() => followBrokenLink(name))}
         previewFor={(target) => linkPreview(target, lookup, titleOf)}
       />
+      <ActionErrorText error={action.error} />
     </section>
   );
 }

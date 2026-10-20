@@ -1357,6 +1357,19 @@ button.wikilink {
   pointer-events: none;
 }
 
+/* An action on the map failed (see useActionError). */
+.map-error {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+
 /* Pin popover. Width and height are mirrored in MapViewer.tsx for positioning. */
 .pin-popover {
   position: absolute;
@@ -1668,6 +1681,13 @@ button.wikilink {
   margin: 0.5rem 0 0;
   color: var(--danger);
   font-size: 0.875rem;
+}
+
+/* An action failed; shown in a strip across the top of the page (see useActionError). */
+.page-error {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  background: var(--warning-soft);
 }
 
 .dialog-buttons {

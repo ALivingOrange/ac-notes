@@ -35,7 +35,7 @@ describe('createDebouncer (autosave timing)', () => {
     expect(saved).toEqual(['first']);
 
     autosave.schedule('second');
-    autosave.cancel();
+    void autosave.cancel();
     await vi.advanceTimersByTimeAsync(1000);
     await autosave.flush();
     expect(saved).toEqual(['first']);
@@ -55,9 +55,79 @@ describe('createDebouncer (autosave timing)', () => {
     const firstFlush = autosave.flush();
     autosave.schedule('b');
     const secondFlush = autosave.flush();
+    const firstResult = expect(firstFlush).rejects.toThrow('disk full');
     await vi.advanceTimersByTimeAsync(200);
-    await Promise.all([firstFlush, secondFlush]);
+    await firstResult;
+    await secondFlush;
 
     expect(events).toEqual(['start a', 'end a', 'start b', 'end b']);
+    // 'b' replaced 'a', so 'a' isn't retried.
+    expect(autosave.isPending()).toBe(false);
+  });
+
+  it('flush reports a failed save, and a later save still runs', async () => {
+    const saved: string[] = [];
+    const autosave = createDebouncer(async (value: string) => {
+      if (value === 'bad') throw new Error('disk full');
+      saved.push(value);
+    }, 500);
+
+    autosave.schedule('bad');
+    await expect(autosave.flush()).rejects.toThrow('disk full');
+
+    autosave.schedule('good');
+    await expect(autosave.flush()).resolves.toBeUndefined();
+    expect(saved).toEqual(['good']);
+  });
+
+  it('keeps a failed value pending and saves it on the next flush', async () => {
+    let failNext = true;
+    const saved: string[] = [];
+    const autosave = createDebouncer(async (value: string) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('disk full');
+      }
+      saved.push(value);
+    }, 500);
+
+    autosave.schedule('Volo');
+    await expect(autosave.flush()).rejects.toThrow('disk full');
+    expect(autosave.isPending()).toBe(true);
+
+    await autosave.flush();
+    expect(saved).toEqual(['Volo']);
+    expect(autosave.isPending()).toBe(false);
+  });
+
+  it('flush reports a failed save that the timer started', async () => {
+    vi.useFakeTimers();
+    const autosave = createDebouncer(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      throw new Error('disk full');
+    }, 500);
+
+    autosave.schedule('Volo');
+    await vi.advanceTimersByTimeAsync(500); // the save starts
+    const flushed = expect(autosave.flush()).rejects.toThrow('disk full');
+    await vi.advanceTimersByTimeAsync(100);
+    await flushed;
+  });
+
+  it('cancel waits for a running save, and drops its value even if it fails', async () => {
+    vi.useFakeTimers();
+    const autosave = createDebouncer(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      throw new Error('disk full');
+    }, 500);
+
+    autosave.schedule('Volo');
+    const flushed = expect(autosave.flush()).rejects.toThrow('disk full');
+    const cancelled = autosave.cancel();
+    await vi.advanceTimersByTimeAsync(100);
+    await flushed;
+    await expect(cancelled).resolves.toBeUndefined();
+    expect(autosave.isPending()).toBe(false);
+    await expect(autosave.flush()).resolves.toBeUndefined();
   });
 });

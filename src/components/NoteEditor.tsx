@@ -14,6 +14,7 @@ import {
   type Note,
   type TemplateType,
 } from '../db/schema';
+import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { isUnwrittenBody } from '../lib/automation';
@@ -21,6 +22,7 @@ import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib
 import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, openMap, openNote } from '../lib/routes';
 import { toStorage } from '../lib/wikilinks';
+import { ActionErrorText } from './ActionErrorText';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor } from './BodyEditor';
 import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
@@ -50,6 +52,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
   // Notes open ready to read, unless nothing has been written in them yet.
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
   const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
+  const action = useActionError();
 
   const autosave = useAutosave(async (value: NoteDraft) => {
     await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
@@ -127,8 +130,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
         : '';
     if (!window.confirm(`Delete “${name}”?${warning}`)) return;
 
-    autosave.cancel();
-    await autosave.flush(); // wait for a save that is already running
+    await autosave.cancel();
     await deleteNote(note.id);
     goHome();
   }
@@ -141,7 +143,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
       const hadMap = isLinkRef(previous) && lookup.mapsById.has(previous.id);
       change({ fields: withField(draftRef.current.fields, field.key, next) });
       if (draftRef.current.template === 'location' && field.key === 'regionMap' && !hadMap && isLinkRef(next)) {
-        void offerToReplacePins(next.id);
+        action.run(() => offerToReplacePins(next.id));
       }
     };
 
@@ -192,7 +194,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
                 ? 'Stop linking new notes to this session'
                 : 'While the session runs, every new note links back to it'
             }
-            onClick={() => void toggleSession()}
+            onClick={() => action.run(toggleSession)}
           >
             {sessionActive ? 'End session' : 'Start session'}
           </button>
@@ -203,14 +205,15 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
           aria-pressed={favorite}
           aria-label="Favorite"
           title={favorite ? 'Remove from favorites' : 'Add to favorites'}
-          onClick={() => void setFavoriteNote(note.campaignId, note.id, !favorite)}
+          onClick={() => action.run(() => setFavoriteNote(note.campaignId, note.id, !favorite))}
         >
           {favorite ? '★' : '☆'}
         </button>
-        <button type="button" className="danger-button" onClick={() => void handleDelete()}>
+        <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
           Delete
         </button>
       </header>
+      <ActionErrorText error={action.error} />
 
       <div className="note-meta">
         <div className="field">
@@ -268,7 +271,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
             body={storedBody}
             notesById={lookup.notesById}
             mapsById={lookup.mapsById}
-            onBrokenLinkClick={(name) => void followBrokenLink(name)}
+            onBrokenLinkClick={(name) => action.run(() => followBrokenLink(name))}
             previewFor={(target) => linkPreview(target, lookup, titleOf)}
           />
         )}

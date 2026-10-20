@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPin, updatePin } from '../db/pins';
 import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../db/schema';
+import { useActionError } from '../hooks/useActionError';
 import { useLinkHover } from '../hooks/useLinkHover';
 import { useMapImage, type LoadedImage } from '../hooks/useMapImage';
 import {
@@ -36,6 +37,7 @@ import {
   type View,
 } from '../lib/mapView';
 import type { TitleLookup } from '../lib/noteSummary';
+import { ActionErrorText } from './ActionErrorText';
 import { HoverCard } from './HoverCard';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
@@ -166,6 +168,7 @@ export function MapViewer({
   });
   /** 0–1: how close a scroll past the minimum zoom is to zooming out. */
   const [overscroll, setOverscroll] = useState(0);
+  const action = useActionError();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
 
   useEffect(() => clearMapTransition(), []);
@@ -392,7 +395,7 @@ export function MapViewer({
 
   function addPin(at: Point, target: LinkRef) {
     setPopover(undefined);
-    void createPin({ mapId: map.id, x: at.x, y: at.y, target });
+    action.run(() => createPin({ mapId: map.id, x: at.x, y: at.y, target }));
   }
 
   // ---------------------------------------------------------------------------
@@ -504,7 +507,7 @@ export function MapViewer({
                       title={kind === 'map' ? `Zoom into ${label}` : broken ? 'Click to fix' : undefined}
                       onPointerDown={(event) => handlePinPointerDown(event, pin)}
                       onPointerMove={handlePinPointerMove}
-                      onPointerUp={(event) => void handlePinPointerUp(event)}
+                      onPointerUp={(event) => action.run(() => handlePinPointerUp(event))}
                       onPointerCancel={(event) => {
                         endGesture(event);
                         setDragged(undefined);
@@ -543,7 +546,7 @@ export function MapViewer({
             onPick={(target) => addPin(popover.at, target)}
             onCreateNote={(title, template) => {
               const at = popover.at;
-              void onCreateNote(title, template).then((target) => addPin(at, target));
+              action.run(() => onCreateNote(title, template).then((target) => addPin(at, target)));
             }}
             onCreateMap={(title) => {
               const at = popover.at;
@@ -587,6 +590,7 @@ export function MapViewer({
         </HoverCard>
       )}
 
+      <ActionErrorText error={action.error} className="map-error" />
       <p className="map-hint">
         Click to add a pin · Drag to pan · Scroll to zoom · Right-click a pin to edit it
         {onZoomOut && ' · Esc or click outside the map to zoom out'}

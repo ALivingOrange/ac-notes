@@ -5,6 +5,7 @@ import { deleteMap, getMap, getMapContext, updateMap } from '../db/maps';
 import { createNote } from '../db/notes';
 import { listPinsForMap } from '../db/pins';
 import { isLinkRef, TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../db/schema';
+import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { preloadMapImage, useMapImage } from '../hooks/useMapImage';
@@ -13,6 +14,7 @@ import { locationOfMap } from '../lib/automation';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
 import { makeTitleLookup } from '../lib/noteSummary';
 import { goHome, mapHref, openMap, openNote } from '../lib/routes';
+import { ActionErrorText } from './ActionErrorText';
 import { BacklinksPanel } from './BacklinksPanel';
 import { LocationPanel } from './LocationPanel';
 import { MapBackdrop } from './MapBackdrop';
@@ -77,6 +79,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
   const [leaving, setLeaving] = useState<Leaving>();
   const viewerRef = useRef<MapViewerHandle>(null);
   const [detailsOpen, setDetailsOpen] = usePanelOpen('mapDetailsPanel', true);
+  const action = useActionError();
 
   const autosave = useAutosave(async (value: string) => {
     await updateMap(map.id, { title: value });
@@ -107,7 +110,8 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
     if (leaving) return;
     const mapView = viewerRef.current?.screenView();
     startMapTransition({ direction, from: { kind: 'map', id: map.id }, to: target, pin, mapView });
-    void autosave.flush();
+    // Navigates even if the title can't be saved: the status shows it, and leaving the page tries again.
+    void autosave.flush().catch(() => undefined);
     const leftFrom = window.location.hash;
     const open = () => {
       if (window.location.hash !== leftFrom) return; // went somewhere else while waiting
@@ -171,8 +175,7 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
         : '';
     if (!window.confirm(`Delete the map “${name}”?${pinWarning}${linkWarning}`)) return;
 
-    autosave.cancel();
-    await autosave.flush(); // wait for a save that is already running
+    await autosave.cancel();
     await deleteMap(map.id);
     if (parent) openMap(parent.id);
     else goHome();
@@ -207,10 +210,11 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
           }}
         />
         <SaveStatusText status={autosave.status} />
-        <button type="button" className="danger-button" onClick={() => void handleDelete()}>
+        <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
           Delete
         </button>
       </header>
+      <ActionErrorText error={action.error} className="page-error" />
 
       <div className="map-body">
         {image === undefined || pins === undefined ? (
@@ -259,9 +263,10 @@ function MapEditor({ map, lookup, maps, onNewMap }: MapEditorProps) {
               <select
                 id="map-parent"
                 value={map.primaryParentMapId ?? ''}
-                onChange={(event) =>
-                  void updateMap(map.id, { primaryParentMapId: event.target.value === '' ? undefined : event.target.value })
-                }
+                onChange={(event) => {
+                  const primaryParentMapId = event.target.value === '' ? undefined : event.target.value;
+                  action.run(() => updateMap(map.id, { primaryParentMapId }));
+                }}
               >
                 <option value="">Automatic{parent && !map.primaryParentMapId ? ` (${parent.title || 'Untitled'})` : ''}</option>
                 {maps

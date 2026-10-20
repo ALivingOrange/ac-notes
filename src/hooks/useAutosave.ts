@@ -6,16 +6,29 @@ export const AUTOSAVE_DELAY_MS = 500;
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 
+/** What `flush()` rejects with when the edit couldn't be saved. Its message is written for the user. */
+export class SaveError extends Error {
+  constructor(cause: unknown) {
+    super('Your last edit couldn’t be saved, so that was stopped. Try again.', { cause });
+    this.name = 'SaveError';
+  }
+}
+
 /**
  * Debounced autosave. Call `schedule(value)` after every edit. Pending edits
  * are also saved when the component unmounts (e.g. opening another note) and
  * when the tab is hidden or closed.
+ *
+ * Before an action that needs the edits stored, `await flush()`: it rejects
+ * with a SaveError if they couldn't be saved. A failed edit is kept and tried
+ * again on the next flush or edit. `await cancel()` drops unsaved edits and
+ * waits for a save that is already running (e.g. before deleting).
  */
 export function useAutosave<T>(save: (value: T) => Promise<void>): {
   status: SaveStatus;
   schedule: (value: T) => void;
   flush: () => Promise<void>;
-  cancel: () => void;
+  cancel: () => Promise<void>;
 } {
   const [status, setStatus] = useState<SaveStatus>('saved');
 
@@ -34,13 +47,15 @@ export function useAutosave<T>(save: (value: T) => Promise<void>): {
       } catch (error) {
         console.error('Autosave failed', error);
         setStatus('failed');
+        throw new SaveError(error);
       }
     }, AUTOSAVE_DELAY_MS);
     return created;
   });
 
   useEffect(() => {
-    const flushNow = () => void debouncer.flush();
+    // The status shows a failure here; there's no action to stop.
+    const flushNow = () => void debouncer.flush().catch(() => undefined);
     const flushIfHidden = () => {
       if (document.visibilityState === 'hidden') flushNow();
     };

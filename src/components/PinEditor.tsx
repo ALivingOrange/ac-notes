@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { deletePin, updatePin } from '../db/pins';
 import { isLinkRef, type LinkRef, type Pin, type TemplateType } from '../db/schema';
+import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
 import type { TitleLookup } from '../lib/noteSummary';
+import { ActionErrorText } from './ActionErrorText';
 import { TargetSearch, type TargetOption } from './TargetSearch';
 
 /** The name a pin shows on the map: its label, or else what it points at. */
@@ -47,18 +49,18 @@ export function PinEditor({
   const broken = isBrokenPin(pin, titleOf);
   const [label, setLabel] = useState(pin.label ?? '');
   const [retargeting, setRetargeting] = useState(broken);
+  const action = useActionError();
   const autosave = useAutosave(async (value: string) => {
     await updatePin(pin.id, { label: value.trim() === '' ? undefined : value.trim() });
   });
 
   const retarget = (target: LinkRef) => {
     setRetargeting(false);
-    void updatePin(pin.id, { target });
+    action.run(() => updatePin(pin.id, { target }));
   };
 
   async function handleDelete() {
-    autosave.cancel();
-    await autosave.flush(); // wait for a label save that is already running
+    await autosave.cancel();
     await deletePin(pin.id);
     onClose();
   }
@@ -86,7 +88,7 @@ export function PinEditor({
           options={targetOptions}
           mapLocationTitle={mapLocationTitle}
           onPick={retarget}
-          onCreateNote={(title, template) => void onCreateNote(title, template).then(retarget)}
+          onCreateNote={(title, template) => action.run(() => onCreateNote(title, template).then(retarget))}
           onCreateMap={(title) => onCreateMap(title, retarget)}
           onCancel={() => (broken ? onClose() : setRetargeting(false))}
         />
@@ -110,12 +112,13 @@ export function PinEditor({
             <button type="button" className="small-button" onClick={() => setRetargeting(true)}>
               Change target
             </button>
-            <button type="button" className="danger-button" onClick={() => void handleDelete()}>
+            <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
               Delete pin
             </button>
           </div>
         </>
       )}
+      <ActionErrorText error={action.error} />
     </div>
   );
 }

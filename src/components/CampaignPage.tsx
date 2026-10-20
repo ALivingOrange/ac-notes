@@ -35,7 +35,7 @@ const loadSeed = () => import('../db/seed');
 const loadObsidianImport = () => import('../lib/obsidianImport');
 
 /** Errors whose messages are written for the user. (Checked by name, since the classes are loaded lazily.) */
-const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError'];
+const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError', 'SaveError'];
 
 function describeError(error: unknown): string {
   if (error instanceof Error && EXPLAINED_ERRORS.includes(error.name)) return error.message;

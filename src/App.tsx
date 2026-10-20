@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BackupKeyPage } from './components/BackupKeyPage';
 import { CampaignPage } from './components/CampaignPage';
+import { ActionErrorText } from './components/ActionErrorText';
 import { CommandPalette } from './components/CommandPalette';
 import { MapPage } from './components/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/NewMapDialog';
@@ -12,6 +13,7 @@ import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
 import { createNote } from './db/notes';
 import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
+import { useActionError } from './hooks/useActionError';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
 import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
@@ -87,6 +89,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mapDialog, setMapDialog] = useState<MapDialogState | null>(null);
   const [sidebarOpen, setSidebarOpen] = usePanelOpen('sidebarPanel', true);
+  const action = useActionError();
 
   const notesById = lookup?.notesById;
   const titleOf = useMemo(
@@ -147,13 +150,14 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
           onNewNote={() => setPickerOpen(true)}
           onNewMap={() => setMapDialog({})}
           onSearch={() => setPaletteOpen(true)}
-          onEndSession={() => void setActiveSession(campaign.id, undefined)}
+          onEndSession={() => action.run(() => setActiveSession(campaign.id, undefined))}
           onHide={() => setSidebarOpen(false)}
         />
       ) : (
         <PanelRail side="left" label="Sidebar" onShow={() => setSidebarOpen(true)} />
       )}
       <main className="main-pane">
+        <ActionErrorText error={action.error} className="page-error" />
         {!lookup ? (
           <p className="page-message">Loading…</p>
         ) : route.page === 'note' ? (
@@ -193,7 +197,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
       </main>
       <TemplatePicker
         open={pickerOpen}
-        onPick={(template) => void createFromTemplate(template)}
+        onPick={(template) => action.run(() => createFromTemplate(template))}
         onClose={() => setPickerOpen(false)}
       />
       <NewMapDialog request={mapDialog} onCreate={createMapFromDialog} onClose={() => setMapDialog(null)} />
@@ -204,7 +208,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
         notesById={notesById ?? NO_NOTES_BY_ID}
         recentNoteIds={campaign.recentNoteIds}
         titleOf={titleOf}
-        onCreate={(title) => void createBlankNote(title)}
+        onCreate={(title) => action.run(() => createBlankNote(title))}
       />
     </div>
   );
