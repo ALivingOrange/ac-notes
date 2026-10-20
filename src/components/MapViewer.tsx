@@ -1,17 +1,9 @@
-import {
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-  type Ref,
-} from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from 'react';
 import { createPin, updatePin } from '../db/pins';
 import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../db/schema';
 import { useActionError } from '../hooks/useActionError';
 import { useLinkHover } from '../hooks/useLinkHover';
+import { useMapGestures } from '../hooks/useMapGestures';
 import { useMapImage, type LoadedImage } from '../hooks/useMapImage';
 import type { LinkOption } from '../lib/linkOptions';
 import {
@@ -22,21 +14,7 @@ import {
   type MapTransition,
 } from '../lib/mapTransition';
 import { pinPointingTo } from '../lib/mapNavigation';
-import {
-  clampView,
-  drawnSize,
-  fitView,
-  isZoomedOut,
-  minScale,
-  panBy,
-  percentToViewport,
-  pixelToPercent,
-  viewportToPercent,
-  zoomAt,
-  type Point,
-  type Size,
-  type View,
-} from '../lib/mapView';
+import { drawnSize, percentToViewport, pixelToPercent, viewportToPercent, type Point } from '../lib/mapView';
 import type { TitleLookup } from '../lib/noteSummary';
 import { ActionErrorText } from './ActionErrorText';
 import { HoverCard } from './HoverCard';
@@ -45,15 +23,6 @@ import { MapGhost } from './MapGhost';
 import { NotePreview } from './NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch } from './TargetSearch';
-
-/** A pointer has to move this far (in pixels) before a press counts as a drag instead of a click. */
-const DRAG_THRESHOLD_PX = 4;
-
-/** How much scrolling (in pixels) past the minimum zoom it takes to zoom out to the parent map. */
-const ZOOM_OUT_SCROLL_PX = 300;
-
-/** A pause this long (ms) between wheel events starts a new scroll gesture. */
-const WHEEL_GESTURE_GAP_MS = 400;
 
 // Keep in sync with .pin-popover in index.css.
 const POPOVER_WIDTH_PX = 288;
@@ -72,16 +41,6 @@ export interface MapViewerHandle {
 }
 
 type Popover = { kind: 'create'; at: Point } | { kind: 'edit'; pinId: string };
-
-/** A press on the map that hasn't been released yet. */
-interface Gesture {
-  pointerId: number;
-  start: Point;
-  last: Point;
-  dragging: boolean;
-  /** Set when the press started on a pin. */
-  pinId?: string;
-}
 
 export interface MapViewerProps {
   map: CampaignMap;
@@ -103,18 +62,6 @@ export interface MapViewerProps {
   onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
   ref?: Ref<MapViewerHandle>;
-}
-
-function pointIn(element: Element, event: { clientX: number; clientY: number }): Point {
-  const rect = element.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-}
-
-/** Wheel deltas come in pixels, lines, or pages depending on the device. */
-function wheelPixels(event: WheelEvent, pageHeight: number): number {
-  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 16;
-  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * pageHeight;
-  return event.deltaY;
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -144,13 +91,6 @@ export function MapViewer({
   onCreateMap,
   ref,
 }: MapViewerProps) {
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState<Size>();
-  /** The viewport's top-left corner on screen, in client pixels. */
-  const [viewportAt, setViewportAt] = useState<Point>();
-  const [view, setView] = useState<View>();
-  const viewRef = useRef(view);
-  const gestureRef = useRef<Gesture | undefined>(undefined);
   /** Set when a press on a pin became a drag, so the click that follows is ignored. */
   const draggedPinRef = useRef(false);
   const [dragged, setDragged] = useState<{ pinId: string; at: Point }>();
@@ -167,8 +107,19 @@ export function MapViewer({
     const transition = peekMapTransition({ kind: 'map', id: map.id });
     return transition?.from.kind === 'note' && transition.mapView?.mapId === map.id ? transition.mapView.view : undefined;
   });
-  /** 0–1: how close a scroll past the minimum zoom is to zooming out. */
-  const [overscroll, setOverscroll] = useState(0);
+  const {
+    viewportRef,
+    viewport,
+    viewportAt,
+    view,
+    viewRef,
+    overscroll,
+    startGesture,
+    moveGesture,
+    endGesture,
+    panWithGesture,
+    gesturePinId,
+  } = useMapGestures({ image, restoredView, onZoomOut });
   const action = useActionError();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
 
@@ -192,92 +143,6 @@ export function MapViewer({
     },
   }));
 
-  /** Every view change goes through here, so event listeners can read the latest view from the ref. */
-  function updateView(change: (current: View, viewport: Size) => View) {
-    const current = viewRef.current;
-    if (!current || !viewport) return;
-    const next = change(current, viewport);
-    viewRef.current = next;
-    setView(next);
-  }
-
-  // Track the viewport's size; fit the image the first time, and keep it fitted or in bounds after.
-  useLayoutEffect(() => {
-    const element = viewportRef.current;
-    if (!element) return;
-    const measure = () => {
-      const size = { width: element.clientWidth, height: element.clientHeight };
-      if (size.width === 0 || size.height === 0) return;
-      setViewport(size);
-      const rect = element.getBoundingClientRect();
-      setViewportAt({ x: rect.left, y: rect.top });
-      let current = viewRef.current;
-      if (!current && restoredView) current = clampView(restoredView, size, image);
-      const next =
-        !current || current.scale <= minScale(size, image) ? fitView(size, image) : clampView(current, size, image);
-      viewRef.current = next;
-      setView(next);
-    };
-    // Measure now, so the map is in the first frame; the observer's first call comes a frame late.
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [image, restoredView]);
-
-  // Wheel zoom. Attached by hand because React's wheel listener can't call preventDefault.
-  const wheelStateRef = useRef({ overscroll: 0, lastTime: 0, resetTimer: 0 });
-  const onZoomOutRef = useRef(onZoomOut);
-  useEffect(() => {
-    onZoomOutRef.current = onZoomOut;
-  });
-  useEffect(() => {
-    const element = viewportRef.current;
-    if (!element || !viewport) return;
-    const state = wheelStateRef.current;
-
-    const handleWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const current = viewRef.current;
-      if (!current || !viewport) return;
-      if (event.timeStamp - state.lastTime > WHEEL_GESTURE_GAP_MS) state.overscroll = 0;
-      state.lastTime = event.timeStamp;
-
-      const delta = wheelPixels(event, viewport.height);
-      if (delta > 0 && isZoomedOut(current, viewport, image)) {
-        // Scrolling out past the minimum zoom: build up towards zooming out to the parent.
-        if (!onZoomOutRef.current) return;
-        state.overscroll += delta;
-        window.clearTimeout(state.resetTimer);
-        if (state.overscroll >= ZOOM_OUT_SCROLL_PX) {
-          state.overscroll = 0;
-          setOverscroll(0);
-          onZoomOutRef.current();
-          return;
-        }
-        setOverscroll(state.overscroll / ZOOM_OUT_SCROLL_PX);
-        state.resetTimer = window.setTimeout(() => {
-          state.overscroll = 0;
-          setOverscroll(0);
-        }, WHEEL_GESTURE_GAP_MS);
-        return;
-      }
-
-      state.overscroll = 0;
-      setOverscroll(0);
-      const anchor = pointIn(element, event);
-      const next = zoomAt(current, Math.exp(-delta * 0.0015), anchor, viewport, image);
-      viewRef.current = next;
-      setView(next);
-    };
-
-    element.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      element.removeEventListener('wheel', handleWheel);
-      window.clearTimeout(state.resetTimer);
-    };
-  }, [viewport, image]);
-
   // Escape closes the pin popover, or else zooms out. Typing in a field or a dialog is left alone.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -295,41 +160,9 @@ export function MapViewer({
   }, [popover, onZoomOut]);
 
   // ---------------------------------------------------------------------------
-  // Pointer handling: one press is either a click or a drag, never both.
+  // Pointer handling: one press is either a click or a drag, never both (see
+  // useMapGestures). A drag on the map pans it, a drag on a pin moves the pin.
   // ---------------------------------------------------------------------------
-
-  function startGesture(event: PointerEvent<HTMLElement>, pinId?: string) {
-    if (event.button !== 0 || !viewportRef.current) return;
-    const point = pointIn(viewportRef.current, event);
-    gestureRef.current = { pointerId: event.pointerId, start: point, last: point, dragging: false, pinId };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  /** Advances the gesture; returns the pointer position once the press has become a drag. */
-  function moveGesture(event: PointerEvent<HTMLElement>): { point: Point; dx: number; dy: number } | undefined {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId || !viewportRef.current) return undefined;
-    const point = pointIn(viewportRef.current, event);
-    if (!gesture.dragging && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD_PX) {
-      return undefined;
-    }
-    gesture.dragging = true;
-    const step = { point, dx: point.x - gesture.last.x, dy: point.y - gesture.last.y };
-    gesture.last = point;
-    return step;
-  }
-
-  function endGesture(event: PointerEvent<HTMLElement>): Gesture | undefined {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return undefined;
-    gestureRef.current = undefined;
-    return gesture;
-  }
-
-  function handleViewportPointerMove(event: PointerEvent<HTMLDivElement>) {
-    const step = moveGesture(event);
-    if (step) updateView((current, size) => panBy(current, step.dx, step.dy, size, image));
-  }
 
   function handleViewportPointerUp(event: PointerEvent<HTMLDivElement>) {
     const gesture = endGesture(event);
@@ -355,7 +188,7 @@ export function MapViewer({
 
   function handlePinPointerMove(event: PointerEvent<HTMLButtonElement>) {
     const step = moveGesture(event);
-    const pinId = gestureRef.current?.pinId;
+    const pinId = gesturePinId();
     if (!step || !pinId || !view) return;
     draggedPinRef.current = true;
     const offset = { x: step.point.x - view.x, y: step.point.y - view.y };
@@ -464,7 +297,7 @@ export function MapViewer({
         ref={viewportRef}
         className={onZoomOut ? 'map-viewport map-viewport-has-parent' : 'map-viewport'}
         onPointerDown={(event) => startGesture(event)}
-        onPointerMove={handleViewportPointerMove}
+        onPointerMove={panWithGesture}
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={(event) => endGesture(event)}
       >
