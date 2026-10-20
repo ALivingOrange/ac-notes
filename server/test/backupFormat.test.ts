@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { backupFromZip, backupToZip, BACKUP_FORMAT } from '../src/backupFormat.js';
+import { backupFromZip, backupToZip, BACKUP_FORMAT, BACKUP_VERSION } from '../src/backupFormat.js';
 import { makeBackup, sampleCampaignZip, unpack } from './helpers.js';
 
 // campaign.json, loosely typed so tests can break it in any way.
@@ -48,8 +48,12 @@ describe('backup zip format', () => {
     expect(() => backupFromZip(strToU8('not a zip'))).toThrow('isn’t a zip file');
     expect(() => backupFromZip(zipSync({ 'notes.txt': strToU8('hi') }))).toThrow('has no campaign.json');
     expect(() => backupFromZip(sampleWith((m) => (m.format = 'other')))).toThrow('isn’t an AC Notes backup');
-    expect(() => backupFromZip(sampleWith((m) => (m.version = 2)))).toThrow('newer version');
+    expect(() => backupFromZip(sampleWith((m) => (m.version = BACKUP_VERSION + 1)))).toThrow('newer version');
     expect(unpack(sampleCampaignZip()).manifest).toMatchObject({ format: BACKUP_FORMAT });
+  });
+
+  it('reads backups from older versions', () => {
+    expect(backupFromZip(sampleWith((m) => (m.version = 1))).notes).toHaveLength(14);
   });
 
   it('rejects damaged backups', () => {

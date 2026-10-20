@@ -111,6 +111,14 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX images_campaign ON images (owner_id, campaign_id);
   `,
+
+  // 2: the lore template.
+  `
+  ALTER TABLE notes
+    DROP CONSTRAINT notes_template_check,
+    ADD CONSTRAINT notes_template_check
+      CHECK (template IN ('npc', 'location', 'faction', 'item', 'session', 'lore', 'blank'));
+  `,
 ];
 
 /** How many migrations have run on this database. */

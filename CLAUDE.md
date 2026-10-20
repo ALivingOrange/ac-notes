@@ -15,7 +15,7 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Desktop browser only for MVP (no touch/tablet work yet)
 
 ## Data model (source of truth — keep `src/db/schema.ts` in sync)
-- **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|blank`),
+- **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
   fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
 - **Pin**: id, mapId, x, y (**percentages 0–100 of image size, never pixels**), target (LinkRef | url), label?
@@ -48,6 +48,8 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - faction: headquarters (link), leader (link)
 - item: owner (link), location (link)
 - session: date (text), body is the log
+- lore: no fields; for history, legends, and anything else that fits no other template. Unlike `blank`, it is
+  a deliberate choice, so it stays out of "Needs a template"
 - blank: no fields
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
 
@@ -74,7 +76,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 ## Obsidian import
 - `src/lib/obsidianImport.ts` turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
   images. The "Import Obsidian folder…" button on `#/campaign` reads a folder (`webkitdirectory`, via
-  `readVaultFolder`), opens `VaultImportDialog` (one column per template; notes or whole folders can be dragged, or moved with 1–6, to
+  `readVaultFolder`), opens `VaultImportDialog` (one column per template; notes or whole folders can be dragged, or moved with 1–7, to
   another template, which re-runs `importVault` with `templates` overrides so fields are read for it), and calls
   `importCampaign`. `npm run import-obsidian -- <vault>`
   (`scripts/import-obsidian.ts`, loads src through Vite's `runnerImport`) writes the same backup as a zip and

@@ -9,7 +9,7 @@ Approachable Campaign Notes, or AC Notes, is software for managing your TTRPG ca
 ## Trying it out
 
 Open **Campaigns & backups** (the link at the bottom of the sidebar) and choose **Add the sample campaign**. It has
-seven nested maps (world, continent, country, region, town, tavern, cellar) and linked notes of every template. From the same page you can export a
+seven nested maps (world, continent, country, region, town, tavern, cellar) and linked NPCs, locations, factions, items, and sessions. From the same page you can export a
 campaign to a .zip file and import it again, or back it up online and restore it on another computer. The first
 online backup gives you a **backup key**: save it (or copy the link for another computer), because it's what gets
 your backups back, and nobody can recover it for you.
@@ -74,7 +74,7 @@ npm run import-obsidian -- <vault folder> [--name "Campaign name"] [--out file.z
 ```
 
 That writes a campaign backup .zip; import it with **Import from .zip…**. Templates come from a note's `type:` property, tags,
-folder names (`NPCs/`, `Locations/`, ...), session-like file names, or telling field names, and anything else
+folder names (`NPCs/`, `Locations/`, `History/`, ...), session-like file names, or telling field names, and anything else
 becomes a blank note. `[[wikilinks]]` and `[text](Note.md)` links become real links, and fields like `location:`
 or `**Leader:** [[Someone]]` fill the template's fields. Maps and images aren't imported. The script runs the
 TypeScript directly, so it needs Node 22.18 or newer.

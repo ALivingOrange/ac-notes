@@ -125,6 +125,19 @@ describe('importVault: templates', () => {
     ]);
   });
 
+  it('files history, religion, and other lore under the lore template', () => {
+    const { report } = run({
+      'World/History/The Sundering.md': '',
+      'Pantheon.md': '---\ntype: religion\n---\n',
+      'NPCs/Gods/Selûne.md': '',
+    });
+    expect(report.notes.map((n) => [n.title, n.template, n.reason])).toEqual([
+      ['Selûne', 'lore', 'folder "Gods"'],
+      ['Pantheon', 'lore', 'property "religion"'],
+      ['The Sundering', 'lore', 'folder "History"'],
+    ]);
+  });
+
   it('picks a template from telling field names when nothing else matched', () => {
     const { report } = run({
       'Mira.md': '**Race:** Human\n**Class:** Rogue',

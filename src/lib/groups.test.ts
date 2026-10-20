@@ -26,9 +26,10 @@ const ghost = note({ id: 'ghost', title: 'Ghost', template: 'npc', fields: { loc
 const sword = note({ id: 'sword', title: 'Sword', template: 'item', fields: { location: at('portal') } });
 const session = note({ id: 'session', title: 'Session 1', template: 'session' });
 const stub = note({ id: 'stub', title: 'Stub', template: 'blank' });
+const sundering = note({ id: 'sundering', title: 'Sundering', template: 'lore' });
 
 /** Sorted by title, the way the sidebar gets them. */
-const notes = [durnan, ghost, harpers, session, stub, sword, volo, waterdeep, portal];
+const notes = [durnan, ghost, harpers, session, stub, sundering, sword, volo, waterdeep, portal];
 const notesById = new Map(notes.map((n) => [n.id, n]));
 
 function summarize(groupBy: Parameters<typeof groupNotes>[2]) {
@@ -43,6 +44,7 @@ describe('grouped views', () => {
       ['Faction', ['Harpers']],
       ['Item', ['Sword']],
       ['Session', ['Session 1']],
+      ['Lore', ['Sundering']],
       ['Blank', ['Stub']],
     ]);
   });

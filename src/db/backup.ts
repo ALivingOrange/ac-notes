@@ -20,8 +20,11 @@ import {
 
 /** Written into campaign.json, so other zip files can be told apart from backups. */
 export const BACKUP_FORMAT = 'ac-notes-campaign';
-/** Bump when the layout changes. Backups from a newer version are refused. */
-export const BACKUP_VERSION = 1;
+/**
+ * Bump when the layout changes. Backups from a newer version are refused.
+ * 2 added the lore template.
+ */
+export const BACKUP_VERSION = 2;
 
 const MANIFEST_FILE = 'campaign.json';
 

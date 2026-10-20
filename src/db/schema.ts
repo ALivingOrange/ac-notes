@@ -47,10 +47,10 @@ export interface Campaign {
 // Notes and templates
 // ---------------------------------------------------------------------------
 
-export type TemplateType = 'npc' | 'location' | 'faction' | 'item' | 'session' | 'blank';
+export type TemplateType = 'npc' | 'location' | 'faction' | 'item' | 'session' | 'lore' | 'blank';
 
 /** Every template, in the order the template picker shows them. */
-export const TEMPLATE_TYPES: TemplateType[] = ['npc', 'location', 'faction', 'item', 'session', 'blank'];
+export const TEMPLATE_TYPES: TemplateType[] = ['npc', 'location', 'faction', 'item', 'session', 'lore', 'blank'];
 
 export const TEMPLATE_LABELS: Record<TemplateType, string> = {
   npc: 'NPC',
@@ -58,6 +58,7 @@ export const TEMPLATE_LABELS: Record<TemplateType, string> = {
   faction: 'Faction',
   item: 'Item',
   session: 'Session',
+  lore: 'Lore',
   blank: 'Blank',
 };
 
@@ -108,6 +109,7 @@ export const TEMPLATES: Record<TemplateType, FieldDef[]> = {
     { key: 'location', label: 'Location', type: 'link', linkKind: 'note' },
   ],
   session: [{ key: 'date', label: 'Date', type: 'text' }],
+  lore: [],
   blank: [],
 };
 

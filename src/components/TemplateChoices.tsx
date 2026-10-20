@@ -7,6 +7,7 @@ export const TEMPLATE_BLURBS: Record<TemplateType, string> = {
   faction: 'A group or organization',
   item: 'A thing someone can own',
   session: 'A log of one game session',
+  lore: 'History, legends, or anything else',
   blank: 'Just a title and text',
 };
 
@@ -24,7 +25,7 @@ interface TemplateChoicesProps {
   autoFocus?: boolean;
 }
 
-/** The six templates as buttons. Arrow keys move between them; 1–6 pick one directly. */
+/** The templates as buttons. Arrow keys move between them; 1–7 pick one directly. */
 export function TemplateChoices({ onPick, describe = templateDescription, autoFocus }: TemplateChoicesProps) {
   const listRef = useRef<HTMLUListElement>(null);
 

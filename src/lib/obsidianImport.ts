@@ -232,6 +232,11 @@ const TEMPLATE_NAMES: Record<DetectableTemplate, string[]> = {
     'session', 'sessions', 'session note', 'session notes', 'session log', 'session logs', 'log',
     'logs', 'journal', 'journals', 'recap', 'recaps', 'adventure log',
   ],
+  lore: [
+    'lore', 'history', 'histories', 'legend', 'legends', 'myth', 'myths', 'mythology', 'religion',
+    'religions', 'god', 'gods', 'deity', 'deities', 'pantheon', 'cosmology', 'plane', 'planes',
+    'worldbuilding',
+  ],
 };
 
 /**
@@ -240,10 +245,8 @@ const TEMPLATE_NAMES: Record<DetectableTemplate, string[]> = {
  * a folder further up.
  */
 const NON_TEMPLATE_NAMES = [
-  'bestiary', 'monster', 'monsters', 'creature', 'creatures', 'lore', 'rules', 'mechanics',
-  'history', 'religion', 'religions', 'god', 'gods', 'deity', 'deities', 'pantheon', 'spell',
-  'spells', 'cosmology', 'plane', 'planes', 'class', 'classes', 'race', 'races', 'species',
-  'attachments', 'assets', 'images',
+  'bestiary', 'monster', 'monsters', 'creature', 'creatures', 'rules', 'mechanics', 'spell',
+  'spells', 'class', 'classes', 'race', 'races', 'species', 'attachments', 'assets', 'images',
 ];
 
 /** Lower case, and anything that isn't a letter or digit becomes one space. Numbers alone are dropped. */
@@ -288,6 +291,7 @@ const FIELD_NAMES: Record<DetectableTemplate, Record<string, string[]>> = {
   session: {
     date: ['date', 'session date', 'played on', 'date played', 'real date', 'irl date'],
   },
+  lore: {},
 };
 
 /**
@@ -301,6 +305,7 @@ const SIGNATURE_FIELDS: Record<DetectableTemplate, string[]> = {
   faction: ['leader', 'leaders', 'headquarters', 'hq', 'members', 'base of operations'],
   item: ['rarity', 'attunement', 'requires attunement', 'owner', 'owned by', 'wielder', 'item type'],
   session: ['session date', 'session number', 'players present', 'date played'],
+  lore: [],
 };
 
 /** Frontmatter properties that say what kind of note this is. */

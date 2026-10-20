@@ -11,8 +11,8 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
 /** Written into campaign.json, so other zip files can be told apart from backups. */
 export const BACKUP_FORMAT = 'ac-notes-campaign';
-/** The newest layout this server understands. */
-export const BACKUP_VERSION = 1;
+/** The newest layout this server understands. 2 added the lore template. */
+export const BACKUP_VERSION = 2;
 
 const MANIFEST_FILE = 'campaign.json';
 
@@ -30,7 +30,7 @@ export interface UrlTarget {
   url: string;
 }
 
-export const TEMPLATE_TYPES = ['npc', 'location', 'faction', 'item', 'session', 'blank'] as const;
+export const TEMPLATE_TYPES = ['npc', 'location', 'faction', 'item', 'session', 'lore', 'blank'] as const;
 export type TemplateType = (typeof TEMPLATE_TYPES)[number];
 
 export interface Campaign {

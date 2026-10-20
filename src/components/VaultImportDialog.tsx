@@ -49,7 +49,7 @@ function startDrag(event: DragEvent, paths: string[]) {
 /**
  * Shows what importing an Obsidian vault will make, with one column per
  * template. Notes (or a folder of them) can be dragged to another column, or
- * moved with 1–6 while focused; their fields are then read for that template.
+ * moved with 1–7 while focused; their fields are then read for that template.
  */
 export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -124,9 +124,9 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
         <div className="dialog-content">
           <h2 id="vault-import-title">Import “{result.backup.campaign.name}”</h2>
           <p className="muted">
-            Each note is in the column of the template it will get. Drag a note, or a folder name to move all of its
-            notes here, to another column; fields are then filled in for that template. Notes left in Blank are listed
-            under “Needs a template” after the import.
+            Each note is in the column of the template it will get. Drag a note to another column, or drag a folder by
+            its name to move all of its notes; fields are then filled in for that template. Notes left in Blank are
+            listed under “Needs a template” after the import.
           </p>
 
           <div ref={columnsRef} className="vault-columns">
@@ -159,7 +159,11 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
                         title={`Drag to move all ${plural(group.notes.length, 'note')} in this folder`}
                         onDragStart={(event) => startDrag(event, group.notes.map((note) => note.path))}
                       >
-                        {group.folder === '' ? 'Top level' : group.folder}
+                        <span className="vault-folder-grip" aria-hidden="true">
+                          ⠿
+                        </span>
+                        <span className="vault-folder-title">{group.folder === '' ? 'Top level' : group.folder}</span>
+                        <span className="vault-folder-count">{group.notes.length}</span>
                       </div>
                       <ul>
                         {group.notes.map((note) => (
@@ -198,7 +202,7 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
             <li>Maps, images, and other attachments aren’t imported.</li>
           </ul>
           <p className="dialog-hint">
-            Drag to move, or focus a note with <kbd>Tab</kbd> and press <kbd>1</kbd>–<kbd>6</kbd>. <kbd>Esc</kbd> to
+            Drag to move, or focus a note with <kbd>Tab</kbd> and press <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Esc</kbd> to
             cancel.
           </p>
 

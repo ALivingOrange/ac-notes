@@ -207,6 +207,13 @@ describe('backing up and restoring', () => {
     expect(notes.rows).toEqual([{ title: 'Volo', status: 'alive' }]);
   });
 
+  it('stores lore notes', async () => {
+    const backup = makeBackup();
+    for (const note of backup.notes) note.template = 'lore';
+    expect((await put(backup.campaign.id, backupToZip(backup))).status).toBe(200);
+    expect(backupFromZip(await download(backup.campaign.id))).toEqual(backup);
+  });
+
   it('replaces the stored copy as a whole', async () => {
     const backup = makeBackup();
     await put(backup.campaign.id, backupToZip(backup));
@@ -427,7 +434,7 @@ describe('migrations', () => {
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(1);
+    expect(SCHEMA_VERSION).toBe(2);
     expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
     const columns = await pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'notes' AND column_name = 'owner_id'",

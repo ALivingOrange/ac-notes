@@ -8,7 +8,7 @@ interface TemplatePickerProps {
   onClose: () => void;
 }
 
-/** Modal list of templates. Arrow keys or 1–6 choose, Enter confirms, Escape cancels. */
+/** Modal list of templates. Arrow keys or 1–7 choose, Enter confirms, Escape cancels. */
 export function TemplatePicker({ open, onPick, onClose }: TemplatePickerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 

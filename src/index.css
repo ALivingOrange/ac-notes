@@ -1488,7 +1488,7 @@ button.wikilink {
 
 .vault-columns {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
@@ -1515,18 +1515,52 @@ button.wikilink {
   font-weight: normal;
 }
 
+/* A folder is a box around its notes; its name is the handle that drags them all. */
+.vault-folder {
+  padding: 0.25rem 0.35rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+}
+
 .vault-folder + .vault-folder {
-  margin-top: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.vault-folder:has(> .vault-folder-name:hover) {
+  border-color: var(--accent);
 }
 
 .vault-folder-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.15rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.vault-folder-name:hover {
+  color: var(--text);
+}
+
+.vault-folder-name:active {
+  cursor: grabbing;
+}
+
+.vault-folder-title {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-bottom: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  cursor: grab;
+}
+
+.vault-folder-count {
+  font-weight: normal;
 }
 
 .vault-folder ul {
