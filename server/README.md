@@ -72,7 +72,7 @@ owners. **Later migrations must `ALTER` tables, never drop them, and a deployed 
 The same file the app's **Export campaign** button makes:
 
 ```
-campaign.json        { format: "ac-notes-campaign", version: 1, exportedAt, campaign, notes, maps, pins, images }
+campaign.json        { format: "ac-notes-campaign", version: 2, exportedAt, campaign, notes, maps, pins, images }
 images/<id>.<ext>    one file per map image
 ```
 

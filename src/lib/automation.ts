@@ -5,7 +5,7 @@
 // 1. A note created from a map pin: its location field (LOCATION_FIELD_KEYS)
 //    defaults to the map's location, which is the location note whose
 //    "Region map" is that map.
-// 2. A note created while a session is active: its body starts with
+// 2. A note created while a session is active: its body ends with
 //    "Introduced in [[the session]].", so the session gets a backlink.
 
 import {
@@ -72,7 +72,7 @@ export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string,
   return isSessionNote(note) ? note : undefined;
 }
 
-/** The line a note created during a session starts with (stored format). */
+/** The line a note created during a session ends with (stored format). */
 export function sessionIntroLine(sessionId: string): string {
   return `Introduced in [[id:${sessionId}]].`;
 }

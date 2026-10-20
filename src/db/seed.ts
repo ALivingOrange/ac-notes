@@ -1,6 +1,6 @@
 // The sample campaign, for demos: seven nested maps (world, continent, country,
-// region, town, tavern, cellar), plus notes of every template that link to each
-// other. The places above the region are short stubs. Everything is created through the repository functions, so it is
+// region, town, tavern, cellar), plus notes of every template except lore that
+// link to each other. The places above the region are short stubs. Everything is created through the repository functions, so it is
 // stored and indexed exactly like data the user typed in.
 
 import { createCampaign, setFavoriteNote } from './campaigns';

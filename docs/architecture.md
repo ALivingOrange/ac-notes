@@ -120,7 +120,7 @@ erDiagram
     uuid campaign_id FK
     text title
     text_array aliases
-    text template "npc, location, faction, item, session, blank"
+    text template "npc, location, faction, item, session, lore, blank"
     jsonb fields "text or a link per field"
     text body "markdown"
     timestamptz created_at
@@ -161,7 +161,7 @@ Rules the database enforces:
 - Deleting an owner deletes their campaigns, and deleting a campaign deletes its notes, maps, pins, and images
   (`ON DELETE CASCADE`, through composite foreign keys such as `(owner_id, campaign_id)`). Nothing else is touched.
 - Pin coordinates are percentages: `CHECK (x BETWEEN 0 AND 100)`, and the same for `y`.
-- A note's template is one of the six; a pin's target is either a record id or a URL, never both.
+- A note's template is one of the seven; a pin's target is either a record id or a URL, never both.
 - Ids are unique within an owner, as they are in the app. A backup that reuses the ids of another of the owner's
   campaigns is refused (409), so it can't overwrite that campaign.
 
