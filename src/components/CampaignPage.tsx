@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createCampaign, deleteCampaign, getCampaignToOpen, listCampaigns, renameCampaign } from '../db/campaigns';
 import type { Campaign } from '../db/schema';
+import type { VaultImportResult } from '../lib/obsidianImport';
 import { useAutosave } from '../hooks/useAutosave';
 import type { StorageStatus } from '../hooks/useStorageStatus';
 import { downloadFile } from '../lib/download';
@@ -9,10 +10,10 @@ import { plural } from '../lib/format';
 import { goHome } from '../lib/routes';
 import { formatBytes } from '../lib/storage';
 import { confirmImport } from './confirmImport';
-import { confirmVaultImport } from './confirmVaultImport';
 import { CONNECTING, MessageText, type Message } from './MessageText';
 import { OnlineBackupSection } from './OnlineBackupSection';
 import { SaveStatusText } from './SaveStatusText';
+import { VaultImportDialog, type PendingVault } from './VaultImportDialog';
 
 /** Where a message is shown: under the page title, or in the Online backup section it is about. */
 type MessagePlace = 'page' | 'cloud';
@@ -53,6 +54,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message & { place: MessagePlace }>();
+  const [pendingVault, setPendingVault] = useState<PendingVault | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -137,11 +139,20 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
     void run(async () => {
       const { importVault, readVaultFolder } = await loadObsidianImport();
       const vault = await readVaultFolder(files);
-      const result = importVault(vault.files, { campaignName: vault.name || 'Imported vault' });
-      if (result.backup.notes.length === 0) {
+      const campaignName = vault.name || 'Imported vault';
+      const detected = importVault(vault.files, { campaignName });
+      if (detected.backup.notes.length === 0) {
         return { kind: 'error', text: 'That folder has no markdown notes, so nothing was imported.' };
       }
-      if (!confirmVaultImport(result)) return undefined;
+      // The dialog shows the notes by template and imports when the user confirms.
+      setPendingVault({ detected, preview: (templates) => importVault(vault.files, { campaignName, templates }) });
+      return undefined;
+    });
+  }
+
+  function importVaultResult(result: VaultImportResult) {
+    setPendingVault(null);
+    void run(async () => {
       const { importCampaign } = await loadBackup();
       openCampaign(await importCampaign(result.backup));
       return undefined;
@@ -254,7 +265,8 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
         <p>
           Makes a new campaign from a folder of Obsidian notes (a vault). Notes get a template from their folder,
           tags, or a <code>type:</code> property, and fields like <code>location:</code> are filled in; the rest
-          become blank notes. Links between notes keep working. Maps and images aren’t imported.
+          become blank notes. You can drag notes to other templates before importing. Links between notes keep
+          working. Maps and images aren’t imported.
         </p>
         <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
           Import Obsidian folder…
@@ -270,6 +282,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
             if (files.length > 0) importObsidianFolder(files);
           }}
         />
+        <VaultImportDialog vault={pendingVault} onImport={importVaultResult} onClose={() => setPendingVault(null)} />
       </section>
 
       <OnlineBackupSection

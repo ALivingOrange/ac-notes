@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { backupFromZip, backupToZip, importCampaign } from '../db/backup';
-import { db, type Note } from '../db/schema';
+import { db, type Note, type TemplateType } from '../db/schema';
 import { importVault, readVaultFolder, shouldReadVaultFile, type FolderFile, type VaultFile } from './obsidianImport';
 
 /** Ids are "id-1", "id-2", ... in the order they are made (the campaign first, then notes by path). */
-function run(files: Record<string, string>) {
+function run(files: Record<string, string>, templates?: Record<string, TemplateType>) {
   let count = 0;
   const vaultFiles: VaultFile[] = Object.entries(files).map(([path, text]) => ({ path, text }));
-  return importVault(vaultFiles, { campaignName: 'Vault', now: 1000, newId: () => `id-${++count}` });
+  return importVault(vaultFiles, { campaignName: 'Vault', now: 1000, newId: () => `id-${++count}`, templates });
 }
 
 function note(notes: Note[], title: string): Note {
@@ -135,6 +135,26 @@ describe('importVault: templates', () => {
       ['Mira', 'npc', 'fields race, class'],
       ['Mixed', 'blank', 'fields fit several templates'],
       ['Sword', 'item', 'fields rarity'],
+    ]);
+  });
+
+  it('uses a template chosen by hand, and reads the fields for that template', () => {
+    const files = {
+      'Waterdeep.md': '',
+      'NPCs/Mira.md': '**Race:** Human\n**Headquarters:** Waterdeep\n**Location:** Waterdeep',
+    };
+    const detected = run(files);
+    expect(note(detected.backup.notes, 'Mira').template).toBe('npc');
+    expect(note(detected.backup.notes, 'Mira').body).toBe('**Race:** Human\n**Headquarters:** Waterdeep');
+
+    const { backup, report } = run(files, { 'NPCs/Mira.md': 'faction', 'Waterdeep.md': 'blank' });
+    const mira = note(backup.notes, 'Mira');
+    expect(mira.template).toBe('faction');
+    expect(mira.fields).toEqual({ headquarters: { kind: 'note', id: note(backup.notes, 'Waterdeep').id } });
+    expect(mira.body).toBe('**Race:** Human\n**Location:** Waterdeep');
+    expect(report.notes.map((n) => [n.title, n.template, n.reason])).toEqual([
+      ['Mira', 'faction', 'chosen on import'],
+      ['Waterdeep', 'blank', 'chosen on import'],
     ]);
   });
 

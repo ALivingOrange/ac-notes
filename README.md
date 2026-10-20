@@ -64,8 +64,9 @@ copy `.env.example` to `.env.local` (it points at `http://localhost:8787`) and r
 
 ### Importing an Obsidian vault
 
-In the app, **Campaigns & backups → Import Obsidian folder…** makes a new campaign from a vault folder (it asks
-first, with a count of what it found). The same importer runs from the command line, which also prints what it did
+In the app, **Campaigns & backups → Import Obsidian folder…** makes a new campaign from a vault folder. First it
+shows every note in a column for the template it picked; drag notes (or a whole folder) to another column to change
+their template before importing. The same importer runs from the command line, which also prints what it did
 with every note:
 
 ```sh

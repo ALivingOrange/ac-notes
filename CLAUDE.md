@@ -74,7 +74,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 ## Obsidian import
 - `src/lib/obsidianImport.ts` turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
   images. The "Import Obsidian folder…" button on `#/campaign` reads a folder (`webkitdirectory`, via
-  `readVaultFolder`), confirms with counts, and calls `importCampaign`. `npm run import-obsidian -- <vault>`
+  `readVaultFolder`), opens `VaultImportDialog` (one column per template; notes or whole folders can be dragged, or moved with 1–6, to
+  another template, which re-runs `importVault` with `templates` overrides so fields are read for it), and calls
+  `importCampaign`. `npm run import-obsidian -- <vault>`
   (`scripts/import-obsidian.ts`, loads src through Vite's `runnerImport`) writes the same backup as a zip and
   prints a per-note report.
 - Rules, in a fixed order, no guessing: template from the `type:` property, then tags, then the closest folder

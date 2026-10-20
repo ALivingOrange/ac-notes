@@ -1470,6 +1470,114 @@ button.wikilink {
   font-size: inherit;
 }
 
+/* Obsidian import: one column of note cards per template */
+
+.vault-import-dialog {
+  width: min(84rem, 96vw);
+}
+
+.vault-import-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.vault-import-dialog .muted {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.vault-columns {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.vault-column {
+  height: 55vh;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border: 2px dashed transparent;
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.vault-column-target {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vault-column h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.vault-column h3 .muted {
+  font-weight: normal;
+}
+
+.vault-folder + .vault-folder {
+  margin-top: 0.6rem;
+}
+
+.vault-folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.vault-folder ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.vault-note {
+  display: grid;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  cursor: grab;
+}
+
+.vault-note:hover,
+.vault-note:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.vault-note-moved {
+  border-left: 3px solid var(--accent);
+}
+
+.vault-note-title,
+.vault-note-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-note-title {
+  font-size: 0.875rem;
+}
+
+.vault-note-detail {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.vault-import-notes {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.8rem;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;

@@ -43,6 +43,11 @@ export interface VaultImportOptions {
   now?: number;
   /** Tests pass a counter so ids are predictable. */
   newId?: () => string;
+  /**
+   * Templates chosen by hand, by file path (as in the report). They replace
+   * the template the rules would pick, and fields are read for that template.
+   */
+  templates?: Readonly<Record<string, TemplateType>>;
 }
 
 /** What happened to one note, for the import summary. */
@@ -704,6 +709,7 @@ function convertNote(
   campaignId: string,
   now: number,
   report: VaultImportReport,
+  chosenTemplate: TemplateType | undefined,
 ): Note {
   const links = linkConverter(lookup, note, report);
   const lines = note.body.split('\n');
@@ -721,7 +727,9 @@ function convertNote(
   ]
     .map((tag) => tag.replace(/^#/, ''))
     .filter((tag) => tag !== '');
-  const detection = detectTemplate(note, tags, candidates);
+  const detection: Detection = chosenTemplate
+    ? { template: chosenTemplate, reason: 'chosen on import' }
+    : detectTemplate(note, tags, candidates);
   const { template } = detection;
 
   // Fill each template field from the first candidate with a matching name.
@@ -859,7 +867,9 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
   }
 
   const lookup = buildLookup(vaultNotes);
-  const notes = vaultNotes.map((note) => convertNote(note, lookup, campaign.id, now, report));
+  const notes = vaultNotes.map((note) =>
+    convertNote(note, lookup, campaign.id, now, report, options.templates?.[note.path]),
+  );
 
   return {
     backup: { exportedAt: new Date(now).toISOString(), campaign, notes, maps: [], pins: [], images: [] },
