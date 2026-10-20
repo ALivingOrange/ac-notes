@@ -10,7 +10,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runnerImport } from 'vite';
-import type * as ObsidianImport from '../src/lib/obsidianImport.ts';
+import type * as ObsidianImport from '../src/lib/obsidianImport/index.ts';
 import type * as Backup from '../src/db/backup.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
@@ -34,7 +34,7 @@ if (!vault) {
   process.exit(1);
 }
 
-const { importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>('src/lib/obsidianImport.ts');
+const { importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>('src/lib/obsidianImport/index.ts');
 const { backupFileName, backupToZip } = await load<typeof Backup>('src/db/backup.ts');
 
 const vaultRoot = resolve(vault);

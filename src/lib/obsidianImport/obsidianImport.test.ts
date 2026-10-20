@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { backupFromZip, backupToZip, importCampaign } from '../db/backup';
-import { db } from '../db/database';
-import { type Note, type TemplateType } from '../db/schema';
-import { importVault, readVaultFolder, shouldReadVaultFile, type FolderFile, type VaultFile } from './obsidianImport';
+import { backupFromZip, backupToZip, importCampaign } from '../../db/backup';
+import { db } from '../../db/database';
+import { type Note, type TemplateType } from '../../db/schema';
+import { importVault, readVaultFolder, shouldReadVaultFile, type FolderFile, type VaultFile } from './index';
 
 /** Ids are "id-1", "id-2", ... in the order they are made (the campaign first, then notes by path). */
 function run(files: Record<string, string>, templates?: Record<string, TemplateType>) {

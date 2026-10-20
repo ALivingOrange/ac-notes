@@ -79,7 +79,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (`src/db/seed.ts`).
 
 ## Obsidian import
-- `src/lib/obsidianImport.ts` turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
+- `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
   images. The "Import Obsidian folder…" button on `#/campaign` reads a folder (`webkitdirectory`, via
   `readVaultFolder`), opens `VaultImportDialog` (one column per template; notes or whole folders can be dragged, or moved with 1–7, to
   another template, which re-runs `importVault` with `templates` overrides so fields are read for it), and calls
