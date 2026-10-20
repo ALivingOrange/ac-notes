@@ -3,8 +3,9 @@
 // write also refreshes the LinkIndex rows of the pin's map, in the same
 // transaction (a pin's links come from the map it sits on).
 
+import { compareMaps } from '../lib/mapNavigation';
 import { refreshPinLinks } from './linkIndex';
-import { db, newId, type Pin, type PinTarget } from './schema';
+import { db, isLinkRef, newId, type CampaignMap, type LinkRef, type Pin, type PinTarget } from './schema';
 
 export interface NewPin {
   mapId: string;
@@ -47,6 +48,45 @@ export function getPin(id: string): Promise<Pin | undefined> {
 
 export function listPinsForMap(mapId: string): Promise<Pin[]> {
   return db.pins.where('mapId').equals(mapId).toArray();
+}
+
+/** The pins on one map that point at the same record. */
+export interface PinsOnMap {
+  map: CampaignMap;
+  pins: Pin[];
+}
+
+/**
+ * Every pin that points at the record, grouped by the map it is on, maps
+ * sorted by title. The LinkIndex says which maps to look at.
+ */
+export async function listPinsTo(target: LinkRef): Promise<PinsOnMap[]> {
+  return db.transaction('r', db.maps, db.pins, db.linkIndex, async () => {
+    const links = await db.linkIndex.where('[targetKind+targetId]').equals([target.kind, target.id]).toArray();
+    const mapIds = [...new Set(links.filter((link) => link.via === 'pin').map((link) => link.sourceId))];
+    const groups: PinsOnMap[] = [];
+    for (const map of await db.maps.bulkGet(mapIds)) {
+      if (!map) continue;
+      const pins = (await db.pins.where('mapId').equals(map.id).toArray()).filter(
+        (pin) => isLinkRef(pin.target) && pin.target.kind === target.kind && pin.target.id === target.id,
+      );
+      if (pins.length > 0) groups.push({ map, pins });
+    }
+    return groups.sort((a, b) => compareMaps(a.map, b.map));
+  });
+}
+
+/** Points every given pin at `target`, keeping their places and labels. Missing pins are skipped. */
+export async function retargetPins(pinIds: readonly string[], target: PinTarget): Promise<void> {
+  await db.transaction('rw', db.pins, db.linkIndex, async () => {
+    const mapIds = new Set<string>();
+    for (const pin of await db.pins.bulkGet([...pinIds])) {
+      if (!pin) continue;
+      await db.pins.put({ ...pin, target });
+      mapIds.add(pin.mapId);
+    }
+    for (const mapId of mapIds) await refreshPinLinks(mapId);
+  });
 }
 
 export async function updatePin(id: string, changes: PinChanges): Promise<Pin> {

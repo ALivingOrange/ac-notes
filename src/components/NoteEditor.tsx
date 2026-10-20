@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { setActiveSession, setFavoriteNote } from '../db/campaigns';
 import { getBacklinks } from '../db/linkIndex';
 import { createNote, createStubForLink, deleteNote, updateNote } from '../db/notes';
+import { listPinsTo, retargetPins } from '../db/pins';
 import {
   isLinkRef,
   TEMPLATE_LABELS,
@@ -25,6 +26,7 @@ import { BodyEditor } from './BodyEditor';
 import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
 import { linkPreview } from './linkPreview';
 import { MarkdownView } from './MarkdownView';
+import { ReplacePinsDialog, type ReplacePinsRequest } from './ReplacePinsDialog';
 import { SaveStatusText } from './SaveStatusText';
 
 interface NoteEditorProps {
@@ -47,6 +49,7 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
   const draftRef = useRef(draft);
   // Notes open ready to read, unless nothing has been written in them yet.
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
+  const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
 
   const autosave = useAutosave(async (value: NoteDraft) => {
     await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
@@ -74,6 +77,29 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
   async function createLinkedStub(title: string): Promise<LinkRef> {
     const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
     return { kind: 'note', id: stub.id };
+  }
+
+  /** Whether the draft's Region map points at the map (it may have been changed again since). */
+  function hasRegionMap(mapId: string): boolean {
+    const regionMap = draftRef.current.fields.regionMap;
+    return draftRef.current.template === 'location' && isLinkRef(regionMap) && regionMap.id === mapId;
+  }
+
+  /**
+   * A location without a map just got one: if the note is pinned on other
+   * maps, ask whether those pins should point at the new map instead.
+   */
+  async function offerToReplacePins(mapId: string) {
+    const groups = (await listPinsTo({ kind: 'note', id: note.id })).filter((group) => group.map.id !== mapId);
+    const map = lookup.mapsById.get(mapId);
+    if (groups.length === 0 || !map || !hasRegionMap(mapId)) return;
+    setReplacePins({ locationTitle: draftRef.current.title.trim(), mapTitle: map.title, groups });
+  }
+
+  async function replacePinsWithMap(pinIds: string[]) {
+    const regionMap = draftRef.current.fields.regionMap;
+    if (isLinkRef(regionMap)) await retargetPins(pinIds, regionMap);
+    setReplacePins(null);
   }
 
   async function followBrokenLink(name: string) {
@@ -110,8 +136,14 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
   function renderField(field: FieldDef) {
     const inputId = `field-${field.key}`;
     const value = draft.fields[field.key];
-    const setValue = (next: string | LinkRef | undefined) =>
+    const setValue = (next: string | LinkRef | undefined) => {
+      const previous = draftRef.current.fields[field.key];
+      const hadMap = isLinkRef(previous) && lookup.mapsById.has(previous.id);
       change({ fields: withField(draftRef.current.fields, field.key, next) });
+      if (draftRef.current.template === 'location' && field.key === 'regionMap' && !hadMap && isLinkRef(next)) {
+        void offerToReplacePins(next.id);
+      }
+    };
 
     return (
       <div className="field" key={field.key}>
@@ -243,6 +275,11 @@ export function NoteEditor({ note, lookup, maps, favorite, sessionActive }: Note
       </section>
 
       <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
+      <ReplacePinsDialog
+        request={replacePins}
+        onReplace={replacePinsWithMap}
+        onClose={() => setReplacePins(null)}
+      />
     </article>
   );
 }

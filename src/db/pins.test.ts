@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
-import { getBacklinks, getOutgoingLinks } from './linkIndex';
+import { getAllLinks, getBacklinks, getOutgoingLinks, rebuildLinkIndex } from './linkIndex';
 import { createMap } from './maps';
-import { createPin, deletePin, getPin, listPinsForMap, updatePin } from './pins';
+import { createPin, deletePin, getPin, listPinsForMap, listPinsTo, retargetPins, updatePin } from './pins';
 
 async function makeMap() {
   const campaign = await createCampaign('Faerûn');
@@ -71,5 +71,41 @@ describe('pins repository', () => {
 
     await deletePin(pin.id);
     expect(await links()).toEqual(['note:neverwinter:pin']);
+  });
+
+  it('lists the pins pointing at a record, grouped by map and sorted by title', async () => {
+    const campaign = await createCampaign('Faerûn');
+    const coast = await createMap({ campaignId: campaign.id, title: 'Sword Coast', image: new Blob(['a']) });
+    const north = await createMap({ campaignId: campaign.id, title: 'Savage Frontier', image: new Blob(['b']) });
+    const target = { kind: 'note', id: 'waterdeep' } as const;
+    const first = await createPin({ mapId: coast.id, x: 10, y: 10, target });
+    const second = await createPin({ mapId: coast.id, x: 20, y: 20, target });
+    const onNorth = await createPin({ mapId: north.id, x: 30, y: 30, target });
+    await createPin({ mapId: north.id, x: 40, y: 40, target: { kind: 'note', id: 'luskan' } });
+    await createPin({ mapId: north.id, x: 50, y: 50, target: { kind: 'map', id: 'waterdeep' } });
+
+    const groups = await listPinsTo(target);
+    expect(groups.map((group) => group.map.id)).toEqual([north.id, coast.id]);
+    expect(groups[0]?.pins).toEqual([onNorth]);
+    expect(groups[1]?.pins.map((pin) => pin.id).sort()).toEqual([first.id, second.id].sort());
+    expect(await listPinsTo({ kind: 'note', id: 'nowhere' })).toEqual([]);
+  });
+
+  it('retargets pins in place and keeps the LinkIndex derivable', async () => {
+    const map = await makeMap();
+    const pin = await createPin({ mapId: map.id, x: 10, y: 20, target: { kind: 'note', id: 'waterdeep' }, label: 'City' });
+    const kept = await createPin({ mapId: map.id, x: 30, y: 40, target: { kind: 'note', id: 'waterdeep' } });
+
+    await retargetPins([pin.id, 'missing'], { kind: 'map', id: 'waterdeep-map' });
+    expect(await getPin(pin.id)).toEqual({ ...pin, target: { kind: 'map', id: 'waterdeep-map' } });
+    expect(await getPin(kept.id)).toEqual(kept);
+
+    const incremental = await getAllLinks();
+    expect(incremental.map((link) => `${link.targetKind}:${link.targetId}`).sort()).toEqual([
+      'map:waterdeep-map',
+      'note:waterdeep',
+    ]);
+    await rebuildLinkIndex();
+    expect(await getAllLinks()).toEqual(incremental);
   });
 });

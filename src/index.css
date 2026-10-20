@@ -1628,7 +1628,8 @@ button.wikilink {
 
 /* New map dialog */
 
-.new-map-dialog h2 {
+.new-map-dialog h2,
+.replace-pins-dialog h2 {
   margin: 0 0 0.75rem;
   font-size: 1.2rem;
 }
@@ -1679,6 +1680,27 @@ button.wikilink {
 .dialog-buttons .small-button {
   padding: 0.4rem 0.75rem;
   font-size: inherit;
+}
+
+/* Pointing a location's pins at its new Region map */
+
+.replace-pins-dialog p {
+  margin: 0 0 0.75rem;
+}
+
+.replace-pins-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.replace-pins-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
 }
 
 /* Obsidian import: one column of note cards per template */
