@@ -3,11 +3,8 @@
 // same parent, whatever order they are passed in.
 
 import type { CampaignMap, LinkIndexEntry, Pin } from '../db/schema';
+import { compareByTitle } from './compare';
 
-/** Orders maps by title (case-insensitive), then by id so ties are stable. */
-export function compareMaps(a: CampaignMap, b: CampaignMap): number {
-  return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
-}
 
 /**
  * The map to zoom out to from `map`:
@@ -26,7 +23,7 @@ export function resolveParentMapId(
   if (primary !== undefined && primary !== map.id && mapsById.has(primary)) return primary;
 
   const candidates = pinParentIds.flatMap((id) => (id === map.id ? [] : (mapsById.get(id) ?? [])));
-  return candidates.sort(compareMaps)[0]?.id;
+  return candidates.sort(compareByTitle)[0]?.id;
 }
 
 /**

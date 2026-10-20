@@ -1,7 +1,8 @@
 // Map repository. A map owns its image and the pins placed on it.
 
 import Dexie from 'dexie';
-import { compareMaps, makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
+import { compareByTitle } from '../lib/compare';
+import { makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
 import { db } from './database';
 import { deleteLinksForSource } from './linkIndex';
 import { newId, type CampaignMap, type Pin } from './schema';
@@ -44,7 +45,7 @@ export function getMap(id: string): Promise<CampaignMap | undefined> {
 /** All maps in a campaign, sorted by title (case-insensitive). */
 export async function listMaps(campaignId: string): Promise<CampaignMap[]> {
   const maps = await db.maps.where('campaignId').equals(campaignId).toArray();
-  return maps.sort(compareMaps);
+  return maps.sort(compareByTitle);
 }
 
 export async function updateMap(id: string, changes: MapChanges): Promise<CampaignMap> {

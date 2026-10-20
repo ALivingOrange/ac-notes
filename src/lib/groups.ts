@@ -10,6 +10,7 @@ import {
   type Note,
   type TemplateType,
 } from '../db/schema';
+import { compareNames } from './compare';
 
 export type GroupBy = 'none' | 'template' | 'location' | 'faction';
 
@@ -55,7 +56,7 @@ export interface NoteGroup {
 }
 
 function compareHeadings(a: NoteGroup, b: NoteGroup): number {
-  return a.heading.localeCompare(b.heading, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key);
+  return compareNames(a.heading, b.heading) || a.key.localeCompare(b.key);
 }
 
 /** One group per template that has notes, in template-picker order. */

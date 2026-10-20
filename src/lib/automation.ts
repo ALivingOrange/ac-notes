@@ -20,10 +20,9 @@ import {
   type Note,
   type TemplateType,
 } from '../db/schema';
+import { compareByTitle } from './compare';
+import { parseBody } from './wikilinks';
 
-function compareByTitle(a: Note, b: Note): number {
-  return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
-}
 
 /**
  * The location note whose "Region map" field points at the map. If several
@@ -106,5 +105,8 @@ export function withSessionIntro(body: string, sessionId: string): string {
 
 /** True if the body is empty or holds nothing but the session line, i.e. the user hasn't written anything yet. */
 export function isUnwrittenBody(body: string): boolean {
-  return body.trim() === '' || /^Introduced in \[\[id:[^\[\]|\n]+\]\]\.$/.test(body.trim());
+  const trimmed = body.trim();
+  if (trimmed === '') return true;
+  const link = parseBody(trimmed).find((segment) => segment.type === 'idLink');
+  return link !== undefined && trimmed === sessionIntroLine(link.id);
 }

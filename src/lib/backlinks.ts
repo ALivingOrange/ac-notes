@@ -11,6 +11,7 @@ import {
   type LinkVia,
   type Note,
 } from '../db/schema';
+import { compareByTitle } from './compare';
 
 export interface BacklinkSource {
   kind: LinkKind;
@@ -37,10 +38,6 @@ function linkingFieldLabels(source: Note, target: LinkRef): string {
     })
     .map((field) => field.label)
     .join(', ');
-}
-
-function compareSources(a: BacklinkSource, b: BacklinkSource): number {
-  return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
 }
 
 /**
@@ -74,7 +71,7 @@ export function groupBacklinks(
     if (source) groups.get(entry.via)?.push(source);
   }
 
-  return VIA_ORDER.map((via) => ({ via, sources: (groups.get(via) ?? []).sort(compareSources) })).filter(
+  return VIA_ORDER.map((via) => ({ via, sources: (groups.get(via) ?? []).sort(compareByTitle) })).filter(
     (group) => group.sources.length > 0,
   );
 }

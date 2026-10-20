@@ -5,6 +5,16 @@ export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/**
+ * The part of a delete confirmation about links that will break: `count` other
+ * notes or maps link to what is being deleted. Empty if none do.
+ */
+export function brokenLinksWarning(count: number): string {
+  if (count === 0) return '';
+  const who = count === 1 ? 'note or map links' : 'notes or maps link';
+  return `\n\n${count} other ${who} here. Those links will show as broken.`;
+}
+
 /** "2026-10-13T18:04:00.000Z" → "Oct 13, 2026, 11:04 AM" (in the user's locale) */
 export function formatDate(iso: string): string {
   const date = new Date(iso);

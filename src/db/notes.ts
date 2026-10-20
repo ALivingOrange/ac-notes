@@ -3,6 +3,7 @@
 // Every new note goes through the automation rules in src/lib/automation.ts.
 
 import { fieldsForPinnedNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
+import { compareByTitle } from '../lib/compare';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote } from './campaigns';
 import { db } from './database';
@@ -83,9 +84,7 @@ export function getNote(id: string): Promise<Note | undefined> {
 /** All notes in a campaign, sorted by title (case-insensitive). */
 export async function listNotes(campaignId: string): Promise<Note[]> {
   const notes = await db.notes.where('campaignId').equals(campaignId).toArray();
-  return notes.sort(
-    (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id),
-  );
+  return notes.sort(compareByTitle);
 }
 
 export async function updateNote(id: string, changes: NoteChanges): Promise<Note> {

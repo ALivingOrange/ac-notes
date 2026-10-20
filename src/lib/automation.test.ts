@@ -81,6 +81,8 @@ describe('automation rules', () => {
     expect(isUnwrittenBody('')).toBe(true);
     expect(isUnwrittenBody(sessionIntroLine('s'))).toBe(true);
     expect(isUnwrittenBody(withSessionIntro('Runs the inn.', 's'))).toBe(false);
+    expect(isUnwrittenBody('Introduced in [[map:s]].')).toBe(false);
+    expect(isUnwrittenBody('Introduced in [[id:s|the first session]].')).toBe(false);
   });
 
   it("offers to retarget pins only when a location gets its first Region map", () => {

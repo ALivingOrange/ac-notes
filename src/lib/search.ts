@@ -2,6 +2,7 @@
 // link-field picker), plus field values (used by the command palette).
 // Ranking is deterministic: same items and query → same order.
 
+import { compareByTitle } from './compare';
 import type { FieldText } from './noteSummary';
 import { normalizeName } from './wikilinks';
 
@@ -44,10 +45,6 @@ export function scoreName(query: string, name: string): number {
   return 0;
 }
 
-function compareTitles(a: Searchable, b: Searchable): number {
-  return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
-}
-
 /** The item's best-matching name. The title wins a tie with an alias. */
 function bestMatch<T extends Searchable>(query: string, item: T): SearchResult<T> | undefined {
   let best: SearchResult<T> | undefined;
@@ -71,7 +68,7 @@ export function searchByName<T extends Searchable>(items: readonly T[], query: s
 
   if (normalizedQuery === '') {
     return [...items]
-      .sort(compareTitles)
+      .sort(compareByTitle)
       .slice(0, limit)
       .map((item) => ({ item, matchedName: item.title, matchedBy: 'title', score: 0 }));
   }
@@ -84,7 +81,7 @@ export function searchByName<T extends Searchable>(items: readonly T[], query: s
 
   const aliasLast = (result: SearchResult<T>) => (result.matchedBy === 'alias' ? 1 : 0);
   return results
-    .sort((a, b) => b.score - a.score || aliasLast(a) - aliasLast(b) || compareTitles(a.item, b.item))
+    .sort((a, b) => b.score - a.score || aliasLast(a) - aliasLast(b) || compareByTitle(a.item, b.item))
     .slice(0, limit);
 }
 
@@ -155,7 +152,7 @@ export function searchWithFields<T extends FieldSearchable>(
     const match = bestFieldMatch(normalizedQuery, item);
     if (match) fieldResults.push(match);
   }
-  fieldResults.sort((a, b) => b.score - a.score || compareTitles(a.item, b.item));
+  fieldResults.sort((a, b) => b.score - a.score || compareByTitle(a.item, b.item));
 
   return [...nameResults, ...fieldResults].slice(0, limit);
 }

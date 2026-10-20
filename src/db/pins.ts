@@ -3,7 +3,7 @@
 // write also refreshes the LinkIndex rows of the pin's map, in the same
 // transaction (a pin's links come from the map it sits on).
 
-import { compareMaps } from '../lib/mapNavigation';
+import { compareByTitle } from '../lib/compare';
 import { db } from './database';
 import { refreshPinLinks } from './linkIndex';
 import { isLinkRef, newId, type CampaignMap, type LinkRef, type Pin, type PinTarget } from './schema';
@@ -73,7 +73,7 @@ export async function listPinsTo(target: LinkRef): Promise<PinsOnMap[]> {
       );
       if (pins.length > 0) groups.push({ map, pins });
     }
-    return groups.sort((a, b) => compareMaps(a.map, b.map));
+    return groups.sort((a, b) => compareByTitle(a.map, b.map));
   });
 }
 

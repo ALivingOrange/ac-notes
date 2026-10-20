@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { setActiveSession, setFavoriteNote } from '../db/campaigns';
-import { getBacklinks } from '../db/linkIndex';
+import { countLinkingRecords } from '../db/linkIndex';
 import { createNote, createStubForLink, deleteNote, updateNote } from '../db/notes';
 import { listPinsTo, retargetPins } from '../db/pins';
 import {
@@ -17,6 +17,7 @@ import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
 import { isUnwrittenBody, newRegionMapId } from '../lib/automation';
+import { brokenLinksWarning } from '../lib/format';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../lib/noteDraft';
 import { goHome, openMap, openNote } from '../lib/routes';
 import { toStorage } from '../lib/wikilinks';
@@ -112,14 +113,8 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
   }
 
   async function handleDelete() {
-    const sources = new Set((await getBacklinks('note', note.id)).map((link) => link.sourceId));
-    sources.delete(note.id);
     const name = draft.title.trim() || 'Untitled';
-    const warning =
-      sources.size > 0
-        ? `\n\n${sources.size} other ${sources.size === 1 ? 'note or map links' : 'notes or maps link'} here. ` +
-          'Those links will show as broken.'
-        : '';
+    const warning = brokenLinksWarning(await countLinkingRecords('note', note.id));
     if (!window.confirm(`Delete “${name}”?${warning}`)) return;
 
     await autosave.cancel();

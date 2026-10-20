@@ -1,6 +1,7 @@
 // Campaign repository. A campaign also keeps the sidebar's favorites and
 // recently opened notes.
 
+import { compareNames } from '../lib/compare';
 import { db } from './database';
 import { deleteLinksForSource } from './linkIndex';
 import { newId, type Campaign } from './schema';
@@ -21,9 +22,7 @@ export function getCampaign(id: string): Promise<Campaign | undefined> {
 /** All campaigns, sorted by name (case-insensitive). */
 export async function listCampaigns(): Promise<Campaign[]> {
   const campaigns = await db.campaigns.toArray();
-  return campaigns.sort(
-    (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id),
-  );
+  return campaigns.sort((a, b) => compareNames(a.name, b.name) || a.id.localeCompare(b.id));
 }
 
 /**

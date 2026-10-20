@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState, type MouseEvent } from 'react';
-import { getBacklinks } from '../db/linkIndex';
+import { countLinkingRecords } from '../db/linkIndex';
 import { deleteMap, getMap, getMapContext, updateMap } from '../db/maps';
 import { createNote } from '../db/notes';
 import { listPinsForMap } from '../db/pins';
@@ -11,6 +11,7 @@ import type { NoteLookup } from '../hooks/useCampaignData';
 import { preloadMapImage, useMapImage } from '../hooks/useMapImage';
 import { usePanelOpen } from '../hooks/usePreference';
 import { locationOfMap } from '../lib/automation';
+import { brokenLinksWarning } from '../lib/format';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../lib/routes';
 import { ActionErrorText } from './ActionErrorText';
@@ -148,18 +149,12 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   }
 
   async function handleDelete() {
-    const sources = new Set((await getBacklinks('map', map.id)).map((link) => link.sourceId));
-    sources.delete(map.id);
     const pinCount = pins?.length ?? 0;
     const name = title.trim() || 'Untitled';
     const pinWarning =
       pinCount > 0 ? `\n\nIts ${pinCount === 1 ? 'pin' : `${pinCount} pins`} will be deleted too. ` +
         'The notes and maps they point at are kept.' : '';
-    const linkWarning =
-      sources.size > 0
-        ? `\n\n${sources.size} ${sources.size === 1 ? 'note or map links' : 'notes or maps link'} here. ` +
-          'Those links will show as broken.'
-        : '';
+    const linkWarning = brokenLinksWarning(await countLinkingRecords('map', map.id));
     if (!window.confirm(`Delete the map “${name}”?${pinWarning}${linkWarning}`)) return;
 
     await autosave.cancel();

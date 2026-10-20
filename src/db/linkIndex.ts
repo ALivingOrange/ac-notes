@@ -125,6 +125,13 @@ export function getBacklinks(targetKind: LinkKind, targetId: string): Promise<Li
   return db.linkIndex.where('[targetKind+targetId]').equals([targetKind, targetId]).toArray();
 }
 
+/** How many other notes and maps link to the record (each counted once, however many links it has). */
+export async function countLinkingRecords(targetKind: LinkKind, targetId: string): Promise<number> {
+  const sources = new Set((await getBacklinks(targetKind, targetId)).map((link) => link.sourceId));
+  sources.delete(targetId);
+  return sources.size;
+}
+
 /** Links going out from the given record. */
 export function getOutgoingLinks(sourceKind: LinkKind, sourceId: string): Promise<LinkIndexEntry[]> {
   return db.linkIndex.where('[sourceKind+sourceId]').equals([sourceKind, sourceId]).toArray();

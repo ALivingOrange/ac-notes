@@ -12,6 +12,7 @@ import {
   saveBackupKeySaved,
   syncServerUrl,
 } from '../lib/cloudSettings';
+import { compareNames } from '../lib/compare';
 import { formatDate, plural } from '../lib/format';
 import { formatBytes } from '../lib/storage';
 import { confirmImport } from './confirmImport';
@@ -355,7 +356,5 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
 }
 
 function sortByName(campaigns: CloudCampaign[]): CloudCampaign[] {
-  return campaigns.sort(
-    (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id),
-  );
+  return campaigns.sort((a, b) => compareNames(a.name, b.name) || a.id.localeCompare(b.id));
 }
