@@ -191,6 +191,10 @@ is loaded from, and the page leaves itself out of the browser history.
   server (507, under Neon's free 0.5 GB). Quota checks run under a per-owner advisory lock, so one owner's uploads
   can't race past the limit. New keys are limited to 60 per hour for everyone together, counted in memory. Not per IP
   address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
+  Quotas count the size of the uploaded zip, which is close to what is stored, since images are stored uncompressed.
+- A zip can unpack to far more than its own size, so the server unzips an upload a slice at a time and stops (413)
+  once it passes 100 MB. It counts the bytes that come out, not the sizes the zip claims, and skips files that a
+  backup doesn't have without unpacking them.
 - CORS only lets the app's own origin call the server from a browser.
 
 ## Testing

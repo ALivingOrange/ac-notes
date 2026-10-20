@@ -1,9 +1,10 @@
 // The API against a real Postgres database (TEST_DATABASE_URL).
 
 import { randomUUID } from 'node:crypto';
+import { unzipSync, zipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES } from '../src/app.js';
-import { backupFromZip, backupToZip, type CampaignBackup } from '../src/backupFormat.js';
+import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, type CampaignBackup } from '../src/backupFormat.js';
 import { formatBackupKey, generateBackupKey, hashBackupKey, normalizeBackupKey } from '../src/backupKey.js';
 import { QuotaExceededError } from '../src/db.js';
 import { migrate, SCHEMA_VERSION } from '../src/migrate.js';
@@ -304,6 +305,15 @@ describe('refused uploads', () => {
     const response = await put(sampleId, new Uint8Array(MAX_UPLOAD_BYTES + 1));
     expect(response.status).toBe(413);
     expect(await errorOf(response)).toContain('too large');
+  });
+
+  it('refuses uploads that unzip to more than the limit', async () => {
+    const zeros = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
+    const zip = zipSync({ ...unzipSync(sampleCampaignZip()), 'images/big.png': [zeros, { level: 9 }] });
+    const response = await put(sampleId, zip);
+    expect(response.status).toBe(413);
+    expect(await errorOf(response)).toBe('This campaign is too large to back up (it unpacks to more than 100 MB).');
+    expect(await countRows()).toMatchObject({ campaigns: 0 });
   });
 
   it('answers 404 for campaigns that are not stored', async () => {

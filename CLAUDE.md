@@ -118,7 +118,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   60 new keys per hour, one global in-memory sliding window (not per IP).
 - API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
   `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known key (else 401).
-  CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB.
+  CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
+  is unzipped (`MAX_UNZIPPED_BYTES`).
 - Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`;
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).

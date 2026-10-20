@@ -57,7 +57,7 @@ A PUT replaces everything the key stored for that campaign, in one transaction. 
 - **409** if any note, map, pin, or image in it belongs to another of the key's campaigns (ids are unique per key,
   as they are in one browser, so a backup can't overwrite another campaign's records). Two keys may store the same
   ids, e.g. after both imported the same backup file.
-- **413** if it is larger than 50 MB, or would take the key past its quota
+- **413** if it is larger than 50 MB, unzips to more than 100 MB, or would take the key past its quota
 - **507** if it would take the whole server past its storage cap
 
 ## Database migrations

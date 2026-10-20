@@ -7,7 +7,7 @@
 // needs Dexie and the browser, so the types and checks are repeated here. If
 // the app's data model changes, change both files and BACKUP_VERSION.
 
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, Unzip, UnzipInflate, zipSync, type Zippable } from 'fflate';
 
 /** Written into campaign.json, so other zip files can be told apart from backups. */
 export const BACKUP_FORMAT = 'ac-notes-campaign';
@@ -15,6 +15,14 @@ export const BACKUP_FORMAT = 'ac-notes-campaign';
 export const BACKUP_VERSION = 2;
 
 const MANIFEST_FILE = 'campaign.json';
+/** Map images are the zip's only other files: images/<id>.<ext>. */
+const IMAGE_FILE = /^images\/[^/]+$/;
+
+/**
+ * The most a backup may hold once unzipped. A zip can expand to far more than
+ * its own size (the upload limit), so this is checked while unzipping.
+ */
+export const MAX_UNZIPPED_BYTES = 100 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // Records, as the app stores them (src/db/schema.ts)
@@ -113,6 +121,14 @@ interface Manifest extends Omit<CampaignBackup, 'images'> {
 /** A problem with an uploaded backup. The message is shown to the user. */
 export class BackupFormatError extends Error {
   name = 'BackupFormatError';
+}
+
+/** The backup unzips to more than MAX_UNZIPPED_BYTES. */
+export class BackupTooLargeError extends BackupFormatError {
+  name = 'BackupTooLargeError';
+  constructor() {
+    super(`This campaign is too large to back up (it unpacks to more than ${MAX_UNZIPPED_BYTES / 1024 / 1024} MB).`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -306,17 +322,69 @@ function checkUniqueIds(records: { id: string }[], name: string): void {
   if (ids.size !== records.length) throw damaged(`two ${name} have the same id`);
 }
 
+/** How much of the zip is unpacked at a time. Small, so unzipping stops soon after passing the limit. */
+const UNZIP_SLICE_BYTES = 16 * 1024;
+
 /**
- * Unpacks and checks an uploaded backup. Throws a BackupFormatError, with a
- * message for the user, if it isn't a backup this server can store.
+ * Unzips the backup's files, stopping with a BackupTooLargeError once they add
+ * up to more than MAX_UNZIPPED_BYTES. The bytes are counted as they come out,
+ * rather than trusting the sizes the zip claims: fflate's unzipSync sizes its
+ * output by those, and a zip that claims a small size keeps the server busy
+ * inflating data it then throws away. Files a backup doesn't have are
+ * skipped without unzipping them.
  */
-export function backupFromZip(bytes: Uint8Array): CampaignBackup {
-  let files: Record<string, Uint8Array>;
+function unzipBackup(bytes: Uint8Array): Record<string, Uint8Array> {
+  const parts = new Map<string, Uint8Array[]>();
+  let unzippedBytes = 0;
+  let fileCount = 0;
+
+  const unzip = new Unzip((file) => {
+    fileCount += 1;
+    if (file.name !== MANIFEST_FILE && !IMAGE_FILE.test(file.name)) return;
+    if (parts.has(file.name)) throw damaged(`it has two files named ${file.name}`);
+    const fileParts: Uint8Array[] = [];
+    parts.set(file.name, fileParts);
+    file.ondata = (error, data) => {
+      if (error) throw error;
+      unzippedBytes += data.length;
+      if (unzippedBytes > MAX_UNZIPPED_BYTES) throw new BackupTooLargeError();
+      fileParts.push(data);
+    };
+    file.start();
+  });
+  unzip.register(UnzipInflate);
+
   try {
-    files = unzipSync(bytes);
-  } catch {
+    for (let start = 0; start < bytes.length; start += UNZIP_SLICE_BYTES) {
+      const end = start + UNZIP_SLICE_BYTES;
+      unzip.push(bytes.subarray(start, end), end >= bytes.length);
+    }
+  } catch (error) {
+    if (error instanceof BackupFormatError) throw error;
     throw new BackupFormatError('This file isn’t a zip file.');
   }
+  if (fileCount === 0) throw new BackupFormatError('This file isn’t a zip file.');
+
+  const files: Record<string, Uint8Array> = {};
+  for (const [name, fileParts] of parts) {
+    const file = new Uint8Array(fileParts.reduce((size, part) => size + part.length, 0));
+    let offset = 0;
+    for (const part of fileParts) {
+      file.set(part, offset);
+      offset += part.length;
+    }
+    files[name] = file;
+  }
+  return files;
+}
+
+/**
+ * Unpacks and checks an uploaded backup. Throws a BackupFormatError, with a
+ * message for the user, if it isn't a backup this server can store (a
+ * BackupTooLargeError if it is too large).
+ */
+export function backupFromZip(bytes: Uint8Array): CampaignBackup {
+  const files = unzipBackup(bytes);
 
   const manifestBytes = files[MANIFEST_FILE];
   if (!manifestBytes) throw new BackupFormatError(`This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}).`);

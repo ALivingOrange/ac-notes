@@ -20,7 +20,7 @@ import { cors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import type pg from 'pg';
-import { backupFromZip, backupToZip, BackupFormatError, isUuid } from './backupFormat.js';
+import { backupFromZip, backupToZip, BackupFormatError, BackupTooLargeError, isUuid } from './backupFormat.js';
 import { normalizeBackupKey } from './backupKey.js';
 import {
   createOwner,
@@ -168,6 +168,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
       try {
         backup = backupFromZip(bytes);
       } catch (error) {
+        if (error instanceof BackupTooLargeError) return errorResponse(c, 413, error.message);
         if (error instanceof BackupFormatError) return errorResponse(c, 400, error.message);
         throw error;
       }

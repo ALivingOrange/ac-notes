@@ -1,6 +1,13 @@
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { backupFromZip, backupToZip, BACKUP_FORMAT, BACKUP_VERSION } from '../src/backupFormat.js';
+import {
+  backupFromZip,
+  backupToZip,
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  BackupTooLargeError,
+  MAX_UNZIPPED_BYTES,
+} from '../src/backupFormat.js';
 import { makeBackup, sampleCampaignZip, unpack } from './helpers.js';
 
 // campaign.json, loosely typed so tests can break it in any way.
@@ -11,6 +18,24 @@ function sampleWith(change: (manifest: Manifest) => void): Uint8Array {
   const { manifest, files } = unpack(sampleCampaignZip());
   change(manifest as Manifest);
   return zipSync({ ...files, 'campaign.json': strToU8(JSON.stringify(manifest)) });
+}
+
+/** The sample campaign's zip plus `files`. */
+function sampleWithFiles(files: Zippable): Uint8Array {
+  return zipSync({ ...unzipSync(sampleCampaignZip()), ...files });
+}
+
+/**
+ * Makes a zip's directory claim its first file unzips to `claimedSize` bytes.
+ * (fflate's unzipSync trusts this number to size its output.)
+ */
+function withClaimedSize(zip: Uint8Array, claimedSize: number): Uint8Array {
+  const changed = zip.slice();
+  const view = new DataView(changed.buffer);
+  const directory = changed.findIndex((_, i) => view.getUint32(i, true) === 0x02014b50);
+  view.setUint32(22, claimedSize, true); // local file header
+  view.setUint32(directory + 24, claimedSize, true); // central directory
+  return changed;
 }
 
 describe('backup zip format', () => {
@@ -66,6 +91,29 @@ describe('backup zip format', () => {
     expect(damaged((m) => (m.pins[0].mapId = crypto.randomUUID()))).toThrow('maps that aren’t in it');
     expect(damaged((m) => m.notes.push({ ...m.notes[0] }))).toThrow('two notes have the same id');
     expect(damaged((m) => (m.images[0].file = 'images/gone.png'))).toThrow('the image file images/gone.png is missing');
+  });
+
+  it('skips files that a backup does not have, without unzipping them', () => {
+    const zeros = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
+    const zip = sampleWithFiles({ 'notes.txt': [zeros, { level: 9 }], 'images/maps/a.png': strToU8('hi') });
+    expect(backupFromZip(zip).notes).toHaveLength(14);
+  });
+
+  it('stops unzipping a backup that unpacks to more than the limit', () => {
+    // Zeros compress about 1000 to 1, so this zip is small but unpacks past the limit.
+    const zeros = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
+    const bomb = sampleWithFiles({ 'images/bomb.png': [zeros, { level: 9 }] });
+    expect(bomb.length).toBeLessThan(MAX_UNZIPPED_BYTES / 100);
+    expect(() => backupFromZip(bomb)).toThrow(BackupTooLargeError);
+  });
+
+  it('counts the bytes that come out, not the size the zip claims', () => {
+    const zeros = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
+    const lying = withClaimedSize(zipSync({ 'images/bomb.png': [zeros, { level: 9 }] }), 10);
+    const started = Date.now();
+    expect(() => backupFromZip(lying)).toThrow(BackupTooLargeError);
+    // Stopped at the limit instead of inflating everything.
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 
   it('rejects ids that would not come back from Postgres exactly as sent', () => {
