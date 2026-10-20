@@ -131,6 +131,10 @@ export function backupFileName(campaignName: string, date: Date): string {
 
 // ---------------------------------------------------------------------------
 // Reading a backup file
+//
+// The checks match the online backup server's (server/src/backupFormat.ts), so
+// a backup that imports here can also be backed up online. backup.test.ts runs
+// the server's reader on this file's output to keep them in step.
 // ---------------------------------------------------------------------------
 
 type JsonObject = Record<string, unknown>;
@@ -155,43 +159,66 @@ function isOptionalString(value: unknown): boolean {
   return value === undefined || isString(value);
 }
 
+/**
+ * Ids are lowercase UUIDs, as `newId` makes them. The server stores them in
+ * uuid columns, which would give other spellings back changed.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function isUuid(value: unknown): value is string {
+  return isString(value) && UUID.test(value);
+}
+
+function isUuidList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isUuid);
+}
+
+function isOptionalUuid(value: unknown): boolean {
+  return value === undefined || isUuid(value);
+}
+
+/** Timestamps are whole milliseconds (the server's timestamptz keeps no less). */
+function isTimestamp(value: unknown): value is number {
+  return isNumber(value) && Number.isSafeInteger(value);
+}
+
 function isCampaign(value: unknown): value is Campaign {
   return (
     isObject(value) &&
-    isString(value.id) &&
+    isUuid(value.id) &&
     isString(value.name) &&
-    isStringList(value.favoriteNoteIds) &&
-    isStringList(value.recentNoteIds) &&
-    isOptionalString(value.activeSessionId)
+    isUuidList(value.favoriteNoteIds) &&
+    isUuidList(value.recentNoteIds) &&
+    isOptionalUuid(value.activeSessionId)
   );
 }
 
 function isNote(value: unknown): value is Note {
   return (
     isObject(value) &&
-    isString(value.id) &&
-    isString(value.campaignId) &&
+    isUuid(value.id) &&
+    isUuid(value.campaignId) &&
     isString(value.title) &&
     isStringList(value.aliases) &&
     TEMPLATE_TYPES.some((template) => template === value.template) &&
     isObject(value.fields) &&
     Object.values(value.fields).every((field) => isString(field) || isLinkRef(field)) &&
     isString(value.body) &&
-    isNumber(value.createdAt) &&
-    isNumber(value.updatedAt)
+    isTimestamp(value.createdAt) &&
+    isTimestamp(value.updatedAt)
   );
 }
 
 function isMap(value: unknown): value is CampaignMap {
   return (
     isObject(value) &&
-    isString(value.id) &&
-    isString(value.campaignId) &&
+    isUuid(value.id) &&
+    isUuid(value.campaignId) &&
     isString(value.title) &&
-    isString(value.imageBlobId) &&
-    isOptionalString(value.primaryParentMapId) &&
-    isNumber(value.createdAt) &&
-    isNumber(value.updatedAt)
+    isUuid(value.imageBlobId) &&
+    isOptionalUuid(value.primaryParentMapId) &&
+    isTimestamp(value.createdAt) &&
+    isTimestamp(value.updatedAt)
   );
 }
 
@@ -203,19 +230,20 @@ function isPercentage(value: unknown): boolean {
 function isPin(value: unknown): value is Pin {
   const target = isObject(value) ? value.target : undefined;
   const isUrlTarget = isObject(target) && target.kind === 'url' && isString(target.url);
+  const isRecordTarget = isLinkRef(target) && isUuid(target.id);
   return (
     isObject(value) &&
-    isString(value.id) &&
-    isString(value.mapId) &&
+    isUuid(value.id) &&
+    isUuid(value.mapId) &&
     isPercentage(value.x) &&
     isPercentage(value.y) &&
-    (isLinkRef(target) || isUrlTarget) &&
+    (isRecordTarget || isUrlTarget) &&
     isOptionalString(value.label)
   );
 }
 
 function isManifestImage(value: unknown): value is ManifestImage {
-  return isObject(value) && isString(value.id) && isString(value.type) && isString(value.file);
+  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file);
 }
 
 function damaged(what: string): BackupError {
@@ -228,6 +256,12 @@ function listOf<T>(value: unknown, isItem: (item: unknown) => item is T, name: s
   const index = value.findIndex((item) => !isItem(item));
   if (index !== -1) throw damaged(`${name} number ${index + 1} is not valid`);
   return value as T[];
+}
+
+/** Throws if two records in `records` have the same id. (Importing would keep only one of them.) */
+function checkUniqueIds(records: { id: string }[], name: string): void {
+  const ids = new Set(records.map((record) => record.id));
+  if (ids.size !== records.length) throw damaged(`two ${name} have the same id`);
 }
 
 /**
@@ -270,6 +304,10 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   }
   const mapIds = new Set(maps.map((map) => map.id));
   if (pins.some((pin) => !mapIds.has(pin.mapId))) throw damaged('some pins are on maps that aren’t in it');
+  checkUniqueIds(notes, 'notes');
+  checkUniqueIds(maps, 'maps');
+  checkUniqueIds(pins, 'pins');
+  checkUniqueIds(imageEntries, 'images');
 
   const images = imageEntries.map((entry): StoredImage => {
     const data = files[entry.file];

@@ -77,8 +77,9 @@ images/<id>.<ext>    one file per map image
 ```
 
 The server unpacks it into tables and builds the zip again for downloads, with records sorted by id, so the same data
-always gives the same file. The app's `src/db/backup.test.ts` fails if a record gains a property the server doesn't
-store; when that happens, add it to `backupFormat.ts`, `db.ts`, and a new migration in `migrate.ts`, and bump
+always gives the same file. The app's `src/db/backup.test.ts` runs this server's `backupFromZip` on an app export and
+fails if anything comes back changed (a record gained a property the server doesn't store) or the template lists
+differ; when that happens, add it to `backupFormat.ts`, `db.ts`, and a new migration in `migrate.ts`, and bump
 `BACKUP_VERSION` in both places.
 
 `test/fixtures/sample-campaign.zip` is the app's sample campaign (`src/db/seed.ts`) as the app exported it. The tests

@@ -99,7 +99,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   reads with `backupFromZip` → `importCampaign` (same confirm-before-replace as importing a file).
 - Stack: Node 22+, TypeScript (strict), `hono` + `@hono/node-server`, `pg`, `fflate`; Vitest tests run against a
   real Postgres (`TEST_DATABASE_URL`). Own `package.json`; never imports from `../src` (the client needs Dexie and
-  the DOM), so it duplicates the manifest types and checks it needs.
+  the DOM), so it duplicates the manifest types and checks it needs. The client's `backupFromZip` applies the same
+  checks (lowercase UUID ids, whole-millisecond timestamps, no duplicate ids), and `src/db/backup.test.ts` runs the
+  server's reader on a client export to catch drift.
 - **Backup keys**: the first "Back up online" asks the server for a key (`POST /api/owners`): 160 random bits in
   Crockford base32, shown as 8 groups of 4. The app keeps it in localStorage (`src/lib/cloudSettings.ts`, with the
   per-campaign last backup times and the "I've saved it" flag) and sends `Authorization: Bearer <key>`. The server

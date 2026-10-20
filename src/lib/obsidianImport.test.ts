@@ -319,10 +319,14 @@ describe('importVault: other Obsidian syntax', () => {
 
 describe('importVault: the result is a valid backup', () => {
   it('survives a zip round trip and imports with its links indexed', async () => {
-    const { backup } = run({
-      'Places/Waterdeep.md': '',
-      'NPCs/Mira.md': '---\nlocation: "[[Waterdeep]]"\n---\nLives in [[Waterdeep]].',
-    });
+    // Real ids this time: backups only accept UUIDs.
+    const { backup } = importVault(
+      [
+        { path: 'Places/Waterdeep.md', text: '' },
+        { path: 'NPCs/Mira.md', text: '---\nlocation: "[[Waterdeep]]"\n---\nLives in [[Waterdeep]].' },
+      ],
+      { campaignName: 'Vault' },
+    );
     const restored = backupFromZip(await backupToZip(backup));
     await importCampaign(restored);
 

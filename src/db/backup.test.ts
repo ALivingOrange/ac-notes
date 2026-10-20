@@ -1,9 +1,15 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+// The online backup server's reader. It only needs fflate, so it runs here too.
+import {
+  backupFromZip as serverBackupFromZip,
+  TEMPLATE_TYPES as SERVER_TEMPLATE_TYPES,
+} from '../../server/src/backupFormat.ts';
 import { buildNameIndex, toStorage } from '../lib/wikilinks';
 import {
   backupFileName,
   backupFromZip,
+  backupToZip,
   BACKUP_FORMAT,
   exportCampaign,
   importCampaign,
@@ -21,7 +27,7 @@ import { getAllLinks, rebuildLinkIndex } from './linkIndex';
 import { createMap, deleteMap } from './maps';
 import { createNote, listNotes, updateNote } from './notes';
 import { createPin } from './pins';
-import { db, type LinkIndexEntry } from './schema';
+import { db, newId, TEMPLATE_TYPES, type LinkIndexEntry } from './schema';
 
 /** A small campaign that uses every kind of record and link. */
 async function buildCampaign(name: string) {
@@ -155,7 +161,7 @@ describe('campaign backups', () => {
     expect(() => backupFromZip(withManifest({ notes: [{ ...note, template: 'dragon' }] }))).toThrow(
       'notes number 1 is not valid',
     );
-    expect(() => backupFromZip(withManifest({ notes: [{ ...note, campaignId: 'elsewhere' }] }))).toThrow(
+    expect(() => backupFromZip(withManifest({ notes: [{ ...note, campaignId: newId() }] }))).toThrow(
       'belong to a different campaign',
     );
     const [image] = manifest.images;
@@ -164,26 +170,50 @@ describe('campaign backups', () => {
     );
   });
 
-  it('writes only the properties the cloud backup server stores', async () => {
-    // The server (server/src/backupFormat.ts and migrate.ts) keeps these
-    // properties and drops any others. If this test fails, a record gained a
-    // property: add it to the server too, or cloud backups will lose it.
-    const stored = {
-      campaign: ['id', 'name', 'favoriteNoteIds', 'recentNoteIds', 'activeSessionId'],
-      note: ['id', 'campaignId', 'title', 'aliases', 'template', 'fields', 'body', 'createdAt', 'updatedAt'],
-      map: ['id', 'campaignId', 'title', 'imageBlobId', 'primaryParentMapId', 'createdAt', 'updatedAt'],
-      pin: ['id', 'mapId', 'x', 'y', 'target', 'label'],
-    };
+  it('refuses ids, timestamps, and duplicates the online backup server would refuse', async () => {
     const { campaign } = await buildCampaign('Waterdeep');
     const files = unzipSync(await exportCampaign(campaign.id));
     const manifest = JSON.parse(new TextDecoder().decode(files['campaign.json']));
-    const extraKeys = (record: object, allowed: string[]) => Object.keys(record).filter((key) => !allowed.includes(key));
+    const withManifest = (changes: object) =>
+      zipSync({ ...files, 'campaign.json': strToU8(JSON.stringify({ ...manifest, ...changes })) });
+    const [note] = manifest.notes;
+    const [pin] = manifest.pins;
 
-    expect(extraKeys(manifest.campaign, stored.campaign)).toEqual([]);
-    for (const note of manifest.notes) expect(extraKeys(note, stored.note)).toEqual([]);
-    for (const map of manifest.maps) expect(extraKeys(map, stored.map)).toEqual([]);
-    for (const pin of manifest.pins) expect(extraKeys(pin, stored.pin)).toEqual([]);
-    for (const pin of manifest.pins) expect(extraKeys(pin.target, ['kind', 'id', 'url'])).toEqual([]);
+    expect(() => backupFromZip(withManifest({ notes: [{ ...note, id: note.id.toUpperCase() }] }))).toThrow(
+      'notes number 1 is not valid',
+    );
+    expect(() => backupFromZip(withManifest({ notes: [{ ...note, id: 'volo' }] }))).toThrow('notes number 1 is not valid');
+    expect(() => backupFromZip(withManifest({ notes: [{ ...note, updatedAt: 1.5 }] }))).toThrow(
+      'notes number 1 is not valid',
+    );
+    expect(() => backupFromZip(withManifest({ pins: [{ ...pin, target: { kind: 'note', id: 'volo' } }] }))).toThrow(
+      'pins number 1 is not valid',
+    );
+    expect(() => backupFromZip(withManifest({ notes: [note, note] }))).toThrow('two notes have the same id');
+  });
+
+  it('writes backups that the online backup server reads back unchanged', async () => {
+    // The server repeats the backup format (it can't import the app's code),
+    // keeps only the properties it has columns for, and checks the template
+    // list. If this fails, the two copies have drifted: change both.
+    const { campaign } = await buildCampaign('Waterdeep');
+    const backup = await readCampaignBackup(campaign.id);
+    const read = serverBackupFromZip(await backupToZip(backup));
+
+    expect(SERVER_TEMPLATE_TYPES).toEqual(TEMPLATE_TYPES);
+    expect(read.exportedAt).toBe(backup.exportedAt);
+    expect(read.campaign).toEqual(backup.campaign);
+    expect(read.notes).toEqual(backup.notes);
+    expect(read.maps).toEqual(backup.maps);
+    expect(read.pins).toEqual(backup.pins);
+    const images = await Promise.all(
+      backup.images.map(async (image) => ({
+        id: image.id,
+        type: image.blob.type,
+        bytes: new Uint8Array(await image.blob.arrayBuffer()),
+      })),
+    );
+    expect(read.images).toEqual(images);
   });
 
   it('names the file after the campaign and the date', () => {
