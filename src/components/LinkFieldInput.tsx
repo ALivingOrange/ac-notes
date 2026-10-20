@@ -1,15 +1,10 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { LinkKind, LinkRef } from '../db/schema';
 import { noteHref } from '../lib/routes';
-import { hasExactName, searchByName, type Searchable } from '../lib/search';
+import { suggestionDetail, type LinkOption } from '../lib/linkOptions';
+import { hasExactName, searchByName } from '../lib/search';
 import { MapThumbnail } from './MapThumbnail';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from './SuggestionList';
-
-/** Something a link field can point at: a note or a map. */
-export interface LinkOption extends Searchable {
-  /** Shown under the title in the dropdown, e.g. "NPC" or "Map". */
-  detail: string;
-}
 
 interface LinkFieldInputProps {
   id: string;
@@ -34,13 +29,13 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const candidates = options.filter((option) => option.id !== excludeId);
+  const candidates = options.filter((option) => option.ref.id !== excludeId);
   const results = searchByName(candidates, query, MAX_SUGGESTIONS);
   const offerCreate = onCreate !== undefined && query.trim() !== '' && !hasExactName(candidates, query);
   const suggestions: Suggestion[] = results.map((result) => ({
     key: result.item.id,
     label: result.item.title || 'Untitled',
-    detail: result.matchedBy === 'alias' ? `${result.item.detail} · alias “${result.matchedName}”` : result.item.detail,
+    detail: suggestionDetail(result),
   }));
   if (offerCreate) {
     suggestions.push({ key: 'new', label: `New note “${query.trim()}”`, detail: 'Creates a blank note' });
@@ -66,7 +61,7 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
     const result = results[index];
     stopSearch();
     if (result) {
-      onChange({ kind, id: result.item.id });
+      onChange(result.item.ref);
     } else if (onCreate) {
       onChange(await onCreate(query.trim()));
     }
@@ -88,7 +83,7 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
   }
 
   if (!showSearch && value) {
-    const linked = options.find((option) => option.id === value.id);
+    const linked = options.find((option) => option.ref.id === value.id);
     const buttons = (
       <>
         <button type="button" className="small-button" id={id} onClick={startSearch}>
@@ -112,14 +107,14 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
     if (kind === 'map') {
       return (
         <div className="link-field link-field-map">
-          <MapThumbnail mapId={linked.id} title={linked.title} />
+          <MapThumbnail mapId={linked.ref.id} title={linked.title} />
           <div className="link-field-buttons">{buttons}</div>
         </div>
       );
     }
     return (
       <div className="link-field">
-        <a className="link-chip" href={noteHref(linked.id)}>
+        <a className="link-chip" href={noteHref(linked.ref.id)}>
           {linked.title || 'Untitled'}
         </a>
         {buttons}

@@ -3,9 +3,10 @@ import { deletePin, updatePin } from '../db/pins';
 import { isLinkRef, type LinkRef, type Pin, type TemplateType } from '../db/schema';
 import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
+import type { LinkOption } from '../lib/linkOptions';
 import type { TitleLookup } from '../lib/noteSummary';
 import { ActionErrorText } from './ActionErrorText';
-import { TargetSearch, type TargetOption } from './TargetSearch';
+import { TargetSearch } from './TargetSearch';
 
 /** The name a pin shows on the map: its label, or else what it points at. */
 export function pinLabel(pin: Pin, titleOf: TitleLookup): string {
@@ -22,7 +23,7 @@ export function isBrokenPin(pin: Pin, titleOf: TitleLookup): boolean {
 interface PinEditorProps {
   pin: Pin;
   titleOf: TitleLookup;
-  targetOptions: TargetOption[];
+  targetOptions: LinkOption[];
   /** See MapViewerProps.mapLocationTitle. */
   mapLocationTitle?: string;
   onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;

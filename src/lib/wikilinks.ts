@@ -154,14 +154,6 @@ export function canLinkByTitle(index: NameIndex, ref: LinkRef, title: string): b
   return match?.kind === ref.kind && match.id === ref.id;
 }
 
-/** A note or map the user can link to, as offered by the `[[` autocomplete. */
-export interface LinkCandidate extends LinkRef {
-  title: string;
-  aliases: readonly string[];
-  /** Shown next to the title, e.g. the template name or "Map". */
-  detail: string;
-}
-
 // ---------------------------------------------------------------------------
 // Converting between storage and editor formats
 // ---------------------------------------------------------------------------
@@ -211,7 +203,7 @@ export function toEditor(
  * so the link always points at what was picked. `display` is dropped if it
  * contains characters the link syntax can't hold.
  */
-export function wikilinkFor(record: Pick<LinkCandidate, 'kind' | 'id' | 'title'>, index: NameIndex, display?: string): string {
+export function wikilinkFor(record: LinkRef & { title: string }, index: NameIndex, display?: string): string {
   const target = canLinkByTitle(index, record, record.title)
     ? { type: 'titleLink' as const, title: record.title }
     : { type: 'idLink' as const, kind: record.kind, id: record.id };

@@ -4,7 +4,7 @@ import { getBacklinks } from '../db/linkIndex';
 import { deleteMap, getMap, getMapContext, updateMap } from '../db/maps';
 import { createNote } from '../db/notes';
 import { listPinsForMap } from '../db/pins';
-import { isLinkRef, TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../db/schema';
+import { isLinkRef, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../db/schema';
 import { useActionError } from '../hooks/useActionError';
 import { useAutosave } from '../hooks/useAutosave';
 import type { NoteLookup } from '../hooks/useCampaignData';
@@ -22,7 +22,6 @@ import { MapViewer, type Leaving, type MapViewerHandle } from './MapViewer';
 import { OtherCampaignMessage } from './OtherCampaignMessage';
 import { PanelHideButton, PanelRail } from './PanelToggle';
 import { SaveStatusText } from './SaveStatusText';
-import { targetOptionId, type TargetOption } from './TargetSearch';
 
 /** How long the map takes to blur before a note opened from one of its pins pops up. Keep in sync with index.css. */
 const BLUR_ANIMATION_MS = 180;
@@ -83,19 +82,11 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   });
 
   const { maps, mapsById } = lookup;
-  const targetOptions = useMemo<TargetOption[]>(() => {
-    const noteOptions = lookup.notes.map((note): TargetOption => {
-      const ref: LinkRef = { kind: 'note', id: note.id };
-      return { id: targetOptionId(ref), ref, title: note.title, aliases: note.aliases, detail: TEMPLATE_LABELS[note.template] };
-    });
-    const mapOptions = maps
-      .filter((other) => other.id !== map.id)
-      .map((other): TargetOption => {
-        const ref: LinkRef = { kind: 'map', id: other.id };
-        return { id: targetOptionId(ref), ref, title: other.title, aliases: [], detail: 'Map' };
-      });
-    return [...noteOptions, ...mapOptions];
-  }, [lookup.notes, maps, map.id]);
+  // Any note, or another map.
+  const targetOptions = useMemo(
+    () => [...lookup.noteOptions, ...lookup.mapOptions.filter((option) => option.ref.id !== map.id)],
+    [lookup.noteOptions, lookup.mapOptions, map.id],
+  );
 
   /**
    * Opens another map or a note. A note: this map blurs, then the note pops up

@@ -1,16 +1,16 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { TEMPLATE_LABELS, type CampaignMap, type Note } from '../db/schema';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { getCaretCoordinates } from '../lib/caret';
+import { suggestionDetail, type LinkOption } from '../lib/linkOptions';
 import { hasExactName, searchByName } from '../lib/search';
-import { findOpenWikilink, wikilinkFor, type LinkCandidate, type NameIndex } from '../lib/wikilinks';
+import { findOpenWikilink, wikilinkFor, type NameIndex } from '../lib/wikilinks';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from './SuggestionList';
 
 interface BodyEditorProps {
   id: string;
   value: string;
   onChange: (value: string) => void;
-  notes: Note[];
-  maps: CampaignMap[];
+  /** The notes and maps the `[[` autocomplete offers. */
+  options: LinkOption[];
   nameIndex: NameIndex;
 }
 
@@ -40,7 +40,7 @@ function replaceText(textarea: HTMLTextAreaElement, start: number, end: number, 
 }
 
 /** Markdown textarea with `[[` autocomplete over note titles and aliases, and map titles. */
-export function BodyEditor({ id, value, onChange, notes, maps, nameIndex }: BodyEditorProps) {
+export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
   const [openLink, setOpenLink] = useState<OpenLink | null>(null);
@@ -48,22 +48,13 @@ export function BodyEditor({ id, value, onChange, notes, maps, nameIndex }: Body
   // The `[[` the user closed with Escape; it stays closed until they start another link.
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
 
-  const candidates = useMemo<LinkCandidate[]>(
-    () => [
-      ...notes.map((note): LinkCandidate => ({ ...note, kind: 'note', detail: TEMPLATE_LABELS[note.template] })),
-      ...maps.map((map): LinkCandidate => ({ ...map, kind: 'map', aliases: [], detail: 'Map' })),
-    ],
-    [notes, maps],
-  );
-
   const query = openLink?.query ?? '';
-  const results = openLink ? searchByName(candidates, query, MAX_SUGGESTIONS) : [];
-  const offerNewNote = openLink !== null && query.trim() !== '' && !hasExactName(candidates, query);
+  const results = openLink ? searchByName(options, query, MAX_SUGGESTIONS) : [];
+  const offerNewNote = openLink !== null && query.trim() !== '' && !hasExactName(options, query);
   const suggestions: Suggestion[] = results.map((result) => ({
-    key: `${result.item.kind}:${result.item.id}`,
+    key: result.item.id,
     label: result.item.title || 'Untitled',
-    detail:
-      result.matchedBy === 'alias' ? `${result.item.detail} · alias “${result.matchedName}”` : result.item.detail,
+    detail: suggestionDetail(result),
   }));
   if (offerNewNote) {
     suggestions.push({
@@ -103,7 +94,7 @@ export function BodyEditor({ id, value, onChange, notes, maps, nameIndex }: Body
     const result = results[index];
     if (result) {
       const display = result.matchedBy === 'alias' ? result.matchedName : undefined;
-      linkText = wikilinkFor(result.item, nameIndex, display);
+      linkText = wikilinkFor({ ...result.item.ref, title: result.item.title }, nameIndex, display);
     } else {
       linkText = `[[${query.trim()}]]`;
     }

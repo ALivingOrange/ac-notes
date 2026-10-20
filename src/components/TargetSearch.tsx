@@ -1,23 +1,13 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { LOCATION_FIELD_KEYS, TEMPLATES, type LinkRef, type TemplateType } from '../db/schema';
-import { hasExactName, searchByName, type Searchable } from '../lib/search';
+import { suggestionDetail, type LinkOption } from '../lib/linkOptions';
+import { hasExactName, searchByName } from '../lib/search';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from './SuggestionList';
 import { TEMPLATE_BLURBS, TemplateChoices } from './TemplateChoices';
 
-/** A note or map a pin can point at. */
-export interface TargetOption extends Searchable {
-  /** `id` is "<kind>:<record id>" so notes and maps can share one list. */
-  ref: LinkRef;
-  /** Shown under the title, e.g. "NPC" or "Map". */
-  detail: string;
-}
-
-export function targetOptionId(ref: LinkRef): string {
-  return `${ref.kind}:${ref.id}`;
-}
-
 interface TargetSearchProps {
-  options: TargetOption[];
+  /** The notes and maps a pin can point at. */
+  options: LinkOption[];
   onPick: (target: LinkRef) => void;
   /** Creates a note with the typed title and the chosen template. */
   onCreateNote: (title: string, template: TemplateType) => void;
@@ -52,7 +42,7 @@ export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCan
   const suggestions: Suggestion[] = results.map((result) => ({
     key: result.item.id,
     label: result.item.title || 'Untitled',
-    detail: result.matchedBy === 'alias' ? `${result.item.detail} · alias “${result.matchedName}”` : result.item.detail,
+    detail: suggestionDetail(result),
   }));
   if (title !== '' && !hasExactName(options, title)) {
     choices.push({ type: 'newNote' }, { type: 'newMap' });

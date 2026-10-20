@@ -4,6 +4,7 @@ import { getCampaign, getCampaignToOpen } from '../db/campaigns';
 import { listMaps } from '../db/maps';
 import { listNotes } from '../db/notes';
 import type { Campaign, CampaignMap, Note } from '../db/schema';
+import { mapOption, noteOption, type LinkOption } from '../lib/linkOptions';
 import { makeTitleLookup, type TitleLookup } from '../lib/noteSummary';
 import { buildNameIndex, type NameIndex } from '../lib/wikilinks';
 
@@ -48,6 +49,9 @@ export interface NoteLookup {
   mapsById: Map<string, CampaignMap>;
   /** The current title of a linked note or map. */
   titleOf: TitleLookup;
+  /** The notes and maps as options for pick lists (in the same order). */
+  noteOptions: LinkOption[];
+  mapOptions: LinkOption[];
   /** Resolves `[[Name]]` against note titles, map titles, and note aliases. */
   nameIndex: NameIndex;
 }
@@ -65,6 +69,8 @@ export function useNoteLookup(campaignId: string, maps: CampaignMap[]): NoteLook
       maps,
       mapsById,
       titleOf: makeTitleLookup(notesById, mapsById),
+      noteOptions: notes.map(noteOption),
+      mapOptions: maps.map(mapOption),
       nameIndex: buildNameIndex(notes, maps),
     };
   }, [notes, maps]);

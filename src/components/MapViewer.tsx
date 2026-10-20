@@ -13,6 +13,7 @@ import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type Te
 import { useActionError } from '../hooks/useActionError';
 import { useLinkHover } from '../hooks/useLinkHover';
 import { useMapImage, type LoadedImage } from '../hooks/useMapImage';
+import type { LinkOption } from '../lib/linkOptions';
 import {
   clearMapTransition,
   peekMapTransition,
@@ -43,7 +44,7 @@ import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
 import { NotePreview } from './NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
-import { TargetSearch, type TargetOption } from './TargetSearch';
+import { TargetSearch } from './TargetSearch';
 
 /** A pointer has to move this far (in pixels) before a press counts as a drag instead of a click. */
 const DRAG_THRESHOLD_PX = 4;
@@ -91,7 +92,7 @@ export interface MapViewerProps {
   notesById: ReadonlyMap<string, Note>;
   mapsById: ReadonlyMap<string, CampaignMap>;
   titleOf: TitleLookup;
-  targetOptions: TargetOption[];
+  targetOptions: LinkOption[];
   /** Title of the location note whose region map this is; new notes made from pins start out there. */
   mapLocationTitle?: string;
   leaving?: Leaving;

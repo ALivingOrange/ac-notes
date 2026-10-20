@@ -23,7 +23,7 @@ import { toStorage } from '../lib/wikilinks';
 import { ActionErrorText } from './ActionErrorText';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor } from './BodyEditor';
-import { LinkFieldInput, type LinkOption } from './LinkFieldInput';
+import { LinkFieldInput } from './LinkFieldInput';
 import { linkPreview } from './linkPreview';
 import { MarkdownView } from './MarkdownView';
 import { ReplacePinsDialog, type ReplacePinsRequest } from './ReplacePinsDialog';
@@ -64,13 +64,9 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
 
   const storedBody = useMemo(() => toStorage(draft.bodyText, lookup.nameIndex), [draft.bodyText, lookup.nameIndex]);
 
-  const noteOptions = useMemo<LinkOption[]>(
-    () => lookup.notes.map((n) => ({ id: n.id, title: n.title, aliases: n.aliases, detail: TEMPLATE_LABELS[n.template] })),
-    [lookup.notes],
-  );
-  const mapOptions = useMemo<LinkOption[]>(
-    () => lookup.maps.map((map) => ({ id: map.id, title: map.title, aliases: [], detail: 'Map' })),
-    [lookup.maps],
+  const bodyLinkOptions = useMemo(
+    () => [...lookup.noteOptions, ...lookup.mapOptions],
+    [lookup.noteOptions, lookup.mapOptions],
   );
 
   async function createLinkedStub(title: string): Promise<LinkRef> {
@@ -156,7 +152,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
             id={inputId}
             kind={field.linkKind ?? 'note'}
             value={isLinkRef(value) ? value : undefined}
-            options={field.linkKind === 'map' ? mapOptions : noteOptions}
+            options={field.linkKind === 'map' ? lookup.mapOptions : lookup.noteOptions}
             excludeId={note.id}
             onChange={setValue}
             onCreate={field.linkKind === 'map' ? undefined : createLinkedStub}
@@ -256,8 +252,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
             id="note-body"
             value={draft.bodyText}
             onChange={(bodyText) => change({ bodyText })}
-            notes={lookup.notes}
-            maps={lookup.maps}
+            options={bodyLinkOptions}
             nameIndex={lookup.nameIndex}
           />
         ) : (
