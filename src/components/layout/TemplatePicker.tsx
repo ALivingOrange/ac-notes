@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { TemplateType } from '../../db/schema';
+import { TEMPLATE_TYPES, type TemplateType } from '../../db/schema';
 import { TemplateChoices } from '../common/TemplateChoices';
 
 interface TemplatePickerProps {
@@ -37,7 +37,7 @@ export function TemplatePicker({ open, onPick, onClose }: TemplatePickerProps) {
         <h2 id="template-picker-title">New note</h2>
         <TemplateChoices onPick={onPick} />
         <p className="dialog-hint">
-          <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>1</kbd>–<kbd>6</kbd> to choose, <kbd>Enter</kbd> to create,{' '}
+          <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>1</kbd>–<kbd>{TEMPLATE_TYPES.length}</kbd> to choose, <kbd>Enter</kbd> to create,{' '}
           <kbd>Esc</kbd> to cancel
         </p>
       </div>
