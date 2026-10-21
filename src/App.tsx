@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackupKeyPage } from './components/campaigns/BackupKeyPage';
 import { CampaignPage } from './components/campaigns/CampaignPage';
 import { ActionErrorText } from './components/common/ActionErrorText';
+import { ShortcutKeys } from './components/common/ShortcutKeys';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { PanelRail } from './components/layout/PanelToggle';
 import { Sidebar } from './components/layout/Sidebar';
@@ -9,6 +10,7 @@ import { TemplatePicker } from './components/layout/TemplatePicker';
 import { MapPage } from './components/maps/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/maps/NewMapDialog';
 import { NotePage } from './components/notes/NotePage';
+import { SettingsPage } from './components/settings/SettingsPage';
 import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
 import { createNote } from './db/notes';
@@ -17,26 +19,14 @@ import { useActionError } from './hooks/useActionError';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
 import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
+import { useSettings } from './hooks/useSettings';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
 import { activeSession } from './lib/automation';
+import { isTyping } from './lib/isTyping';
 import type { TitleLookup } from './lib/noteSummary';
 import { loadPreference, savePreference } from './lib/preferences';
-import { CAMPAIGN_HREF, openMap, openNote } from './lib/routes';
-
-/**
- * Ctrl+N (Cmd+N on a Mac). Browser tabs usually keep Ctrl+N for "new window",
- * but an installed app gets it. Alt+N works everywhere as a fallback.
- */
-function isNewNoteShortcut(event: KeyboardEvent): boolean {
-  if (event.code !== 'KeyN' || event.shiftKey) return false;
-  const ctrlOrCmd = event.ctrlKey || event.metaKey;
-  return (ctrlOrCmd && !event.altKey) || (event.altKey && !ctrlOrCmd);
-}
-
-/** Ctrl+K (Cmd+K on a Mac) opens the command palette. */
-function isSearchShortcut(event: KeyboardEvent): boolean {
-  return event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
-}
+import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF } from './lib/routes';
+import { matchesShortcut, type ShortcutSettings } from './lib/shortcuts';
 
 /** An open new-map dialog, and what to do with the map once it's created (default: open it). */
 interface MapDialogState extends NewMapRequest {
@@ -90,6 +80,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mapDialog, setMapDialog] = useState<MapDialogState | null>(null);
   const [sidebarOpen, setSidebarOpen] = usePanelOpen('sidebarPanel', true);
+  const { shortcuts } = useSettings();
   const action = useActionError();
 
   const notesById = lookup?.notesById;
@@ -97,11 +88,13 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (isNewNoteShortcut(event)) {
+      if (event.defaultPrevented) return;
+      const typing = isTyping(event.target);
+      if (matchesShortcut(event, shortcuts.newNote, typing)) {
         event.preventDefault();
         setPaletteOpen(false);
         setPickerOpen(true);
-      } else if (isSearchShortcut(event)) {
+      } else if (matchesShortcut(event, shortcuts.search, typing)) {
         event.preventDefault();
         setPickerOpen(false);
         setPaletteOpen(true);
@@ -109,7 +102,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [shortcuts]);
 
   async function createBlankNote(title: string) {
     const note = await createNote({ campaignId: campaign.id, title, template: 'blank' });
@@ -144,6 +137,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
           storage={storage}
           activeNoteId={route.page === 'note' ? route.noteId : undefined}
           activeMapId={route.page === 'map' ? route.mapId : undefined}
+          shortcuts={shortcuts}
           onNewNote={() => setPickerOpen(true)}
           onNewMap={() => setMapDialog({})}
           onSearch={() => setPaletteOpen(true)}
@@ -178,6 +172,8 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
           />
         ) : route.page === 'backupKey' ? (
           <BackupKeyPage key={route.key} linkKey={route.key} />
+        ) : route.page === 'settings' ? (
+          <SettingsPage />
         ) : route.page === 'campaign' ? (
           <CampaignPage
             campaign={campaign}
@@ -187,7 +183,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
             onSwitchCampaign={onSwitchCampaign}
           />
         ) : (
-          <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} />
+          <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} shortcuts={shortcuts} />
         )}
       </main>
       <TemplatePicker
@@ -209,18 +205,36 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
   );
 }
 
-function HomePage({ campaignName, noteCount }: { campaignName: string; noteCount: number }) {
-  const shortcut = (
-    <>
-      <kbd>Ctrl+N</kbd> (or <kbd>Alt+N</kbd>)
-    </>
-  );
+interface HomePageProps {
+  campaignName: string;
+  noteCount: number;
+  shortcuts: ShortcutSettings;
+}
+
+function HomePage({ campaignName, noteCount, shortcuts }: HomePageProps) {
+  // Shortcuts can be removed in Settings; then the sidebar buttons are mentioned instead.
+  const newNote =
+    shortcuts.newNote.length > 0 ? (
+      <>
+        press <ShortcutKeys bindings={shortcuts.newNote} />
+      </>
+    ) : (
+      'click New note'
+    );
+  const search =
+    shortcuts.search.length > 0 ? (
+      <>
+        Press <ShortcutKeys bindings={shortcuts.search} /> to find a note,
+      </>
+    ) : (
+      'Search for a note,'
+    );
   return (
     <div className="page-message">
       <h1>{campaignName || 'Untitled campaign'}</h1>
       {noteCount === 0 ? (
         <>
-          <p>No notes yet. Press {shortcut} to create your first one.</p>
+          <p>No notes yet. To create your first one, {newNote}.</p>
           <p>
             Or add the sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> to see how things fit
             together.
@@ -228,9 +242,12 @@ function HomePage({ campaignName, noteCount }: { campaignName: string; noteCount
         </>
       ) : (
         <p>
-          Press <kbd>Ctrl+K</kbd> to find a note, pick one from the sidebar, or press {shortcut} to create one.
+          {search} pick one from the sidebar, or {newNote} to create one.
         </p>
       )}
+      <p className="muted">
+        Shortcuts can be changed in <a href={SETTINGS_HREF}>Settings</a>.
+      </p>
     </div>
   );
 }

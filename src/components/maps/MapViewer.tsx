@@ -5,6 +5,8 @@ import { useActionError } from '../../hooks/useActionError';
 import { useLinkHover } from '../../hooks/useLinkHover';
 import { useMapGestures } from '../../hooks/useMapGestures';
 import { useMapImage, type LoadedImage } from '../../hooks/useMapImage';
+import { useSettings } from '../../hooks/useSettings';
+import { isTyping } from '../../lib/isTyping';
 import type { LinkOption } from '../../lib/linkOptions';
 import {
   clearMapTransition,
@@ -16,6 +18,7 @@ import {
 import { pinPointingTo } from '../../lib/mapNavigation';
 import { drawnSize, percentToViewport, pixelToPercent, viewportToPercent, type Point } from '../../lib/mapView';
 import type { TitleLookup } from '../../lib/noteSummary';
+import { matchesShortcut } from '../../lib/shortcuts';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
 import { MapBackdrop } from './MapBackdrop';
@@ -64,15 +67,11 @@ export interface MapViewerProps {
   ref?: Ref<MapViewerHandle>;
 }
 
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-}
-
 /**
  * Pan (drag), zoom (wheel), and pins on one map image. Clicking empty space on
  * the image drops a pin; a press that turned into a drag never does anything
- * else. Clicking outside the image, Escape, or scrolling out past the minimum
- * zoom calls `onZoomOut`.
+ * else. Clicking outside the image, the zoom-out shortcut (Escape by default),
+ * or scrolling out past the minimum zoom calls `onZoomOut`.
  */
 export function MapViewer({
   map,
@@ -122,6 +121,7 @@ export function MapViewer({
   } = useMapGestures({ image, restoredView, onZoomOut });
   const action = useActionError();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
+  const zoomOutKeys = useSettings().shortcuts.zoomOut;
 
   useEffect(() => clearMapTransition(), []);
 
@@ -143,21 +143,22 @@ export function MapViewer({
     },
   }));
 
-  // Escape closes the pin popover, or else zooms out. Typing in a field or a dialog is left alone.
+  // Escape closes the pin popover; otherwise the zoom-out shortcut (Escape
+  // unless changed in Settings) zooms out. Typing in a field or a dialog is left alone.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || isTyping(event.target)) return;
+      if (event.defaultPrevented || isTyping(event.target)) return;
       if (event.target instanceof Element && event.target.closest('dialog')) return;
-      if (popover) {
+      if (popover && event.key === 'Escape') {
         setPopover(undefined);
-      } else if (onZoomOut) {
+      } else if (onZoomOut && matchesShortcut(event, zoomOutKeys, false)) {
         event.preventDefault();
         onZoomOut();
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [popover, onZoomOut]);
+  }, [popover, onZoomOut, zoomOutKeys]);
 
   // ---------------------------------------------------------------------------
   // Pointer handling: one press is either a click or a drag, never both (see

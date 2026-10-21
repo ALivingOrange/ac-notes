@@ -1,0 +1,86 @@
+/* ---------------------------------------------------------------------------
+   Settings page (its layout and sections are shared with the campaign page)
+   --------------------------------------------------------------------------- */
+
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+}
+
+.shortcut-table th,
+.shortcut-table td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.shortcut-table th {
+  font-weight: 600;
+  width: 40%;
+}
+
+.shortcut-hint {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.shortcut-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shortcut-keys li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.shortcut-keys kbd {
+  font-size: 0.85rem;
+}
+
+.shortcut-remove {
+  border: none;
+  background: none;
+  padding: 0 0.25rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.shortcut-remove:hover {
+  color: var(--danger);
+}
+
+.shortcut-table .form-error {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}
+
+.shortcut-buttons {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.shortcut-buttons .small-button + .small-button {
+  margin-left: 0.4rem;
+}
+
+.shortcut-recorder {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.settings-page .small-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: var(--bg-raised);
+}

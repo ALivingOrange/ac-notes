@@ -11,7 +11,8 @@ import {
   isGroupBy,
   type GroupBy,
 } from '../../lib/groups';
-import { CAMPAIGN_HREF, mapHref, noteHref } from '../../lib/routes';
+import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF } from '../../lib/routes';
+import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
 
@@ -30,6 +31,7 @@ interface SidebarProps {
   storage: StorageStatus;
   activeNoteId: string | undefined;
   activeMapId: string | undefined;
+  shortcuts: ShortcutSettings;
   onNewNote: () => void;
   onNewMap: () => void;
   onSearch: () => void;
@@ -50,6 +52,7 @@ export function Sidebar({
   storage,
   activeNoteId,
   activeMapId,
+  shortcuts,
   onNewNote,
   onNewMap,
   onSearch,
@@ -92,11 +95,21 @@ export function Sidebar({
       )}
 
       <div className="sidebar-actions">
-        <button type="button" className="primary-button sidebar-button" onClick={onNewNote} title="Ctrl+N (or Alt+N)">
-          New note <kbd>Ctrl+N</kbd>
+        <button
+          type="button"
+          className="primary-button sidebar-button"
+          onClick={onNewNote}
+          title={formatBindings(shortcuts.newNote) || undefined}
+        >
+          New note <FirstKey bindings={shortcuts.newNote} />
         </button>
-        <button type="button" className="small-button sidebar-button" onClick={onSearch} title="Ctrl+K">
-          Search <kbd>Ctrl+K</kbd>
+        <button
+          type="button"
+          className="small-button sidebar-button"
+          onClick={onSearch}
+          title={formatBindings(shortcuts.search) || undefined}
+        >
+          Search <FirstKey bindings={shortcuts.search} />
         </button>
         <button type="button" className="small-button sidebar-button" onClick={onNewMap}>
           New map
@@ -125,6 +138,7 @@ export function Sidebar({
 
       <footer className="sidebar-footer">
         <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a>
+        <a href={SETTINGS_HREF}>Settings</a>
         {storage.usage && <span>{formatBytes(storage.usage.usage)} stored</span>}
         {persistenceDenied && (
           <span className="sidebar-footer-warning" title="The browser didn’t grant persistent storage.">
@@ -134,6 +148,11 @@ export function Sidebar({
       </footer>
     </aside>
   );
+}
+
+/** A button's first shortcut; the tooltip lists the rest. */
+function FirstKey({ bindings }: { bindings: readonly KeyBinding[] }) {
+  return bindings[0] ? <kbd>{formatBinding(bindings[0])}</kbd> : null;
 }
 
 interface NoteListProps {

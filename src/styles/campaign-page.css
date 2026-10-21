@@ -1,14 +1,16 @@
 /* ---------------------------------------------------------------------------
-   Campaign page
+   Campaign page (and the Settings page, which is laid out the same way)
    --------------------------------------------------------------------------- */
 
-.campaign-page {
+.campaign-page,
+.settings-page {
   max-width: 52rem;
   margin: 0 auto;
   padding: 1.5rem 2rem 3rem;
 }
 
-.campaign-page > .muted {
+.campaign-page > .muted,
+.settings-page > .muted {
   margin: 0.25rem 0 0;
 }
 

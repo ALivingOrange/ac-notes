@@ -78,6 +78,15 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
   (`src/sample/seed.ts`).
 
+## Settings
+- `#/settings` (`src/components/settings/`), linked from the sidebar footer. Settings belong to the browser, not
+  a campaign: one JSON object in localStorage (`src/lib/settings.ts`, read with `useSettings()`), not backed up.
+  Each section is read with defaults for anything missing or unreadable, so older stored settings still load.
+- Keyboard shortcuts (`src/lib/shortcuts.ts`): the app-wide ones (New note, Search, Zoom out) are configurable;
+  each action has zero or more bindings (`KeyboardEvent.code` + Ctrl/Alt/Shift; Ctrl also matches Cmd). A binding
+  another action has is refused, never moved. Bindings without Ctrl/Alt don't fire while typing in a field.
+  Keys inside lists and dialogs (arrows, Enter, Esc to close, number keys to pick a template) stay fixed.
+
 ## Obsidian import
 - `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
   images. The "Import Obsidian folder…" button on `#/campaign` reads a folder (`webkitdirectory`, via
@@ -134,7 +143,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
   position. Image only, no parent pins. Animated zoom transition on navigate.
-- Zoom-out triggers: Escape, breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
+- Zoom-out triggers: the zoom-out shortcut (Escape by default), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
 
 ## Working rules for Claude

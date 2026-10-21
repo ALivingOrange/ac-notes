@@ -4,9 +4,14 @@
 
 const PREFIX = 'ac-notes.';
 
+/** The localStorage key a preference is kept under, e.g. to recognize it in a `storage` event. */
+export function preferenceStorageKey(key: string): string {
+  return PREFIX + key;
+}
+
 export function loadPreference(key: string): string | undefined {
   try {
-    return localStorage.getItem(PREFIX + key) ?? undefined;
+    return localStorage.getItem(preferenceStorageKey(key)) ?? undefined;
   } catch {
     return undefined; // storage can be blocked, e.g. in some private windows
   }
@@ -14,8 +19,8 @@ export function loadPreference(key: string): string | undefined {
 
 export function savePreference(key: string, value: string | undefined): void {
   try {
-    if (value === undefined) localStorage.removeItem(PREFIX + key);
-    else localStorage.setItem(PREFIX + key, value);
+    if (value === undefined) localStorage.removeItem(preferenceStorageKey(key));
+    else localStorage.setItem(preferenceStorageKey(key), value);
   } catch {
     // Not saved; the preference resets on the next visit.
   }
