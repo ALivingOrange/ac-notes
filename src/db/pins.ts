@@ -16,8 +16,8 @@ export interface NewPin {
   label?: string;
 }
 
-/** The parts of a pin a user can edit. Set label to undefined to clear it. */
-export type PinChanges = Partial<Pick<Pin, 'x' | 'y' | 'target' | 'label'>>;
+/** The parts of a pin a user can edit. Set label or ignoreScrollZoom to undefined to clear it. */
+export type PinChanges = Partial<Pick<Pin, 'x' | 'y' | 'target' | 'label' | 'ignoreScrollZoom'>>;
 
 function assertPercentage(name: 'x' | 'y', value: number): void {
   if (!Number.isFinite(value) || value < 0 || value > 100) {
@@ -99,6 +99,9 @@ export async function updatePin(id: string, changes: PinChanges): Promise<Pin> {
     assertPercentage('y', updated.y);
     if (updated.label === undefined) {
       delete updated.label;
+    }
+    if (updated.ignoreScrollZoom === undefined) {
+      delete updated.ignoreScrollZoom;
     }
     await db.pins.put(updated);
     await refreshPinLinks(updated.mapId);

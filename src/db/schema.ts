@@ -170,6 +170,8 @@ export interface Pin {
   y: number;
   target: PinTarget;
   label?: string;
+  /** Scrolling in past the maximum zoom never opens this pin. Only stored when true. */
+  ignoreScrollZoom?: true;
 }
 
 // ---------------------------------------------------------------------------

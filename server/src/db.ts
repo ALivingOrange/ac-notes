@@ -248,6 +248,7 @@ interface PinRow {
   target_id: string | null;
   target_url: string | null;
   label: string | null;
+  ignore_scroll_zoom: boolean;
 }
 
 interface ImageRow {
@@ -308,6 +309,7 @@ function toPin(row: PinRow): Pin {
         : { kind: row.target_kind, id: row.target_id ?? '' },
   };
   if (row.label !== null) pin.label = row.label;
+  if (row.ignore_scroll_zoom) pin.ignoreScrollZoom = true;
   return pin;
 }
 
@@ -481,7 +483,7 @@ export async function saveCampaignBackup(
       await insertRows(
         client,
         'pins',
-        ['owner_id', 'id', 'map_id', 'x', 'y', 'target_kind', 'target_id', 'target_url', 'label'],
+        ['owner_id', 'id', 'map_id', 'x', 'y', 'target_kind', 'target_id', 'target_url', 'label', 'ignore_scroll_zoom'],
         backup.pins.map((pin) => [
           ownerId,
           pin.id,
@@ -492,6 +494,7 @@ export async function saveCampaignBackup(
           pin.target.kind === 'url' ? null : pin.target.id,
           pin.target.kind === 'url' ? pin.target.url : null,
           pin.label ?? null,
+          pin.ignoreScrollZoom === true,
         ]),
       );
       // Images can be large, so each one gets its own query.

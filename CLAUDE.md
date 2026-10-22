@@ -20,7 +20,8 @@ which only `src/db/` and tests import.
 - **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
   fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
-- **Pin**: id, mapId, x, y (**percentages 0–100 of image size, never pixels**), target (LinkRef | url), label?
+- **Pin**: id, mapId, x, y (**percentages 0–100 of image size, never pixels**), target (LinkRef | url), label?,
+  ignoreScrollZoom? (only stored when true; see Map navigation)
 - **LinkRef**: `{ kind: 'note' | 'map', id: string }` — links are stored by **id**, never by title
 - **LinkIndex**: derived table (sourceKind, sourceId, targetKind, targetId, via: `wikilink|field|pin`).
   Rebuilt from a note/map/pin whenever it is saved. Never edited directly.
@@ -144,6 +145,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
   position. Image only, no parent pins. Animated zoom transition on navigate.
 - Zoom-out triggers: the zoom-out shortcut (Escape by default), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
+- Zoom-in by scrolling mirrors it: scrolling in past maximum zoom opens the pin nearest the mouse (within 100px;
+  ties go to the pin drawn first). Web-link pins, broken pins, and pins with "Ignore scroll wheel zoom" (set in the
+  right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`).
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
 
 ## Working rules for Claude

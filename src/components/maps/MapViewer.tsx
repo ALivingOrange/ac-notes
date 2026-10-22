@@ -26,7 +26,15 @@ import {
   type MapTransition,
 } from '../../lib/mapTransition';
 import { pinPointingTo } from '../../lib/mapNavigation';
-import { drawnSize, percentToViewport, pixelToPercent, viewportToPercent, type Point } from '../../lib/mapView';
+import {
+  drawnSize,
+  nearestPinWithin,
+  percentToViewport,
+  pixelToPercent,
+  viewportToPercent,
+  type Point,
+  type View,
+} from '../../lib/mapView';
 import type { TitleLookup } from '../../lib/noteSummary';
 import { matchesShortcut } from '../../lib/shortcuts';
 import { ActionErrorText } from '../common/ActionErrorText';
@@ -45,6 +53,14 @@ const POPOVER_HEIGHT_PX = 320;
 
 /** How long the mouse rests on a map pin before it opens into a peek at its map. */
 const BUBBLE_DELAY_MS = 200;
+
+/** Scrolling in past the maximum zoom opens the pin nearest the mouse, if it is at most this far away (pixels). */
+const ZOOM_IN_RANGE_PX = 100;
+
+/** Pins in the order they are drawn: top to bottom, so lower pins overlap higher ones. */
+function drawOrder(pins: readonly Pin[]): Pin[] {
+  return [...pins].sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
+}
 
 /**
  * The map is on its way out: blurring in place while a note opened from one
@@ -89,7 +105,9 @@ export interface MapViewerProps {
  * Pan (drag), zoom (wheel), and pins on one map image. Clicking empty space on
  * the image drops a pin; a press that turned into a drag never does anything
  * else. Clicking outside the image, the zoom-out shortcut (Escape by default),
- * or scrolling out past the minimum zoom calls `onZoomOut`.
+ * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
+ * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
+ * broken, or set to ignore scroll wheel zoom.
  */
 export function MapViewer({
   map,
@@ -143,7 +161,7 @@ export function MapViewer({
     endGesture,
     panWithGesture,
     gesturePinId,
-  } = useMapGestures({ image, restoredView, onZoomOut });
+  } = useMapGestures({ image, restoredView, onZoomOut, findZoomInTarget, onZoomIn: zoomIntoPin });
   const action = useActionError();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
   const zoomOutKeys = useSettings().shortcuts.zoomOut;
@@ -243,6 +261,21 @@ export function MapViewer({
     } else {
       followPin(pin);
     }
+  }
+
+  /** The pin that scrolling in at `point` would follow. */
+  function findZoomInTarget(point: Point, current: View) {
+    if (leaving || popover || dragged) return undefined;
+    const candidates = drawOrder(pins).filter(
+      (pin) => isLinkRef(pin.target) && !pin.ignoreScrollZoom && !isBrokenPin(pin, titleOf),
+    );
+    const pin = nearestPinWithin(candidates, point, image, current, ZOOM_IN_RANGE_PX);
+    return pin && { pinId: pin.id, at: percentToViewport(pin, image, current) };
+  }
+
+  function zoomIntoPin(pinId: string) {
+    const pin = pins.find((candidate) => candidate.id === pinId);
+    if (pin) followPin(pin);
   }
 
   function followPin(pin: Pin) {
@@ -374,9 +407,14 @@ export function MapViewer({
       layerClass += ' map-entering-out-bubble';
     }
   }
+  // Scrolling past the zoom limits: the map shrinks towards zooming out, or swells into the pin it will open.
+  let overscrollScale: number | undefined;
+  if (overscroll?.direction === 'out') overscrollScale = 1 - overscroll.progress * 0.12;
+  if (overscroll?.direction === 'in') overscrollScale = 1 + overscroll.progress * 0.12;
+  if (overscroll?.target) layerOrigin = overscroll.target.at;
   let layerStyle: CSSProperties = {
     transformOrigin: layerOrigin ? `${layerOrigin.x}px ${layerOrigin.y}px` : undefined,
-    transform: overscroll > 0 ? `scale(${1 - overscroll * 0.12})` : undefined,
+    transform: overscrollScale !== undefined ? `scale(${overscrollScale})` : undefined,
   };
   // Zooming in from a pin's bubble: start as the bubble, then grow into the whole map.
   let reveal: CSSProperties | undefined;
@@ -439,8 +477,7 @@ export function MapViewer({
                 }}
               />
               <div className="map-pins" {...hoverHandlers}>
-                {[...pins]
-                  .sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id))
+                {drawOrder(pins)
                   .map((pin) => {
                     const broken = isBrokenPin(pin, titleOf);
                     const kind = broken ? 'broken' : isLinkRef(pin.target) ? pin.target.kind : 'url';
@@ -450,6 +487,7 @@ export function MapViewer({
                     let className = `map-pin map-pin-${kind}`;
                     if (dragged?.pinId === pin.id) className += ' map-pin-dragging';
                     if (bubbleOpen) className += ' map-pin-open';
+                    if (overscroll?.target?.pinId === pin.id) className += ' map-pin-zoom-target';
                     return (
                       <button
                         key={pin.id}

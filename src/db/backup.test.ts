@@ -27,7 +27,7 @@ import { db } from './database';
 import { getAllLinks, rebuildLinkIndex } from './linkIndex';
 import { createMap, deleteMap } from './maps';
 import { createNote, listNotes, updateNote } from './notes';
-import { createPin } from './pins';
+import { createPin, updatePin } from './pins';
 import { newId, TEMPLATE_TYPES, type LinkIndexEntry } from './schema';
 
 /** A small campaign that uses every kind of record and link. */
@@ -65,7 +65,8 @@ async function buildCampaign(name: string) {
     body: toStorage('Met [[Volothamp|the author]] in [[Waterdeep]]. Heard of [[Nobody Yet]].', index),
   });
   await createPin({ mapId: world.id, x: 40, y: 60, target: { kind: 'map', id: city.id }, label: 'The city' });
-  await createPin({ mapId: city.id, x: 12.5, y: 99, target: { kind: 'note', id: volo.id } });
+  const voloPin = await createPin({ mapId: city.id, x: 12.5, y: 99, target: { kind: 'note', id: volo.id } });
+  await updatePin(voloPin.id, { ignoreScrollZoom: true });
   await createPin({ mapId: city.id, x: 0, y: 0, target: { kind: 'url', url: 'https://example.com/' } });
   await setFavoriteNote(campaign.id, waterdeep.id, true);
   await recordRecentNote(campaign.id, volo.id);

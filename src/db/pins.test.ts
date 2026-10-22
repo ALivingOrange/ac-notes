@@ -28,6 +28,10 @@ describe('pins repository', () => {
     expect(moved).toEqual({ id: pin.id, mapId: map.id, x: 30, y: 75.5, target: { kind: 'note', id: 'neverwinter' } });
     expect(await getPin(pin.id)).toEqual(moved);
 
+    expect(await updatePin(pin.id, { ignoreScrollZoom: true })).toEqual({ ...moved, ignoreScrollZoom: true });
+    expect(await updatePin(pin.id, { ignoreScrollZoom: undefined })).toEqual(moved);
+    expect(await getPin(pin.id)).toEqual(moved);
+
     expect(await listPinsForMap(map.id)).toHaveLength(2);
     await deletePin(other.id);
     expect(await listPinsForMap(map.id)).toEqual([moved]);

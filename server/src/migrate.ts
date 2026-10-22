@@ -119,6 +119,11 @@ const MIGRATIONS: string[] = [
     ADD CONSTRAINT notes_template_check
       CHECK (template IN ('npc', 'location', 'faction', 'item', 'session', 'lore', 'blank'));
   `,
+
+  // 3: pins that scrolling in never opens.
+  `
+  ALTER TABLE pins ADD COLUMN ignore_scroll_zoom boolean NOT NULL DEFAULT false;
+  `,
 ];
 
 /** How many migrations have run on this database. */

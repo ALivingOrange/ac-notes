@@ -34,7 +34,8 @@ interface PinEditorProps {
 }
 
 /**
- * Edits one pin: its label (autosaved), what it points at, or deletes it.
+ * Edits one pin: its label (autosaved), what it points at, whether scrolling
+ * in opens it, or deletes it.
  * Mount with `key={pin.id}`.
  */
 export function PinEditor({
@@ -49,6 +50,7 @@ export function PinEditor({
 }: PinEditorProps) {
   const broken = isBrokenPin(pin, titleOf);
   const [label, setLabel] = useState(pin.label ?? '');
+  const [ignoreScrollZoom, setIgnoreScrollZoom] = useState(pin.ignoreScrollZoom === true);
   const [retargeting, setRetargeting] = useState(broken);
   const action = useActionError();
   const autosave = useAutosave(async (value: string) => {
@@ -109,6 +111,20 @@ export function PinEditor({
               }}
             />
           </div>
+          {isLinkRef(pin.target) && (
+            <label className="pin-editor-check" title="Scrolling in past the closest zoom won’t open this pin">
+              <input
+                type="checkbox"
+                checked={ignoreScrollZoom}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setIgnoreScrollZoom(checked);
+                  action.run(() => updatePin(pin.id, { ignoreScrollZoom: checked ? true : undefined }));
+                }}
+              />
+              Ignore scroll wheel zoom
+            </label>
+          )}
           <div className="pin-editor-buttons">
             <button type="button" className="small-button" onClick={() => setRetargeting(true)}>
               Change target

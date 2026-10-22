@@ -235,6 +235,15 @@
   outline: 3px solid rgb(47 111 223 / 0.45);
 }
 
+/* The pin that scrolling in further will open. */
+.map-pin-zoom-target {
+  z-index: 1;
+}
+
+.map-pin-zoom-target .map-pin-marker {
+  outline: 4px solid rgb(47 111 223 / 0.6);
+}
+
 /* Map pins lead into another map. */
 .map-pin-map .map-pin-marker {
   border-radius: 4px;
@@ -493,6 +502,13 @@
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.pin-editor-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
 }
 
 .pin-editor-buttons {

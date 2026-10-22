@@ -84,6 +84,7 @@ export interface Pin {
   y: number;
   target: LinkRef | UrlTarget;
   label?: string;
+  ignoreScrollZoom?: true;
 }
 
 export interface Image {
@@ -267,7 +268,8 @@ function isPin(value: unknown): value is Pin {
     isPercentage(value.x) &&
     isPercentage(value.y) &&
     (isRecordTarget || isUrlTarget) &&
-    isOptionalString(value.label)
+    isOptionalString(value.label) &&
+    (value.ignoreScrollZoom === undefined || value.ignoreScrollZoom === true)
   );
 }
 
@@ -304,7 +306,7 @@ function cleanMap({ id, campaignId, title, imageBlobId, primaryParentMapId, crea
   return map;
 }
 
-function cleanPin({ id, mapId, x, y, target, label }: Pin): Pin {
+function cleanPin({ id, mapId, x, y, target, label, ignoreScrollZoom }: Pin): Pin {
   const pin: Pin = {
     id,
     mapId,
@@ -313,6 +315,7 @@ function cleanPin({ id, mapId, x, y, target, label }: Pin): Pin {
     target: target.kind === 'url' ? { kind: 'url', url: target.url } : { kind: target.kind, id: target.id },
   };
   if (label !== undefined) pin.label = label;
+  if (ignoreScrollZoom) pin.ignoreScrollZoom = true;
   return pin;
 }
 

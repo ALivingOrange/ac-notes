@@ -30,7 +30,7 @@ function byId(a: { id: string }, b: { id: string }): number {
 
 /**
  * A small campaign that uses every optional property: an active session, a
- * map with a parent, a URL pin, a pin label, link fields, and text that needs
+ * map with a parent, a URL pin, a pin label, a pin that ignores scroll zoom, link fields, and text that needs
  * escaping in Postgres arrays. Records are sorted by id, as in the app's
  * backups and the server's.
  */
@@ -107,7 +107,7 @@ function unsortedBackup(): CampaignBackup {
     ],
     pins: [
       { id: randomUUID(), mapId: world, x: 40, y: 60, target: { kind: 'map', id: city }, label: 'The city' },
-      { id: randomUUID(), mapId: city, x: 12.5, y: 99.99, target: { kind: 'note', id: npc } },
+      { id: randomUUID(), mapId: city, x: 12.5, y: 99.99, target: { kind: 'note', id: npc }, ignoreScrollZoom: true },
       { id: randomUUID(), mapId: city, x: 0, y: 100, target: { kind: 'url', url: 'https://example.com/' } },
     ],
     images: [

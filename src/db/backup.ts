@@ -238,7 +238,8 @@ function isPin(value: unknown): value is Pin {
     isPercentage(value.x) &&
     isPercentage(value.y) &&
     (isRecordTarget || isUrlTarget) &&
-    isOptionalString(value.label)
+    isOptionalString(value.label) &&
+    (value.ignoreScrollZoom === undefined || value.ignoreScrollZoom === true)
   );
 }
 

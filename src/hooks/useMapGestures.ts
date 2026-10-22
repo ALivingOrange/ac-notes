@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import {
   clampView,
   fitView,
+  isZoomedIn,
   isZoomedOut,
   minScale,
   panBy,
@@ -15,11 +16,27 @@ import type { LoadedImage } from './useMapImage';
 /** A pointer has to move this far (in pixels) before a press counts as a drag instead of a click. */
 const DRAG_THRESHOLD_PX = 4;
 
-/** How much scrolling (in pixels) past the minimum zoom it takes to zoom out to the parent map. */
-const ZOOM_OUT_SCROLL_PX = 300;
+/** How much scrolling (in pixels) past the minimum or maximum zoom it takes to zoom out, or into a pin. */
+const OVERSCROLL_PX = 300;
 
 /** A pause this long (ms) between wheel events starts a new scroll gesture. */
 const WHEEL_GESTURE_GAP_MS = 400;
+
+/** Scrolling past the zoom limits, on the way to zooming out of the map or into one of its pins. */
+export interface Overscroll {
+  direction: 'in' | 'out';
+  /** 0–1: how close the scroll is to going there. */
+  progress: number;
+  /** Zooming in: the pin it would open. */
+  target?: ZoomInTarget;
+}
+
+/** A pin that scrolling in past the maximum zoom would open. */
+export interface ZoomInTarget {
+  pinId: string;
+  /** Where the pin is drawn, in viewport pixels. */
+  at: Point;
+}
 
 /** A press on the map that hasn't been released yet. */
 export interface Gesture {
@@ -36,6 +53,19 @@ export interface DragStep {
   point: Point;
   dx: number;
   dy: number;
+}
+
+/** Scrolling past a zoom limit so far in this gesture. */
+interface WheelState {
+  /** Pixels scrolled past the limit. */
+  amount: number;
+  direction?: 'in' | 'out';
+  /** Zooming in: the pin it would open. */
+  pinId?: string;
+  /** When the last wheel event came. */
+  lastTime: number;
+  /** Clears the overscroll once the scrolling stops. */
+  resetTimer: number;
 }
 
 function pointIn(element: Element, event: { clientX: number; clientY: number }): Point {
@@ -56,18 +86,30 @@ interface MapGestureOptions {
   restoredView?: View;
   /** Called after scrolling out past the minimum zoom. Undefined when there is nothing to zoom out to. */
   onZoomOut?: () => void;
+  /**
+   * The pin to open when scrolling in past the maximum zoom with the mouse at
+   * `point` (a viewport point) while the map is drawn with `view`, if any.
+   * Undefined when scrolling in never opens a pin.
+   */
+  findZoomInTarget?: (point: Point, view: View) => ZoomInTarget | undefined;
+  /** Called with the pin after scrolling in past the maximum zoom. */
+  onZoomIn?: (pinId: string) => void;
 }
 
 /**
  * The map's viewport: its size, the view (pan and zoom) of the image in it,
  * wheel zoom, and telling clicks from drags. The math is in lib/mapView.ts.
  *
+ * Scrolling past the zoom limits builds up `overscroll`: out past the minimum
+ * zoom it ends in `onZoomOut`, in past the maximum it ends in `onZoomIn`
+ * with the pin nearest the mouse (see `findZoomInTarget`).
+ *
  * Every press is either a click or a drag, never both: `startGesture` on
  * pointer down, `moveGesture` on move (it returns a step only once the press
  * has moved past a few pixels), `endGesture` on release, whose `dragging`
  * says which it was. Attach `viewportRef` to the element the map is drawn in.
  */
-export function useMapGestures({ image, restoredView, onZoomOut }: MapGestureOptions) {
+export function useMapGestures({ image, restoredView, onZoomOut, findZoomInTarget, onZoomIn }: MapGestureOptions) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<Size>();
   /** The viewport's top-left corner on screen, in client pixels. */
@@ -76,8 +118,7 @@ export function useMapGestures({ image, restoredView, onZoomOut }: MapGestureOpt
   // The latest view, for event listeners and the map page (see MapViewerHandle).
   const viewRef = useRef(view);
   const gestureRef = useRef<Gesture | undefined>(undefined);
-  /** 0–1: how close a scroll past the minimum zoom is to zooming out. */
-  const [overscroll, setOverscroll] = useState(0);
+  const [overscroll, setOverscroll] = useState<Overscroll>();
 
   /** Every view change goes through here, so event listeners can read the latest view from the ref. */
   function updateView(change: (current: View, viewport: Size) => View) {
@@ -113,46 +154,70 @@ export function useMapGestures({ image, restoredView, onZoomOut }: MapGestureOpt
   }, [image, restoredView]);
 
   // Wheel zoom. Attached by hand because React's wheel listener can't call preventDefault.
-  const wheelStateRef = useRef({ overscroll: 0, lastTime: 0, resetTimer: 0 });
-  const onZoomOutRef = useRef(onZoomOut);
+  const wheelStateRef = useRef<WheelState>({ amount: 0, lastTime: 0, resetTimer: 0 });
+  // The latest callbacks, so the listener isn't re-attached on every render.
+  const callbacksRef = useRef({ onZoomOut, findZoomInTarget, onZoomIn });
   useEffect(() => {
-    onZoomOutRef.current = onZoomOut;
+    callbacksRef.current = { onZoomOut, findZoomInTarget, onZoomIn };
   });
   useEffect(() => {
     const element = viewportRef.current;
     if (!element || !viewport) return;
     const state = wheelStateRef.current;
 
+    function resetOverscroll() {
+      window.clearTimeout(state.resetTimer);
+      state.amount = 0;
+      state.direction = undefined;
+      state.pinId = undefined;
+      setOverscroll(undefined);
+    }
+
+    /** Adds `pixels` of scrolling past a zoom limit; returns true once there has been enough to go. */
+    function buildOverscroll(pixels: number, direction: 'in' | 'out', target?: ZoomInTarget): boolean {
+      // Turning around, or moving the mouse to another pin, starts over.
+      if (state.direction !== direction || state.pinId !== target?.pinId) state.amount = 0;
+      state.direction = direction;
+      state.pinId = target?.pinId;
+      state.amount += pixels;
+      window.clearTimeout(state.resetTimer);
+      if (state.amount >= OVERSCROLL_PX) {
+        resetOverscroll();
+        return true;
+      }
+      setOverscroll({ direction, progress: state.amount / OVERSCROLL_PX, target });
+      state.resetTimer = window.setTimeout(resetOverscroll, WHEEL_GESTURE_GAP_MS);
+      return false;
+    }
+
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
       const current = viewRef.current;
       if (!current || !viewport) return;
-      if (event.timeStamp - state.lastTime > WHEEL_GESTURE_GAP_MS) state.overscroll = 0;
+      if (event.timeStamp - state.lastTime > WHEEL_GESTURE_GAP_MS) state.amount = 0;
       state.lastTime = event.timeStamp;
 
+      const { onZoomOut, findZoomInTarget, onZoomIn } = callbacksRef.current;
       const delta = wheelPixels(event, viewport.height);
+      const anchor = pointIn(element, event);
       if (delta > 0 && isZoomedOut(current, viewport, image)) {
         // Scrolling out past the minimum zoom: build up towards zooming out to the parent.
-        if (!onZoomOutRef.current) return;
-        state.overscroll += delta;
-        window.clearTimeout(state.resetTimer);
-        if (state.overscroll >= ZOOM_OUT_SCROLL_PX) {
-          state.overscroll = 0;
-          setOverscroll(0);
-          onZoomOutRef.current();
+        if (!onZoomOut) return;
+        if (buildOverscroll(delta, 'out')) onZoomOut();
+        return;
+      }
+      if (delta < 0 && isZoomedIn(current, viewport, image)) {
+        // Scrolling in past the maximum zoom: build up towards opening the pin nearest the mouse.
+        const target = findZoomInTarget?.(anchor, current);
+        if (!target || !onZoomIn) {
+          resetOverscroll();
           return;
         }
-        setOverscroll(state.overscroll / ZOOM_OUT_SCROLL_PX);
-        state.resetTimer = window.setTimeout(() => {
-          state.overscroll = 0;
-          setOverscroll(0);
-        }, WHEEL_GESTURE_GAP_MS);
+        if (buildOverscroll(-delta, 'in', target)) onZoomIn(target.pinId);
         return;
       }
 
-      state.overscroll = 0;
-      setOverscroll(0);
-      const anchor = pointIn(element, event);
+      resetOverscroll();
       const next = zoomAt(current, Math.exp(-delta * 0.0015), anchor, viewport, image);
       viewRef.current = next;
       setView(next);

@@ -198,11 +198,13 @@ describe('backing up and restoring', () => {
   it('stores records in real columns', async () => {
     const backup = makeBackup();
     await put(backup.campaign.id, backupToZip(backup));
-    const pins = await pool.query('SELECT x, y, target_kind, target_url, label FROM pins ORDER BY x');
+    const pins = await pool.query(
+      'SELECT x, y, target_kind, target_url, label, ignore_scroll_zoom FROM pins ORDER BY x',
+    );
     expect(pins.rows).toEqual([
-      { x: 0, y: 100, target_kind: 'url', target_url: 'https://example.com/', label: null },
-      { x: 12.5, y: 99.99, target_kind: 'note', target_url: null, label: null },
-      { x: 40, y: 60, target_kind: 'map', target_url: null, label: 'The city' },
+      { x: 0, y: 100, target_kind: 'url', target_url: 'https://example.com/', label: null, ignore_scroll_zoom: false },
+      { x: 12.5, y: 99.99, target_kind: 'note', target_url: null, label: null, ignore_scroll_zoom: true },
+      { x: 40, y: 60, target_kind: 'map', target_url: null, label: 'The city', ignore_scroll_zoom: false },
     ]);
     const notes = await pool.query("SELECT title, fields->>'status' AS status FROM notes WHERE template = 'npc'");
     expect(notes.rows).toEqual([{ title: 'Volo', status: 'alive' }]);
@@ -444,7 +446,7 @@ describe('migrations', () => {
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(2);
+    expect(SCHEMA_VERSION).toBe(3);
     expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
     const columns = await pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'notes' AND column_name = 'owner_id'",
@@ -453,6 +455,20 @@ describe('migrations', () => {
     // The new tables work.
     const fresh = await newKey();
     expect((await put(sampleId, sampleCampaignZip(), fresh)).status).toBe(200);
+  });
+
+  it('adds the ignore scroll zoom flag to pins stored before it', async () => {
+    await put(sampleId, sampleCampaignZip());
+    // Back to version 2, which had no such column.
+    await pool.query('ALTER TABLE pins DROP COLUMN ignore_scroll_zoom');
+    await pool.query('UPDATE schema_version SET version = 2');
+
+    await migrate(pool);
+
+    expect(await schemaVersion()).toBe(SCHEMA_VERSION);
+    const flags = await pool.query('SELECT DISTINCT ignore_scroll_zoom FROM pins');
+    expect(flags.rows).toEqual([{ ignore_scroll_zoom: false }]);
+    expect(await countRows()).toMatchObject({ pins: 9 });
   });
 
   it('can run again without changing stored data', async () => {

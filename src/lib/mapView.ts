@@ -119,6 +119,34 @@ export function isZoomedOut(view: View, viewport: Size, image: Size): boolean {
   return view.scale <= minScale(viewport, image) * 1.0001;
 }
 
+export function isZoomedIn(view: View, viewport: Size, image: Size): boolean {
+  return view.scale >= maxScale(viewport, image) * 0.9999;
+}
+
+/**
+ * Of the pins (in percent), the one drawn nearest `point` (a viewport point),
+ * if it is at most `maxDistance` pixels away. A tie goes to the earlier pin.
+ */
+export function nearestPinWithin<T extends Point>(
+  pins: readonly T[],
+  point: Point,
+  image: Size,
+  view: View,
+  maxDistance: number,
+): T | undefined {
+  let nearest: T | undefined;
+  let nearestDistance = Infinity;
+  for (const pin of pins) {
+    const at = percentToViewport(pin, image, view);
+    const distance = Math.hypot(at.x - point.x, at.y - point.y);
+    if (distance <= maxDistance && distance < nearestDistance) {
+      nearest = pin;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 /** Moves the view by a drag of (dx, dy) pixels. */
 export function panBy(view: View, dx: number, dy: number, viewport: Size, image: Size): View {
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, viewport, image);

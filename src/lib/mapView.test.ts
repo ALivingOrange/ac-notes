@@ -3,8 +3,11 @@ import {
   clampView,
   fitView,
   FIT_PADDING_PX,
+  isZoomedIn,
   isZoomedOut,
+  maxScale,
   minScale,
+  nearestPinWithin,
   panBy,
   percentToPixel,
   percentToViewport,
@@ -112,5 +115,37 @@ describe('pan and zoom', () => {
   it('centers the image along an axis where it is smaller than the viewport', () => {
     const view = clampView({ x: 0, y: 0, scale: minScale(viewport, image) }, viewport, image);
     expect(view.y + (image.height * view.scale) / 2).toBeCloseTo(viewport.height / 2);
+  });
+});
+
+describe('zooming in on a pin', () => {
+  const viewport = { width: 1000, height: 800 };
+  const image = { width: 2000, height: 1000 };
+  const view = { x: 0, y: 0, scale: 0.5 }; // the image is drawn 1000 × 500
+
+  it('picks the pin drawn nearest the point, within the range', () => {
+    const pins = [
+      { id: 'far', x: 90, y: 90 },
+      { id: 'near', x: 52, y: 50 }, // drawn at (520, 250)
+      { id: 'nearer', x: 49, y: 50 }, // drawn at (490, 250)
+    ];
+    expect(nearestPinWithin(pins, { x: 500, y: 250 }, image, view, 50)?.id).toBe('nearer');
+    expect(nearestPinWithin(pins, { x: 500, y: 400 }, image, view, 50)).toBeUndefined();
+  });
+
+  it('gives a tie to the earlier pin, whatever the distance', () => {
+    const pins = [
+      { id: 'left', x: 49, y: 50 },
+      { id: 'right', x: 51, y: 50 },
+    ];
+    expect(nearestPinWithin(pins, { x: 500, y: 250 }, image, view, 10)?.id).toBe('left');
+    expect(nearestPinWithin([...pins].reverse(), { x: 500, y: 250 }, image, view, 10)?.id).toBe('right');
+  });
+
+  it('knows when the map is zoomed all the way in', () => {
+    const zoomedIn = zoomAt(fitView(viewport, image), 1000, { x: 500, y: 400 }, viewport, image);
+    expect(zoomedIn.scale).toBeCloseTo(maxScale(viewport, image));
+    expect(isZoomedIn(zoomedIn, viewport, image)).toBe(true);
+    expect(isZoomedIn(fitView(viewport, image), viewport, image)).toBe(false);
   });
 });
