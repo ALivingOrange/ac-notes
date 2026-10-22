@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent, type MouseEv
 export interface HoveredLink extends LinkRef {
   /** Where the link is on screen, for placing the preview next to it. */
   rect: DOMRect;
+  /** The link's element. */
+  element: HTMLElement;
 }
 
 /**
@@ -34,7 +36,7 @@ export function useLinkHover(delayMs = 350) {
         : undefined;
     if (!link || !ref) return;
     currentLinkRef.current = link;
-    timerRef.current = window.setTimeout(() => setHovered({ ...ref, rect: link.getBoundingClientRect() }), delayMs);
+    timerRef.current = window.setTimeout(() => setHovered({ ...ref, rect: link.getBoundingClientRect(), element: link }), delayMs);
   }
 
   function leave(next: EventTarget | null) {

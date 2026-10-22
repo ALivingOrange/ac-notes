@@ -108,7 +108,8 @@ export interface MapViewerProps {
  * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
  * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
  * broken, or set to ignore scroll wheel zoom. Scrolling in on a map pin's open
- * bubble enters its map at any zoom. The Maps setting turns all of these off.
+ * bubble enters its map at any zoom, and on a note pin showing its preview
+ * opens its note. The Maps setting turns all of these off.
  */
 export function MapViewer({
   map,
@@ -151,6 +152,8 @@ export function MapViewer({
     return transition?.from.kind === 'note' && transition.mapView?.mapId === map.id ? transition.mapView.view : undefined;
   });
   const settings = useSettings();
+  const { hovered, handlers: hoverHandlers } = useLinkHover();
+  const hoveredNote = hovered?.kind === 'note' && !dragged && !popover ? notesById.get(hovered.id) : undefined;
   const {
     viewportRef,
     viewport,
@@ -169,11 +172,10 @@ export function MapViewer({
     // Scrolling past the zoom limits only zooms when the Maps setting is off.
     onZoomOut: settings.maps.scrollNavigation ? onZoomOut : undefined,
     findZoomInTarget: settings.maps.scrollNavigation ? findZoomInTarget : undefined,
-    openOnScrollPinId: settings.maps.scrollNavigation ? hoveredBubblePinId() : undefined,
+    openOnScrollPinId: settings.maps.scrollNavigation ? (hoveredBubblePinId() ?? previewedNotePinId()) : undefined,
     onZoomIn: zoomIntoPin,
   });
   const action = useActionError();
-  const { hovered, handlers: hoverHandlers } = useLinkHover();
   const zoomOutKeys = settings.shortcuts.zoomOut;
 
   useEffect(() => clearMapTransition(), []);
@@ -278,6 +280,12 @@ export function MapViewer({
     if (leaving || popover || dragged) return undefined;
     // A bubble that is landing or shrinking away isn't under the mouse.
     return bubbleStage === undefined || bubbleStage === 'staying' ? bubblePinId : undefined;
+  }
+
+  /** The note pin showing its preview because the mouse rests on it, if any: scrolling in opens its note at once. */
+  function previewedNotePinId() {
+    if (leaving || !hoveredNote) return undefined;
+    return hovered?.element.dataset.pinId;
   }
 
   /** The pin that scrolling in at `point` would follow. */
@@ -447,7 +455,6 @@ export function MapViewer({
     return { x: point.x + viewportAt.x - ghost.viewportAt.x, y: point.y + viewportAt.y - ghost.viewportAt.y };
   }
 
-  const hoveredNote = hovered?.kind === 'note' && !dragged && !popover ? notesById.get(hovered.id) : undefined;
   const parentImage = parent?.image;
 
   return (
@@ -512,6 +519,7 @@ export function MapViewer({
                         className={className}
                         style={pinStyle(pinPosition(pin))}
                         data-note-id={kind === 'note' && isLinkRef(pin.target) ? pin.target.id : undefined}
+                        data-pin-id={pin.id}
                         aria-label={broken ? `${label}, broken pin` : `${label}, ${kind === 'url' ? 'web link' : kind}`}
                         title={broken ? 'Click to fix' : undefined}
                         onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
