@@ -107,7 +107,8 @@ export interface MapViewerProps {
  * else. Clicking outside the image, the zoom-out shortcut (Escape by default),
  * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
  * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
- * broken, or set to ignore scroll wheel zoom.
+ * broken, or set to ignore scroll wheel zoom. The Maps setting turns both
+ * scrolling ways off.
  */
 export function MapViewer({
   map,
@@ -149,6 +150,7 @@ export function MapViewer({
     const transition = peekMapTransition({ kind: 'map', id: map.id });
     return transition?.from.kind === 'note' && transition.mapView?.mapId === map.id ? transition.mapView.view : undefined;
   });
+  const settings = useSettings();
   const {
     viewportRef,
     viewport,
@@ -161,10 +163,17 @@ export function MapViewer({
     endGesture,
     panWithGesture,
     gesturePinId,
-  } = useMapGestures({ image, restoredView, onZoomOut, findZoomInTarget, onZoomIn: zoomIntoPin });
+  } = useMapGestures({
+    image,
+    restoredView,
+    // Scrolling past the zoom limits only zooms when the Maps setting is off.
+    onZoomOut: settings.maps.scrollNavigation ? onZoomOut : undefined,
+    findZoomInTarget: settings.maps.scrollNavigation ? findZoomInTarget : undefined,
+    onZoomIn: zoomIntoPin,
+  });
   const action = useActionError();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
-  const zoomOutKeys = useSettings().shortcuts.zoomOut;
+  const zoomOutKeys = settings.shortcuts.zoomOut;
 
   useEffect(() => clearMapTransition(), []);
   useEffect(() => () => window.clearTimeout(bubbleTimerRef.current), []);

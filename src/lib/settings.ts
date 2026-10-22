@@ -10,6 +10,26 @@ import { readShortcutSettings, type ShortcutSettings } from './shortcuts';
 
 export interface Settings {
   shortcuts: ShortcutSettings;
+  maps: MapSettings;
+}
+
+export interface MapSettings {
+  /**
+   * Scrolling past the zoom limits goes somewhere: out past the farthest zoom
+   * to the map above, in past the closest zoom to the pin nearest the mouse.
+   * When false, scrolling only zooms.
+   */
+  scrollNavigation: boolean;
+}
+
+export const DEFAULT_MAP_SETTINGS: MapSettings = { scrollNavigation: true };
+
+function readMapSettings(value: unknown): MapSettings {
+  const stored = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  return {
+    scrollNavigation:
+      typeof stored.scrollNavigation === 'boolean' ? stored.scrollNavigation : DEFAULT_MAP_SETTINGS.scrollNavigation,
+  };
 }
 
 const SETTINGS_PREFERENCE = 'settings';
@@ -23,7 +43,7 @@ export function readSettings(json: string | undefined): Settings {
     stored = {};
   }
   const sections = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {};
-  return { shortcuts: readShortcutSettings(sections.shortcuts) };
+  return { shortcuts: readShortcutSettings(sections.shortcuts), maps: readMapSettings(sections.maps) };
 }
 
 // The current settings, kept so useSyncExternalStore gets the same object until they change.

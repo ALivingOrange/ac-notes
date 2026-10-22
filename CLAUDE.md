@@ -87,6 +87,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   each action has zero or more bindings (`KeyboardEvent.code` + Ctrl/Alt/Shift; Ctrl also matches Cmd). A binding
   another action has is refused, never moved. Bindings without Ctrl/Alt don't fire while typing in a field.
   Keys inside lists and dialogs (arrows, Enter, Esc to close, number keys to pick a template) stay fixed.
+- Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
+  (see Map navigation). Off, scrolling only zooms.
 
 ## Obsidian import
 - `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
@@ -147,7 +149,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Zoom-out triggers: the zoom-out shortcut (Escape by default), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
 - Zoom-in by scrolling mirrors it: scrolling in past maximum zoom opens the pin nearest the mouse (within 100px;
   ties go to the pin drawn first). Web-link pins, broken pins, and pins with "Ignore scroll wheel zoom" (set in the
-  right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`).
+  right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`); the Maps setting turns both off.
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
 
 ## Working rules for Claude

@@ -2,6 +2,13 @@
    Settings page (its layout and sections are shared with the campaign page)
    --------------------------------------------------------------------------- */
 
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
 .shortcut-table {
   width: 100%;
   border-collapse: collapse;
