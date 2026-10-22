@@ -4,8 +4,10 @@ import { recordRecentNote } from '../../db/campaigns';
 import { getNote } from '../../db/notes';
 import type { Note, Pin } from '../../db/schema';
 import type { NoteLookup } from '../../hooks/useCampaignData';
+import { OVERSCROLL_PX, WHEEL_GESTURE_GAP_MS, wheelPixels } from '../../hooks/useMapGestures';
 import { useMapImage } from '../../hooks/useMapImage';
 import { usePanelOpen } from '../../hooks/usePreference';
+import { useSettings } from '../../hooks/useSettings';
 import { locationIdOfNote } from '../../lib/automation';
 import {
   clearMapTransition,
@@ -33,6 +35,18 @@ interface NotePageProps {
   lookup: NoteLookup;
   favoriteNoteIds: readonly string[];
   activeSessionId: string | undefined;
+}
+
+/** True if scrolling down at `target` would still scroll it or something around it, up to and including `scroller`. */
+function canScrollDown(target: EventTarget | null, scroller: HTMLElement): boolean {
+  let element = target instanceof Element ? target : null;
+  while (element && scroller.contains(element)) {
+    const overflowY = getComputedStyle(element).overflowY;
+    const scrolls = overflowY === 'auto' || overflowY === 'scroll';
+    if (scrolls && element.scrollHeight - element.scrollTop - element.clientHeight > 1) return true;
+    element = element.parentElement;
+  }
+  return false;
 }
 
 /** Mount with `key={noteId}`. */
@@ -151,6 +165,10 @@ interface NoteOverMapProps {
  * A note opened from a map pin: the note pops up as a card out of the pin,
  * over its map, which stays where it was on screen, blurred. Clicking the
  * blurred border shrinks the note back into the pin and goes back to the map.
+ * So does scrolling down past the end of the note, like scrolling out past a
+ * map's farthest zoom (unless the Maps setting is off). The scroll that reaches
+ * the end doesn't count: going on needs a pause, so reading to the end never
+ * leaves by accident.
  */
 function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   const image = useMapImage(pin.mapId);
@@ -161,6 +179,10 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   /** Where the pin is, in the card's own pixels: the card grows out of it and shrinks back into it. */
   const [cardOrigin, setCardOrigin] = useState<Point>();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  /** 0–1: how close scrolling past the end of the note is to going back to the map. */
+  const [overscroll, setOverscroll] = useState(0);
+  const scrollNavigation = useSettings().maps.scrollNavigation;
 
   /** The pin's position relative to the card, or undefined if it isn't known. */
   function pinInCard(): Point | undefined {
@@ -200,6 +222,62 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
     window.setTimeout(() => openMap(pin.mapId), LEAVE_ANIMATION_MS);
   }
 
+  // The latest zoomOut, so the wheel listener isn't re-attached on every render.
+  const zoomOutRef = useRef(zoomOut);
+  useEffect(() => {
+    zoomOutRef.current = zoomOut;
+  });
+
+  // Scrolling down past the end of the note builds up towards going back to the map.
+  // Attached by hand because React's wheel listener can't call preventDefault.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || !scrollNavigation) return;
+    let amount = 0;
+    let lastTime = 0;
+    /** Set once this scroll gesture has scrolled the note, so it stops at the end instead of going on. */
+    let scrolledNote = false;
+    let resetTimer = 0;
+
+    function reset() {
+      window.clearTimeout(resetTimer);
+      amount = 0;
+      setOverscroll(0);
+    }
+
+    const handleWheel = (event: WheelEvent) => {
+      if (event.timeStamp - lastTime > WHEEL_GESTURE_GAP_MS) {
+        amount = 0;
+        scrolledNote = false;
+      }
+      lastTime = event.timeStamp;
+      const delta = wheelPixels(event, scroller.clientHeight);
+      if (delta === 0) return;
+      if (delta < 0 || canScrollDown(event.target, scroller)) {
+        scrolledNote = true;
+        if (amount > 0) reset();
+        return;
+      }
+      event.preventDefault();
+      if (scrolledNote) return;
+      amount += delta;
+      window.clearTimeout(resetTimer);
+      if (amount >= OVERSCROLL_PX) {
+        // The card stays shrunk; popping back into the pin starts from there.
+        zoomOutRef.current();
+        return;
+      }
+      setOverscroll(amount / OVERSCROLL_PX);
+      resetTimer = window.setTimeout(reset, WHEEL_GESTURE_GAP_MS);
+    };
+
+    scroller.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      scroller.removeEventListener('wheel', handleWheel);
+      window.clearTimeout(resetTimer);
+    };
+  }, [scrollNavigation]);
+
   let cardClass = 'note-over-map-card';
   if (leaving) cardClass += ' note-popping-out';
   else if (entering) cardClass += ' note-popping-in';
@@ -208,6 +286,7 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
     <div className="note-over-map">
       {image && <MapBackdrop image={image} center={pin} sameAs={mapView} />}
       <div
+        ref={scrollerRef}
         className="note-over-map-scroll"
         onPointerDown={(event) => {
           pressedBorderRef.current = event.target === event.currentTarget;
@@ -220,7 +299,11 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
           <div
             ref={cardRef}
             className={cardClass}
-            style={cardOrigin && { transformOrigin: `${cardOrigin.x}px ${cardOrigin.y}px` }}
+            style={{
+              transformOrigin: cardOrigin && `${cardOrigin.x}px ${cardOrigin.y}px`,
+              // Shrinks towards the pin as scrolling past the end builds up, like the map does.
+              transform: overscroll > 0 ? `scale(${1 - overscroll * 0.12})` : undefined,
+            }}
             onAnimationEnd={() => setEntering(false)}
           >
             {children}

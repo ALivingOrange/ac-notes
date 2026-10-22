@@ -17,7 +17,9 @@ export interface MapSettings {
   /**
    * Scrolling past the zoom limits goes somewhere: out past the farthest zoom
    * to the map above, in past the closest zoom to the pin nearest the mouse.
-   * When false, scrolling only zooms.
+   * Also: scrolling in on a pin showing its preview opens it, and scrolling
+   * down past the end of a note opened from a pin goes back to its map.
+   * When false, scrolling only zooms (and a note only scrolls).
    */
   scrollNavigation: boolean;
 }

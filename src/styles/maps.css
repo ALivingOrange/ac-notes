@@ -830,6 +830,7 @@
   border-radius: 8px;
   box-shadow: 0 6px 28px rgb(0 0 0 / 0.35);
   cursor: auto;
+  transition: transform 120ms ease-out;
   /* Without a pin position: pop up from about the middle of the screen, not the middle of a long note. */
   transform-origin: 50% 35vh;
 }

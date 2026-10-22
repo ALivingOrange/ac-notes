@@ -17,10 +17,10 @@ import type { LoadedImage } from './useMapImage';
 const DRAG_THRESHOLD_PX = 4;
 
 /** How much scrolling (in pixels) past the minimum or maximum zoom it takes to zoom out, or into a pin. */
-const OVERSCROLL_PX = 300;
+export const OVERSCROLL_PX = 300;
 
 /** A pause this long (ms) between wheel events starts a new scroll gesture. */
-const WHEEL_GESTURE_GAP_MS = 400;
+export const WHEEL_GESTURE_GAP_MS = 400;
 
 /** Scrolling past the zoom limits, on the way to zooming out of the map or into one of its pins. */
 export interface Overscroll {
@@ -74,7 +74,7 @@ function pointIn(element: Element, event: { clientX: number; clientY: number }):
 }
 
 /** Wheel deltas come in pixels, lines, or pages depending on the device. */
-function wheelPixels(event: WheelEvent, pageHeight: number): number {
+export function wheelPixels(event: WheelEvent, pageHeight: number): number {
   if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 16;
   if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * pageHeight;
   return event.deltaY;
@@ -94,7 +94,8 @@ interface MapGestureOptions {
   findZoomInTarget?: (point: Point, view: View) => ZoomInTarget | undefined;
   /**
    * A pin that any scroll in opens at once, at any zoom (a map pin opened
-   * into its bubble). Undefined when there is none, or scrolling never opens pins.
+   * into its bubble, or a note pin showing its preview). Undefined when there
+   * is none, or scrolling never opens pins.
    */
   openOnScrollPinId?: string;
   /** Called with the pin after scrolling in past the maximum zoom, or on `openOnScrollPinId`. */
