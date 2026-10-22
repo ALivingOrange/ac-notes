@@ -4,7 +4,7 @@ import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type Te
 import { useActionError } from '../../hooks/useActionError';
 import { useLinkHover } from '../../hooks/useLinkHover';
 import { useMapGestures } from '../../hooks/useMapGestures';
-import { useMapImage, type LoadedImage } from '../../hooks/useMapImage';
+import { preloadMapImage, useMapImage, type LoadedImage } from '../../hooks/useMapImage';
 import { useSettings } from '../../hooks/useSettings';
 import { isTyping } from '../../lib/isTyping';
 import type { LinkOption } from '../../lib/linkOptions';
@@ -23,6 +23,7 @@ import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
+import { MapPinBubble } from './MapPinBubble';
 import { NotePreview } from '../notes/NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch } from './TargetSearch';
@@ -30,6 +31,9 @@ import { TargetSearch } from './TargetSearch';
 // Keep in sync with .pin-popover in styles/maps.css.
 const POPOVER_WIDTH_PX = 288;
 const POPOVER_HEIGHT_PX = 320;
+
+/** How long the mouse rests on a map pin before it opens into a peek at its map. */
+const BUBBLE_DELAY_MS = 200;
 
 /**
  * The map is on its way out: blurring in place while a note opened from one
@@ -94,6 +98,9 @@ export function MapViewer({
   const draggedPinRef = useRef(false);
   const [dragged, setDragged] = useState<{ pinId: string; at: Point }>();
   const [popover, setPopover] = useState<Popover>();
+  /** The map pin the mouse rests on, opened into a peek at its map (MapPinBubble). */
+  const [bubblePinId, setBubblePinId] = useState<string>();
+  const bubbleTimerRef = useRef<number | undefined>(undefined);
   const [entering, setEntering] = useState<MapTransition | undefined>(() =>
     prefersReducedMotion() ? undefined : peekMapTransition({ kind: 'map', id: map.id }),
   );
@@ -124,6 +131,7 @@ export function MapViewer({
   const zoomOutKeys = useSettings().shortcuts.zoomOut;
 
   useEffect(() => clearMapTransition(), []);
+  useEffect(() => () => window.clearTimeout(bubbleTimerRef.current), []);
 
   useImperativeHandle(ref, () => ({
     screenView() {
@@ -222,6 +230,17 @@ export function MapViewer({
   function followPin(pin: Pin) {
     setPopover(undefined);
     onFollowPin(pin);
+  }
+
+  function openBubbleSoon(pinId: string, mapId: string) {
+    window.clearTimeout(bubbleTimerRef.current);
+    void preloadMapImage(mapId); // so the bubble, and the zoom in if the pin is clicked, show it at once
+    bubbleTimerRef.current = window.setTimeout(() => setBubblePinId(pinId), BUBBLE_DELAY_MS);
+  }
+
+  function closeBubble() {
+    window.clearTimeout(bubbleTimerRef.current);
+    setBubblePinId(undefined);
   }
 
   // ---------------------------------------------------------------------------
@@ -331,15 +350,22 @@ export function MapViewer({
                   const broken = isBrokenPin(pin, titleOf);
                   const kind = broken ? 'broken' : isLinkRef(pin.target) ? pin.target.kind : 'url';
                   const label = pinLabel(pin, titleOf);
+                  const childMapId = kind === 'map' && isLinkRef(pin.target) ? pin.target.id : undefined;
+                  const bubbleOpen = childMapId !== undefined && bubblePinId === pin.id && !dragged && !popover;
+                  let className = `map-pin map-pin-${kind}`;
+                  if (dragged?.pinId === pin.id) className += ' map-pin-dragging';
+                  if (bubbleOpen) className += ' map-pin-open';
                   return (
                     <button
                       key={pin.id}
                       type="button"
-                      className={`map-pin map-pin-${kind}${dragged?.pinId === pin.id ? ' map-pin-dragging' : ''}`}
+                      className={className}
                       style={pinStyle(pinPosition(pin))}
                       data-note-id={kind === 'note' && isLinkRef(pin.target) ? pin.target.id : undefined}
                       aria-label={broken ? `${label}, broken pin` : `${label}, ${kind === 'url' ? 'web link' : kind}`}
-                      title={kind === 'map' ? `Zoom into ${label}` : broken ? 'Click to fix' : undefined}
+                      title={broken ? 'Click to fix' : undefined}
+                      onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
+                      onPointerLeave={childMapId ? closeBubble : undefined}
                       onPointerDown={(event) => handlePinPointerDown(event, pin)}
                       onPointerMove={handlePinPointerMove}
                       onPointerUp={(event) => action.run(() => handlePinPointerUp(event))}
@@ -354,6 +380,7 @@ export function MapViewer({
                       }}
                     >
                       <span className="map-pin-marker" aria-hidden="true" />
+                      {bubbleOpen && <MapPinBubble mapId={childMapId} />}
                       <span className="map-pin-label">{label}</span>
                     </button>
                   );

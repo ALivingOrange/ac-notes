@@ -294,6 +294,60 @@
   border-radius: 4px;
   background: rgb(255 255 255 / 0.88);
   color: #1f2933;
+  transition: transform 180ms ease-out;
+}
+
+/*
+ * A map pin the mouse rests on opens into a round peek at its map
+ * (MapPinBubble), centered on the marker, above the other pins. Its label
+ * moves down to sit under the bubble.
+ */
+.map-pin-open {
+  z-index: 1;
+}
+
+.map-pin-bubble {
+  position: absolute;
+  top: calc(9px - 72px);
+  left: calc(50% - 72px);
+  width: 144px;
+  height: 144px;
+  overflow: hidden;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #2e8b57;
+  box-shadow:
+    0 0 0 2px #2e8b57,
+    0 8px 24px rgb(0 0 0 / 0.45);
+  animation: map-pin-bubble-open 180ms ease-out;
+}
+
+.map-pin-bubble img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A soft shade around the inside edge, like looking through a lens. */
+.map-pin-bubble::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 14px rgb(0 0 0 / 0.35);
+}
+
+.map-pin-bubble + .map-pin-label {
+  transform: translateY(64px);
+}
+
+/* Grows out of the square marker. */
+@keyframes map-pin-bubble-open {
+  from {
+    transform: scale(0.125);
+    border-radius: 22%;
+  }
 }
 
 .map-hint {
@@ -563,7 +617,9 @@
   .map-layer .map-pins,
   .map-ghost,
   .map-backdrop,
-  .note-over-map-card {
+  .note-over-map-card,
+  .map-pin-bubble,
+  .map-pin-label {
     transition: none;
     animation: none;
   }
