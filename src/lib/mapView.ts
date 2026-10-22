@@ -26,7 +26,7 @@ export interface View {
 export const FIT_PADDING_PX = 48;
 
 /** How far past "fits the viewport" the user can zoom in. */
-export const MAX_ZOOM_FACTOR = 8;
+export const MAX_ZOOM_FACTOR = 4;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
