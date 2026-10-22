@@ -339,6 +339,48 @@
   box-shadow: inset 0 0 14px rgb(0 0 0 / 0.35);
 }
 
+/*
+ * Just zoomed out of its map: it swells outward, then shrinks away from
+ * there (or, if hovered, see MapViewer.tsx, eases back to its usual size).
+ */
+.map-pin-bubble-landing {
+  animation: map-pin-bubble-swell 180ms ease-out forwards;
+}
+
+.map-pin-bubble-staying {
+  animation: map-pin-bubble-settle 160ms ease-in-out;
+}
+
+.map-pin-bubble-closing {
+  animation: map-pin-bubble-close 200ms ease-in forwards;
+}
+
+.map-pin-bubble-closing + .map-pin-label {
+  transform: none;
+}
+
+@keyframes map-pin-bubble-swell {
+  to {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes map-pin-bubble-settle {
+  from {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes map-pin-bubble-close {
+  from {
+    transform: scale(1.1);
+  }
+  to {
+    transform: scale(0.125);
+    border-radius: 22%;
+  }
+}
+
 /* Pressed: gives a little, like a button. */
 .map-pin-open:active .map-pin-bubble {
   transform: scale(0.92);
@@ -512,6 +554,11 @@
   animation: map-enter-out 280ms ease-out;
 }
 
+/* Under a map shrinking into its pin's bubble (.map-ghost-window), which takes longer. */
+.map-entering-out-bubble {
+  animation-duration: 360ms;
+}
+
 /* Holds the map layer; only clipped while it zooms in through a bubble. */
 .map-frame {
   position: absolute;
@@ -573,6 +620,21 @@
   animation: map-reveal 360ms ease-in-out forwards;
 }
 
+/* Zooming out through a bubble: the same, backwards, on the old map (MapGhost). */
+.map-ghost-window,
+.map-ghost-content {
+  position: absolute;
+  inset: 0;
+}
+
+.map-ghost-window {
+  animation: map-reveal 360ms ease-in-out reverse forwards;
+}
+
+.map-ghost-content {
+  animation: map-enter-bubble 360ms ease-in-out reverse forwards;
+}
+
 /* Matches .map-pin-bubble's border, ring, and inner shade. */
 .map-reveal-ring {
   position: absolute;
@@ -584,6 +646,10 @@
     inset 0 0 14px rgb(0 0 0 / 0.35);
   pointer-events: none;
   animation: map-reveal-ring 360ms ease-in-out forwards;
+}
+
+.map-ghost .map-reveal-ring {
+  animation-direction: reverse;
 }
 
 /* The old map, over the new map's page, exactly where it was on screen. */
@@ -711,6 +777,8 @@
   .map-layer,
   .map-layer .map-pins,
   .map-ghost,
+  .map-ghost-window,
+  .map-ghost-content,
   .map-reveal-ring,
   .map-backdrop,
   .note-over-map-card,
