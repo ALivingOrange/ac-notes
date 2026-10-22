@@ -320,6 +320,7 @@
     0 0 0 2px #2e8b57,
     0 8px 24px rgb(0 0 0 / 0.45);
   animation: map-pin-bubble-open 180ms ease-out;
+  transition: transform 90ms ease-out;
 }
 
 .map-pin-bubble img {
@@ -336,6 +337,11 @@
   inset: 0;
   border-radius: 50%;
   box-shadow: inset 0 0 14px rgb(0 0 0 / 0.35);
+}
+
+/* Pressed: gives a little, like a button. */
+.map-pin-open:active .map-pin-bubble {
+  transform: scale(0.92);
 }
 
 .map-pin-bubble + .map-pin-label {
@@ -506,29 +512,78 @@
   animation: map-enter-out 280ms ease-out;
 }
 
+/* Holds the map layer; only clipped while it zooms in through a bubble. */
+.map-frame {
+  position: absolute;
+  inset: 0;
+}
+
 /*
- * Zooming in through a pin's bubble: the new map starts as the bubble (the
- * custom properties are set in MapViewer.tsx), grows into place, and its
- * circle widens to the whole viewport. Its pins weren't in the bubble, so
- * they fade in.
+ * Zooming in through a pin's bubble (the custom properties are set in
+ * MapViewer.tsx): the new map starts as the bubble and grows into place,
+ * seen through a window, above the old map, that starts as the bubble's
+ * circle and widens into a rounded rectangle past the viewport's edges. The
+ * bubble's border (.map-reveal-ring) rides its edge out. The pins weren't in
+ * the bubble, so they fade in.
  */
 @keyframes map-enter-bubble {
   from {
     transform: var(--bubble-from);
-    clip-path: var(--bubble-clip-from);
+  }
+}
+
+@keyframes map-reveal {
+  from {
+    clip-path: inset(
+      var(--reveal-top) var(--reveal-right) var(--reveal-bottom) var(--reveal-left) round var(--reveal-radius)
+    );
   }
   to {
-    transform: none;
-    clip-path: var(--bubble-clip-to);
+    clip-path: inset(-48px round 48px);
+  }
+}
+
+@keyframes map-reveal-ring {
+  from {
+    top: calc(var(--reveal-top) - 3px);
+    right: calc(var(--reveal-right) - 3px);
+    bottom: calc(var(--reveal-bottom) - 3px);
+    left: calc(var(--reveal-left) - 3px);
+    border-radius: calc(var(--reveal-radius) + 3px);
+  }
+  to {
+    top: -51px;
+    right: -51px;
+    bottom: -51px;
+    left: -51px;
+    border-radius: 51px;
   }
 }
 
 .map-entering-bubble {
-  animation: map-enter-bubble 320ms ease-in-out;
+  animation: map-enter-bubble 360ms ease-in-out;
 }
 
 .map-entering-bubble .map-pins {
-  animation: fade-in 320ms ease-in;
+  animation: fade-in 360ms ease-in;
+}
+
+.map-revealing {
+  z-index: 6;
+  animation: map-reveal 360ms ease-in-out forwards;
+}
+
+/* Matches .map-pin-bubble's border, ring, and inner shade. */
+.map-reveal-ring {
+  position: absolute;
+  z-index: 6;
+  border: 3px solid #ffffff;
+  box-shadow:
+    0 0 0 2px #2e8b57,
+    0 8px 24px rgb(0 0 0 / 0.45),
+    inset 0 0 14px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation: map-reveal-ring 360ms ease-in-out forwards;
 }
 
 /* The old map, over the new map's page, exactly where it was on screen. */
@@ -547,7 +602,7 @@
   transform-origin: 0 0;
 }
 
-/* The bubble the map is zoomed into through, already open, centered on the pin like .map-pin's marker. */
+/* The bubble the map is zoomed into through, while the next map loads; already open, centered on the pin like .map-pin's marker. */
 .map-ghost-pin {
   position: absolute;
   transform: translate(-50%, -9px);
@@ -555,6 +610,11 @@
 
 .map-ghost .map-pin-bubble {
   animation: none;
+}
+
+/* Once the next map zooms in, its window (.map-revealing) takes the bubble's place. */
+.map-ghost-leaving-in .map-ghost-pin {
+  display: none;
 }
 
 .map-ghost-leaving-in {
@@ -651,6 +711,7 @@
   .map-layer,
   .map-layer .map-pins,
   .map-ghost,
+  .map-reveal-ring,
   .map-backdrop,
   .note-over-map-card,
   .map-pin-bubble,

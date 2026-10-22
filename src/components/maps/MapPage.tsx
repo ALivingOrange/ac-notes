@@ -286,11 +286,18 @@ function MapLoading({ mapId }: { mapId: string }) {
   const mapView = transition?.mapView;
   const backFromNote = transition?.from.kind === 'note' && mapView?.mapId === mapId;
   const fromMap = transition?.from.kind === 'map' && mapView?.mapId === transition.from.id;
+  const bubbleMapId = transition?.direction === 'in' && transition.bubble ? mapId : undefined;
   const image = useMapImage(backFromNote ? mapId : undefined);
   return (
     <div className="map-loading" aria-busy="true" aria-label="Loading map">
       {backFromNote && image && <MapBackdrop image={image} sameAs={mapView} />}
-      {fromMap && <MapGhost screen={mapView} />}
+      {fromMap && (
+        <MapGhost
+          screen={mapView}
+          towards={transition.pin?.mapId === mapView.mapId ? transition.pin : undefined}
+          bubbleMapId={bubbleMapId}
+        />
+      )}
     </div>
   );
 }
