@@ -16,7 +16,15 @@ import {
   type MapTransition,
 } from '../../lib/mapTransition';
 import { pinPointingTo } from '../../lib/mapNavigation';
-import { drawnSize, percentToViewport, pixelToPercent, viewportToPercent, type Point } from '../../lib/mapView';
+import {
+  drawnSize,
+  percentToViewport,
+  pixelToPercent,
+  viewportToPercent,
+  type Point,
+  type Size,
+  type View,
+} from '../../lib/mapView';
 import type { TitleLookup } from '../../lib/noteSummary';
 import { matchesShortcut } from '../../lib/shortcuts';
 import { ActionErrorText } from '../common/ActionErrorText';
@@ -34,6 +42,8 @@ const POPOVER_HEIGHT_PX = 320;
 
 /** How long the mouse rests on a map pin before it opens into a peek at its map. */
 const BUBBLE_DELAY_MS = 200;
+/** The width of the image inside .map-pin-bubble (styles/maps.css): 144px less its 3px border. */
+const BUBBLE_IMAGE_PX = 138;
 
 /**
  * The map is on its way out: blurring in place while a note opened from one
@@ -64,8 +74,11 @@ export interface MapViewerProps {
   leaving?: Leaving;
   /** Undefined when there is nothing to zoom out to. */
   onZoomOut?: () => void;
-  /** Follows a working pin: opens its note, enters its map, or opens its web link. */
-  onFollowPin: (pin: Pin) => void;
+  /**
+   * Follows a working pin: opens its note, enters its map, or opens its web
+   * link. `bubble` is true when the pin had opened into a peek at its map.
+   */
+  onFollowPin: (pin: Pin, bubble: boolean) => void;
   onCreateNote: (title: string, template: TemplateType) => Promise<LinkRef>;
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
   ref?: Ref<MapViewerHandle>;
@@ -229,7 +242,7 @@ export function MapViewer({
 
   function followPin(pin: Pin) {
     setPopover(undefined);
-    onFollowPin(pin);
+    onFollowPin(pin, bubblePinId === pin.id && !dragged && !popover);
   }
 
   function openBubbleSoon(pinId: string, mapId: string) {
@@ -303,10 +316,15 @@ export function MapViewer({
     else if (entering.direction === 'out' && entering.from.kind === 'map') fromPin = pinPointingTo(pins, entering.from.id);
     if (fromPin) layerOrigin = percentToViewport(fromPin, image, view);
   }
-  const layerStyle: CSSProperties = {
+  let layerStyle: CSSProperties = {
     transformOrigin: layerOrigin ? `${layerOrigin.x}px ${layerOrigin.y}px` : undefined,
     transform: overscroll > 0 ? `scale(${1 - overscroll * 0.12})` : undefined,
   };
+  // Zooming in from a pin's bubble: start as the bubble, then grow into the whole map.
+  if (ready && entering?.direction === 'in' && entering.bubble && layerOrigin && !leaving && !backFromNote) {
+    layerClass = 'map-layer map-entering-bubble';
+    layerStyle = bubbleEntryStyle(image, view, viewport, layerOrigin);
+  }
 
   const hoveredNote = hovered?.kind === 'note' && !dragged && !popover ? notesById.get(hovered.id) : undefined;
   const parentImage = parent?.image;
@@ -327,6 +345,7 @@ export function MapViewer({
             screen={ghost}
             leaving={ready ? entering.direction : undefined}
             towards={entering.pin?.mapId === ghost.mapId ? entering.pin : undefined}
+            bubbleMapId={entering.direction === 'in' && entering.bubble ? entering.to.id : undefined}
             into={entering.direction === 'out' ? layerOrigin : undefined}
           />
         )}
@@ -365,7 +384,8 @@ export function MapViewer({
                       aria-label={broken ? `${label}, broken pin` : `${label}, ${kind === 'url' ? 'web link' : kind}`}
                       title={broken ? 'Click to fix' : undefined}
                       onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
-                      onPointerLeave={childMapId ? closeBubble : undefined}
+                      // Stays open while the map holds still before zooming in through it.
+                      onPointerLeave={childMapId && !leaving ? closeBubble : undefined}
                       onPointerDown={(event) => handlePinPointerDown(event, pin)}
                       onPointerMove={handlePinPointerMove}
                       onPointerUp={(event) => action.run(() => handlePinPointerUp(event))}
@@ -459,4 +479,27 @@ export function MapViewer({
       </p>
     </div>
   );
+}
+
+/**
+ * The keyframe start for a map growing out of the bubble it was peeked in
+ * (.map-entering-bubble): the map's fitted view, shrunk and moved so that its
+ * image looks as it did in the bubble (`object-fit: cover`, centered on
+ * `bubbleAt`), clipped to the bubble's circle. The animation scales it up to
+ * where it belongs while the circle widens to show the whole viewport.
+ */
+function bubbleEntryStyle(image: LoadedImage, view: View, viewport: Size, bubbleAt: Point): CSSProperties {
+  const scale = BUBBLE_IMAGE_PX / (Math.min(image.width, image.height) * view.scale);
+  const drawn = drawnSize(image, view);
+  const center = { x: view.x + drawn.width / 2, y: view.y + drawn.height / 2 };
+  const farthestCorner = Math.hypot(
+    Math.max(center.x, viewport.width - center.x),
+    Math.max(center.y, viewport.height - center.y),
+  );
+  return {
+    transformOrigin: '0 0',
+    '--bubble-from': `translate(${bubbleAt.x - center.x * scale}px, ${bubbleAt.y - center.y * scale}px) scale(${scale})`,
+    '--bubble-clip-from': `circle(${BUBBLE_IMAGE_PX / 2 / scale}px at ${center.x}px ${center.y}px)`,
+    '--bubble-clip-to': `circle(${farthestCorner}px at ${center.x}px ${center.y}px)`,
+  } as CSSProperties;
 }

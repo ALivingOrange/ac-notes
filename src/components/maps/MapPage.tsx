@@ -94,10 +94,10 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
    * over it. A map: this one holds still until the other's image is ready,
    * then the other page zooms it away, fading it out over the new map.
    */
-  function goTo(target: LinkRef, direction: 'in' | 'out', pin?: Pin) {
+  function goTo(target: LinkRef, direction: 'in' | 'out', pin?: Pin, bubble?: boolean) {
     if (leaving) return;
     const mapView = viewerRef.current?.screenView();
-    startMapTransition({ direction, from: { kind: 'map', id: map.id }, to: target, pin, mapView });
+    startMapTransition({ direction, from: { kind: 'map', id: map.id }, to: target, pin, bubble, mapView });
     // Navigates even if the title can't be saved: the status shows it, and leaving the page tries again.
     void autosave.flush().catch(() => undefined);
     const leftFrom = window.location.hash;
@@ -123,9 +123,9 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
     goTo({ kind: 'map', id: targetId }, direction);
   }
 
-  function followPin(pin: Pin) {
+  function followPin(pin: Pin, bubble: boolean) {
     if (isLinkRef(pin.target)) {
-      goTo(pin.target, 'in', pin);
+      goTo(pin.target, 'in', pin, bubble);
     } else {
       window.open(pin.target.url, '_blank', 'noopener,noreferrer');
     }

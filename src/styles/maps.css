@@ -506,6 +506,31 @@
   animation: map-enter-out 280ms ease-out;
 }
 
+/*
+ * Zooming in through a pin's bubble: the new map starts as the bubble (the
+ * custom properties are set in MapViewer.tsx), grows into place, and its
+ * circle widens to the whole viewport. Its pins weren't in the bubble, so
+ * they fade in.
+ */
+@keyframes map-enter-bubble {
+  from {
+    transform: var(--bubble-from);
+    clip-path: var(--bubble-clip-from);
+  }
+  to {
+    transform: none;
+    clip-path: var(--bubble-clip-to);
+  }
+}
+
+.map-entering-bubble {
+  animation: map-enter-bubble 320ms ease-in-out;
+}
+
+.map-entering-bubble .map-pins {
+  animation: fade-in 320ms ease-in;
+}
+
 /* The old map, over the new map's page, exactly where it was on screen. */
 .map-ghost {
   position: fixed;
@@ -514,12 +539,22 @@
   pointer-events: none;
 }
 
-.map-ghost img {
+.map-ghost-image {
   position: absolute;
   top: 0;
   left: 0;
   max-width: none;
   transform-origin: 0 0;
+}
+
+/* The bubble the map is zoomed into through, already open, centered on the pin like .map-pin's marker. */
+.map-ghost-pin {
+  position: absolute;
+  transform: translate(-50%, -9px);
+}
+
+.map-ghost .map-pin-bubble {
+  animation: none;
 }
 
 .map-ghost-leaving-in {

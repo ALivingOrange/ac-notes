@@ -29,6 +29,8 @@ export interface MapTransition {
    * note from a pin needs it to draw the map blurred behind the note.
    */
   pin?: Pin;
+  /** True when `pin` had opened into a round peek at its map (MapPinBubble), so the next map grows out of it. */
+  bubble?: boolean;
   /**
    * How the last map on screen was drawn: the map being left, or, coming
    * back from a note, the map that was behind it. The next page draws it in

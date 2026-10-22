@@ -3,6 +3,7 @@ import { useMapImage } from '../../hooks/useMapImage';
 import type { MapScreenView } from '../../lib/mapTransition';
 import { percentToViewport, type Point } from '../../lib/mapView';
 import { MapBackdrop } from './MapBackdrop';
+import { MapPinBubble } from './MapPinBubble';
 
 interface MapGhostProps {
   /** The map that was just left, and how it was drawn. */
@@ -13,6 +14,8 @@ interface MapGhostProps {
   towards?: Point;
   /** Zooming out: where to shrink into (the pin to the left map), in viewport pixels. */
   into?: Point;
+  /** Zooming in through a pin's bubble: the map it peeked at, drawn in the bubble over `towards`. */
+  bubbleMapId?: string;
 }
 
 /**
@@ -21,14 +24,15 @@ interface MapGhostProps {
  * map's page. It covers the next map while that loads, then zooms away and
  * fades out over it, so one map blends into the other.
  */
-export function MapGhost({ screen, leaving, towards, into }: MapGhostProps) {
+export function MapGhost({ screen, leaving, towards, into, bubbleMapId }: MapGhostProps) {
   const image = useMapImage(screen.mapId);
   const backdropImage = useMapImage(screen.backdrop?.mapId);
   if (!image) return null;
 
   const { view, viewportAt, viewportSize } = screen;
+  const pinAt = towards && percentToViewport(towards, image, view);
   let origin: Point | undefined;
-  if (leaving === 'in' && towards) origin = percentToViewport(towards, image, view);
+  if (leaving === 'in') origin = pinAt;
   else if (leaving === 'out') origin = into;
   const style: CSSProperties = {
     left: viewportAt.x,
@@ -41,6 +45,7 @@ export function MapGhost({ screen, leaving, towards, into }: MapGhostProps) {
     <div className={leaving ? `map-ghost map-ghost-leaving-${leaving}` : 'map-ghost'} style={style} aria-hidden="true">
       {backdropImage && <MapBackdrop image={backdropImage} center={screen.backdrop?.center} />}
       <img
+        className="map-ghost-image"
         src={image.url}
         alt=""
         draggable={false}
@@ -50,6 +55,11 @@ export function MapGhost({ screen, leaving, towards, into }: MapGhostProps) {
           transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
         }}
       />
+      {pinAt && bubbleMapId && (
+        <span className="map-ghost-pin" style={{ left: pinAt.x, top: pinAt.y }}>
+          <MapPinBubble mapId={bubbleMapId} />
+        </span>
+      )}
     </div>
   );
 }
