@@ -2,6 +2,8 @@
 
 Things that work but could be better. Not needed for the MVP; pick them up after the sprint.
 
+This list is provisional: it collects suggestions, not commitments, and we may not get to every entry.
+
 ## Map pin bubble and zoom (commits 732cff6, bf7bd0d, 179ccda, 5fb962b)
 
 A pin that leads to a map opens into a round preview on hover. Zooming in grows the map out of that bubble,
@@ -48,3 +50,92 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 - [ ] Zooming out after zooming into the child map, so the view isn't the fitted one.
 - [ ] Very wide or very tall map images.
 - [ ] A child map that has its parent blurred behind it while it shrinks into the bubble on zoom-out.
+
+## App-wide
+
+### Tooling
+- [ ] There is no formatter or linter, and some files have drifted: the `MapPinBubble` block in `MapViewer.tsx` is
+  indented one level too little, `<SaveStatusText>` in `CampaignPage.tsx` sits at column 0, `automation.ts`,
+  `mapNavigation.ts` and `CampaignPage.tsx` have double blank lines, and `MapViewer.tsx`'s imports are out of
+  order. Prettier, plus ESLint with `react-hooks`, would catch these and check the hook dependency lists that are
+  now justified by hand in comments (`NotePage.tsx`'s `useLayoutEffect`). These are new dev dependencies, so ask first.
+- [ ] Nothing in `src/components/` has tests. A few React Testing Library tests of the autosaving editors
+  (note, pin label, map title, campaign name) would cover invariant 6 from start to finish. This is also a new dependency.
+- [ ] Small `src/lib/` files with no tests: `format.ts` (`plural`, `brokenLinksWarning`, `formatDate`),
+  `compare.ts`, `preferences.ts`, `cloudSettings.ts`, `mapTransition.ts`, `isTyping.ts`. They are pure or nearly
+  pure, so they're quick to test.
+
+### Duplicated numbers
+- [ ] The 180ms blur and pop-out: `LEAVE_ANIMATION_MS` (`NotePage.tsx`), `BLUR_ANIMATION_MS` (`MapPage.tsx`), and
+  seven rules in `maps.css`. The fix is the same as for the 360ms zoom: one custom property, or end on `animationend`
+  instead of a timer.
+- [ ] `POPOVER_WIDTH_PX`/`POPOVER_HEIGHT_PX` (`MapViewer.tsx`) copy `.pin-popover`, and `HoverCard.tsx` copies
+  `.hover-card`. Measuring the element once it renders would remove both copies.
+- [ ] Pin colors are hex values in `maps.css` (`#2f6fdf` is the light `--accent`, `#c0392b` is `--danger`). Pins sit
+  on the map image, so they rightly ignore dark mode, but `--pin-note`/`--pin-map`/... tokens in `theme.css` would
+  keep each color defined once.
+
+### Consistency
+- [ ] Deleted targets are worded several ways: "Missing note" (`pinLabel`), "Missing note (deleted)" (`PinEditor`),
+  "deleted note" (`markdown.ts`), "Deleted note" (sidebar group), "Missing map (deleted)" (Zoom out to). Pick one.
+- [ ] The old name "DM Notes" is still used in the `CLAUDE.md` title and in the drag type
+  `application/x-dm-notes-paths` (`VaultImportDialog.tsx`).
+- [ ] `CampaignPage`'s `handleDelete` calls `autosave.cancel()` without `await`. `NoteEditor` and `MapPage` await it.
+  This is harmless today (a late rename fails on a deleted campaign that is no longer shown), but it reads like a bug.
+- [ ] Seven confirmations use `window.confirm`. They can't be styled and they block the page. An in-app `<dialog>`
+  like `ReplacePinsDialog` would match the rest of the app.
+- [ ] The browser tab always says "AC Notes", because nothing sets `document.title`. Using the note's or map's title
+  would make tabs and the back-button history readable.
+- [ ] The README still says "CURRENT STATUS: VERY WIP", and its deployed URLs are placeholders.
+
+## Notes and the editor
+
+### Rough edges
+- [ ] New note saves the note right away with an empty title, so backing out leaves an "Untitled" note behind.
+  A fixed rule would fix this and stay deterministic: delete a note that is still completely empty (no title,
+  aliases, fields, or body) when its editor closes.
+- [ ] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
+  (`linksFromNote`). Switching back brings them back, but nothing says so. A hint such as "2 hidden fields from NPC"
+  would explain it.
+- [ ] Switching between Write and Preview always takes a click. Add a fixed key, or a configurable one in
+  `shortcuts.ts`.
+- [ ] Deleting a note goes to the home page (`goHome`). Going back, or to the note's location, would keep the
+  user where they were.
+- [ ] The command palette searches only notes, so the sidebar is the only way to find a map. Adding maps, as the
+  `[[` autocomplete does, would let the palette reach everything.
+- [ ] Markdown images are turned off (`markdown.ts`), so a note can't hold a picture such as an NPC portrait.
+  These images could be stored in the images table, like map images.
+- [ ] `BacklinksPanel` uses the fixed id `backlinks-heading`. Using `useId()`, as the sidebar does, would keep it
+  unique if two panels ever render at once.
+
+### Performance (fine at the sample campaign's size)
+- [ ] Every autosave re-runs `listNotes` (a live query) and rebuilds the whole `NoteLookup` in `useNoteLookup`
+  (name index, options, maps by id), which re-renders the sidebar and the palette. Measure this with a large
+  Obsidian import.
+- [ ] `NoteEditor` converts the body with `toStorage` (`storedBody`) on every keystroke, even in Write mode,
+  where nothing uses the result.
+
+## Maps (beyond the bubble)
+
+### Rough edges
+- [ ] The map hint always says "Esc" (`.map-hint` in `MapViewer.tsx`), even when the zoom-out shortcut was changed
+  in Settings. Use `ShortcutKeys`, as the home page does.
+- [ ] Zooming works only with the mouse wheel. There are no zoom buttons, no button to fit the whole map, and no
+  keys (+/−/arrows). On a trackpad, a two-finger scroll zooms instead of panning, because `useMapGestures`
+  reads only `deltaY`.
+- [ ] A map's image is fixed once the map is made (`imageCache.ts` relies on this). Pins are percentages, so they
+  would stay in place on a redrawn image of the same shape. A "Replace image" button would be cheap.
+- [ ] Images are stored at full size. `NewMapDialog` could warn about very large files (they count against the
+  100 MB online backup quota) or offer to shrink them.
+- [ ] Labels of pins that sit close together overlap.
+- [ ] Moving or deleting a pin can't be undone.
+- [ ] The sidebar's Maps list is flat. Showing it as a tree by zoom-out parent would match how maps are navigated.
+
+### Not yet checked
+- [ ] Importing a backup that replaces a campaign whose map image changed. The image cache (`useMapImage.ts`) is
+  keyed by map id and assumes images never change, so the old image may show until the page reloads.
+
+## Campaigns and backups
+- [ ] Nothing reminds the user to back up. The app already keeps the last online backup time (`lastBackupTime`).
+  Also remembering the last export, and showing "Last backed up 12 days ago" in the sidebar, would help most when
+  storage isn't persistent.
