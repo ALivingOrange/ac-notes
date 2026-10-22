@@ -116,6 +116,8 @@ export function MapViewer({
   const [bubblePinId, setBubblePinId] = useState<string>();
   /** How the bubble got here, when it wasn't simply opened by hovering: see BubbleStage. */
   const [bubbleStage, setBubbleStage] = useState<BubbleStage>();
+  /** The transform a closing bubble shrinks from: see MapPinBubble's `closeFrom`. */
+  const [bubbleCloseFrom, setBubbleCloseFrom] = useState<string>();
   const bubbleTimerRef = useRef<number | undefined>(undefined);
   const [entering, setEntering] = useState<MapTransition | undefined>(() =>
     prefersReducedMotion() ? undefined : peekMapTransition({ kind: 'map', id: map.id }),
@@ -268,6 +270,25 @@ export function MapViewer({
     setBubbleStage(undefined);
   }
 
+  /** The mouse left the pin: an open bubble shrinks back into it, unless it is still swelling after a zoom-out. */
+  function handleBubblePinLeave(pinId: string, pinElement: Element) {
+    if (bubblePinId !== pinId) {
+      closeBubble(); // not open yet: just stop it opening
+    } else if (bubbleStage !== 'landing' && bubbleStage !== 'closing') {
+      shrinkBubble(pinElement.querySelector('.map-pin-bubble'));
+    } // a swelling bubble checks for the mouse when it's done (handleBubbleAnimationEnd)
+  }
+
+  /** Shrinks the open bubble back into its pin, from the size it has now. */
+  function shrinkBubble(bubble: Element | null) {
+    if (!bubble || prefersReducedMotion()) {
+      closeBubble(); // no animation will end to close it
+      return;
+    }
+    setBubbleCloseFrom(getComputedStyle(bubble).transform);
+    setBubbleStage('closing');
+  }
+
   /** Zoomed out of the map this pin leads to: it lands here as the pin's bubble, which swells outward. */
   function landBubble(pinId: string) {
     window.clearTimeout(bubbleTimerRef.current);
@@ -279,7 +300,8 @@ export function MapViewer({
   function handleBubbleAnimationEnd(event: AnimationEvent<HTMLElement>) {
     if (bubbleStage === 'landing') {
       const pinElement = event.currentTarget.closest('.map-pin');
-      setBubbleStage(pinElement && isPointerOver(pinElement) ? 'staying' : 'closing');
+      if (pinElement && isPointerOver(pinElement)) setBubbleStage('staying');
+      else shrinkBubble(event.currentTarget);
     } else if (bubbleStage === 'closing') {
       closeBubble();
     }
@@ -439,7 +461,9 @@ export function MapViewer({
                         title={broken ? 'Click to fix' : undefined}
                         onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
                         // Stays open while the map holds still before zooming in through it.
-                        onPointerLeave={childMapId && !leaving ? closeBubble : undefined}
+                        onPointerLeave={
+                          childMapId && !leaving ? (event) => handleBubblePinLeave(pin.id, event.currentTarget) : undefined
+                        }
                         onPointerDown={(event) => handlePinPointerDown(event, pin)}
                         onPointerMove={handlePinPointerMove}
                         onPointerUp={(event) => action.run(() => handlePinPointerUp(event))}
@@ -458,6 +482,7 @@ export function MapViewer({
                         <MapPinBubble
                           mapId={childMapId}
                           stage={bubbleStage}
+                          closeFrom={bubbleCloseFrom}
                           onAnimationEnd={handleBubbleAnimationEnd}
                         />
                       )}

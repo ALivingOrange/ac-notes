@@ -342,6 +342,8 @@
 /*
  * Just zoomed out of its map: it swells outward, then shrinks away from
  * there (or, if hovered, see MapViewer.tsx, eases back to its usual size).
+ * Closing also follows a plain hover: it shrinks from whatever size it had
+ * (--bubble-close-from, set by MapPinBubble).
  */
 .map-pin-bubble-landing {
   animation: map-pin-bubble-swell 180ms ease-out forwards;
@@ -373,7 +375,7 @@
 
 @keyframes map-pin-bubble-close {
   from {
-    transform: scale(1.1);
+    transform: var(--bubble-close-from, none);
   }
   to {
     transform: scale(0.125);

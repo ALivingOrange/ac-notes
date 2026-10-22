@@ -34,8 +34,9 @@ Changing one of these without the others quietly breaks the alignment.
 ### Rough edges
 - [ ] While zooming in, the old map (`.map-ghost`, `position: fixed`) grows 3× and spills over the sidebar and the
   side panel. This was already happening before the bubble work. Clip it to the map area.
-- [ ] Moving the mouse off the pin while the bubble swells after a zoom-out closes it instantly instead of
-  shrinking it.
+- [x] Moving the mouse off the pin while the bubble swells after a zoom-out closes it instantly instead of
+  shrinking it. (Fixed: the swell finishes, then the bubble shrinks. Any bubble now shrinks from its current
+  size when the mouse leaves.)
 - [ ] While zooming in, the bubble (`object-fit: cover`) and the map's fitted view don't line up exactly for a
   moment.
 
