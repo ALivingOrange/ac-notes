@@ -55,7 +55,7 @@ const POPOVER_HEIGHT_PX = 320;
 const BUBBLE_DELAY_MS = 200;
 
 /** Scrolling in past the maximum zoom opens the pin nearest the mouse, if it is at most this far away (pixels). */
-const ZOOM_IN_RANGE_PX = 100;
+const ZOOM_IN_RANGE_PX = 200;
 
 /** Pins in the order they are drawn: top to bottom, so lower pins overlap higher ones. */
 function drawOrder(pins: readonly Pin[]): Pin[] {

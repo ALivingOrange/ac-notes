@@ -147,7 +147,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
   position. Image only, no parent pins. Animated zoom transition on navigate.
 - Zoom-out triggers: the zoom-out shortcut (Escape by default), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
-- Zoom-in by scrolling mirrors it: scrolling in past maximum zoom opens the pin nearest the mouse (within 100px;
+- Zoom-in by scrolling mirrors it: scrolling in past maximum zoom opens the pin nearest the mouse (within 200px;
   ties go to the pin drawn first). Web-link pins, broken pins, and pins with "Ignore scroll wheel zoom" (set in the
   right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`); the Maps setting turns both off.
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
