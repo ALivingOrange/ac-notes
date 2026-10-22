@@ -149,7 +149,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Zoom-out triggers: the zoom-out shortcut (Escape by default), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
 - Zoom-in by scrolling mirrors it: scrolling in past maximum zoom opens the pin nearest the mouse (within 200px;
   ties go to the pin drawn first). Web-link pins, broken pins, and pins with "Ignore scroll wheel zoom" (set in the
-  right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`); the Maps setting turns both off.
+  right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`). Any scroll in on a map pin's open preview bubble
+  enters that map at once, at any zoom. The Maps setting turns all of this off.
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
 
 ## Working rules for Claude

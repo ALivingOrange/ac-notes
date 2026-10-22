@@ -107,8 +107,8 @@ export interface MapViewerProps {
  * else. Clicking outside the image, the zoom-out shortcut (Escape by default),
  * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
  * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
- * broken, or set to ignore scroll wheel zoom. The Maps setting turns both
- * scrolling ways off.
+ * broken, or set to ignore scroll wheel zoom. Scrolling in on a map pin's open
+ * bubble enters its map at any zoom. The Maps setting turns all of these off.
  */
 export function MapViewer({
   map,
@@ -169,6 +169,7 @@ export function MapViewer({
     // Scrolling past the zoom limits only zooms when the Maps setting is off.
     onZoomOut: settings.maps.scrollNavigation ? onZoomOut : undefined,
     findZoomInTarget: settings.maps.scrollNavigation ? findZoomInTarget : undefined,
+    openOnScrollPinId: settings.maps.scrollNavigation ? hoveredBubblePinId() : undefined,
     onZoomIn: zoomIntoPin,
   });
   const action = useActionError();
@@ -270,6 +271,13 @@ export function MapViewer({
     } else {
       followPin(pin);
     }
+  }
+
+  /** The map pin opened into its bubble by the mouse resting on it, if any: scrolling in enters its map at once. */
+  function hoveredBubblePinId() {
+    if (leaving || popover || dragged) return undefined;
+    // A bubble that is landing or shrinking away isn't under the mouse.
+    return bubbleStage === undefined || bubbleStage === 'staying' ? bubblePinId : undefined;
   }
 
   /** The pin that scrolling in at `point` would follow. */

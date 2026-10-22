@@ -92,7 +92,12 @@ interface MapGestureOptions {
    * Undefined when scrolling in never opens a pin.
    */
   findZoomInTarget?: (point: Point, view: View) => ZoomInTarget | undefined;
-  /** Called with the pin after scrolling in past the maximum zoom. */
+  /**
+   * A pin that any scroll in opens at once, at any zoom (a map pin opened
+   * into its bubble). Undefined when there is none, or scrolling never opens pins.
+   */
+  openOnScrollPinId?: string;
+  /** Called with the pin after scrolling in past the maximum zoom, or on `openOnScrollPinId`. */
   onZoomIn?: (pinId: string) => void;
 }
 
@@ -102,14 +107,22 @@ interface MapGestureOptions {
  *
  * Scrolling past the zoom limits builds up `overscroll`: out past the minimum
  * zoom it ends in `onZoomOut`, in past the maximum it ends in `onZoomIn`
- * with the pin nearest the mouse (see `findZoomInTarget`).
+ * with the pin nearest the mouse (see `findZoomInTarget`). Scrolling in on
+ * `openOnScrollPinId` goes straight to `onZoomIn`.
  *
  * Every press is either a click or a drag, never both: `startGesture` on
  * pointer down, `moveGesture` on move (it returns a step only once the press
  * has moved past a few pixels), `endGesture` on release, whose `dragging`
  * says which it was. Attach `viewportRef` to the element the map is drawn in.
  */
-export function useMapGestures({ image, restoredView, onZoomOut, findZoomInTarget, onZoomIn }: MapGestureOptions) {
+export function useMapGestures({
+  image,
+  restoredView,
+  onZoomOut,
+  findZoomInTarget,
+  openOnScrollPinId,
+  onZoomIn,
+}: MapGestureOptions) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<Size>();
   /** The viewport's top-left corner on screen, in client pixels. */
@@ -156,9 +169,9 @@ export function useMapGestures({ image, restoredView, onZoomOut, findZoomInTarge
   // Wheel zoom. Attached by hand because React's wheel listener can't call preventDefault.
   const wheelStateRef = useRef<WheelState>({ amount: 0, lastTime: 0, resetTimer: 0 });
   // The latest callbacks, so the listener isn't re-attached on every render.
-  const callbacksRef = useRef({ onZoomOut, findZoomInTarget, onZoomIn });
+  const callbacksRef = useRef({ onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn });
   useEffect(() => {
-    callbacksRef.current = { onZoomOut, findZoomInTarget, onZoomIn };
+    callbacksRef.current = { onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn };
   });
   useEffect(() => {
     const element = viewportRef.current;
@@ -197,9 +210,14 @@ export function useMapGestures({ image, restoredView, onZoomOut, findZoomInTarge
       if (event.timeStamp - state.lastTime > WHEEL_GESTURE_GAP_MS) state.amount = 0;
       state.lastTime = event.timeStamp;
 
-      const { onZoomOut, findZoomInTarget, onZoomIn } = callbacksRef.current;
+      const { onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn } = callbacksRef.current;
       const delta = wheelPixels(event, viewport.height);
       const anchor = pointIn(element, event);
+      if (delta < 0 && openOnScrollPinId && onZoomIn) {
+        resetOverscroll();
+        onZoomIn(openOnScrollPinId);
+        return;
+      }
       if (delta > 0 && isZoomedOut(current, viewport, image)) {
         // Scrolling out past the minimum zoom: build up towards zooming out to the parent.
         if (!onZoomOut) return;
