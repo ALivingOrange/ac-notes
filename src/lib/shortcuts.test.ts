@@ -20,7 +20,7 @@ describe('shortcuts', () => {
     expect(matchesShortcut(press('KeyN', { metaKey: true }), DEFAULT_SHORTCUTS.newNote, false)).toBe(true);
     expect(matchesShortcut(press('KeyN', { altKey: true }), DEFAULT_SHORTCUTS.newNote, false)).toBe(true);
     expect(matchesShortcut(press('KeyK', { ctrlKey: true }), DEFAULT_SHORTCUTS.search, false)).toBe(true);
-    expect(matchesShortcut(press('Escape'), DEFAULT_SHORTCUTS.zoomOut, false)).toBe(true);
+    expect(matchesShortcut(press('Escape'), DEFAULT_SHORTCUTS.close, false)).toBe(true);
   });
 
   it('needs the exact modifiers', () => {
@@ -82,12 +82,18 @@ describe('shortcuts', () => {
     const stored = {
       newNote: [],
       search: [{ code: 'KeyP', ctrl: true, alt: false, shift: true, extra: 'dropped' }],
-      zoomOut: [{ code: 'Escape', ctrl: 'no' }],
+      close: [{ code: 'Escape', ctrl: 'no' }],
     };
     expect(readShortcutSettings(stored)).toEqual({
       newNote: [],
       search: [{ code: 'KeyP', ctrl: true, alt: false, shift: true }],
-      zoomOut: DEFAULT_SHORTCUTS.zoomOut,
+      close: DEFAULT_SHORTCUTS.close,
     });
+  });
+
+  it('reads the close shortcut from its old name', () => {
+    const altQ = { code: 'KeyQ', ctrl: false, alt: true, shift: false };
+    expect(readShortcutSettings({ zoomOut: [altQ] }).close).toEqual([altQ]);
+    expect(readShortcutSettings({ zoomOut: [altQ], close: [] }).close).toEqual([]);
   });
 });

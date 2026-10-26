@@ -5,6 +5,7 @@ import { getNote } from '../../db/notes';
 import type { Note, Pin } from '../../db/schema';
 import type { NoteLookup } from '../../hooks/useCampaignData';
 import { OVERSCROLL_PX, WHEEL_GESTURE_GAP_MS, wheelPixels } from '../../hooks/useMapGestures';
+import { useCloseShortcut } from '../../hooks/useCloseShortcut';
 import { useMapImage } from '../../hooks/useMapImage';
 import { usePanelOpen } from '../../hooks/usePreference';
 import { useSettings } from '../../hooks/useSettings';
@@ -17,7 +18,7 @@ import {
   type MapScreenView,
 } from '../../lib/mapTransition';
 import { percentToViewport, type Point } from '../../lib/mapView';
-import { openMap } from '../../lib/routes';
+import { goHome, openMap } from '../../lib/routes';
 import { OtherCampaignMessage } from '../common/OtherCampaignMessage';
 import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { MapBackdrop } from '../maps/MapBackdrop';
@@ -74,6 +75,9 @@ export function NotePage({
   useEffect(() => {
     if (foundId) void recordRecentNote(campaignId, foundId);
   }, [foundId, campaignId]);
+
+  // The close shortcut goes home; a note opened from a pin goes back to its map instead (in NoteOverMap).
+  useCloseShortcut(fromPin ? undefined : goHome);
 
   if (note === undefined) {
     // Opened from a pin: show the blurred map right away; the note pops up once it loads.
@@ -165,7 +169,7 @@ interface NoteOverMapProps {
  * A note opened from a map pin: the note pops up as a card out of the pin,
  * over its map, which stays where it was on screen, blurred. Clicking the
  * blurred border shrinks the note back into the pin and goes back to the map.
- * So does scrolling down past the end of the note, like scrolling out past a
+ * So does the close shortcut, and scrolling down past the end of the note, like scrolling out past a
  * map's farthest zoom (unless the Maps setting is off). The scroll that reaches
  * the end doesn't count: going on needs a pause, so reading to the end never
  * leaves by accident.
@@ -227,6 +231,7 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   useEffect(() => {
     zoomOutRef.current = zoomOut;
   });
+  useCloseShortcut(zoomOut);
 
   // Scrolling down past the end of the note builds up towards going back to the map.
   // Attached by hand because React's wheel listener can't call preventDefault.

@@ -104,7 +104,7 @@ export interface MapViewerProps {
 /**
  * Pan (drag), zoom (wheel), and pins on one map image. Clicking empty space on
  * the image drops a pin; a press that turned into a drag never does anything
- * else. Clicking outside the image, the zoom-out shortcut (Escape by default),
+ * else. Clicking outside the image, the close shortcut (Escape by default),
  * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
  * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
  * broken, or set to ignore scroll wheel zoom. Scrolling in on a map pin's open
@@ -176,7 +176,7 @@ export function MapViewer({
     onZoomIn: zoomIntoPin,
   });
   const action = useActionError();
-  const zoomOutKeys = settings.shortcuts.zoomOut;
+  const zoomOutKeys = settings.shortcuts.close;
 
   useEffect(() => clearMapTransition(), []);
   useEffect(() => () => window.clearTimeout(bubbleTimerRef.current), []);
@@ -199,7 +199,7 @@ export function MapViewer({
     },
   }));
 
-  // Escape closes the pin popover; otherwise the zoom-out shortcut (Escape
+  // Escape closes the pin popover; otherwise the close shortcut (Escape
   // unless changed in Settings) zooms out. Typing in a field or a dialog is left alone.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

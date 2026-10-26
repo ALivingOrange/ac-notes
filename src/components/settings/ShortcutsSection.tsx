@@ -50,8 +50,8 @@ export function ShortcutsSection({ shortcuts, onChange }: ShortcutsSectionProps)
     <section className="settings-section" aria-labelledby="shortcuts-heading">
       <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
       <p className="muted">
-        Ctrl also means Cmd on a Mac. Shortcuts without Ctrl or Alt don’t work while typing in a field. Some
-        combinations, like Ctrl+W, belong to the browser and can’t be used.
+        Shortcuts without Ctrl or Alt don’t work while typing in a field. Some combinations, like Ctrl+W, belong to
+        the browser and can’t be used.
       </p>
       <table className="shortcut-table">
         <tbody>
@@ -137,7 +137,7 @@ interface KeyRecorderProps {
 
 /**
  * A focused button that turns the next key press into a binding. Escape is a
- * key like any other here (it is the default zoom-out shortcut), so clicking
+ * key like any other here (it is the default close shortcut), so clicking
  * the button or moving focus away cancels instead.
  */
 function KeyRecorder({ onRecord, onCancel }: KeyRecorderProps) {

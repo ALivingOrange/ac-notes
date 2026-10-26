@@ -5,20 +5,20 @@
 // Kept free of the DOM so it can be tested in Node: events are anything with
 // the KeyboardEvent fields used here.
 
-export type ShortcutAction = 'newNote' | 'search' | 'zoomOut';
+export type ShortcutAction = 'newNote' | 'search' | 'close';
 
-export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = ['newNote', 'search', 'zoomOut'];
+export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = ['newNote', 'search', 'close'];
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   newNote: 'New note',
   search: 'Search notes',
-  zoomOut: 'Zoom out of a map',
+  close: 'Close current note',
 };
 
 export const SHORTCUT_HINTS: Record<ShortcutAction, string> = {
   newNote: 'Opens the template picker.',
   search: 'Find a note by title, alias, or field value.',
-  zoomOut: 'Goes to the map this one is pinned on. Esc still closes a pin’s popup first.',
+  close: 'Also zooms out of a map.',
 };
 
 /**
@@ -47,7 +47,7 @@ export const DEFAULT_SHORTCUTS: ShortcutSettings = {
   // gets it. Alt+N works everywhere.
   newNote: [binding('KeyN', { ctrl: true }), binding('KeyN', { alt: true })],
   search: [binding('KeyK', { ctrl: true })],
-  zoomOut: [binding('Escape')],
+  close: [binding('Escape')],
 };
 
 const MODIFIER_CODES = new Set([
@@ -190,13 +190,15 @@ function isBinding(value: unknown): value is KeyBinding {
 /**
  * Shortcut settings from stored JSON. An action that is missing or doesn't
  * read as a list of bindings gets its defaults, so stored settings from an
- * older version still load.
+ * older version still load. "Close" was called "zoomOut" before it also
+ * closed notes.
  */
 export function readShortcutSettings(value: unknown): ShortcutSettings {
   const stored = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  const legacy: Partial<Record<ShortcutAction, unknown>> = { close: stored.zoomOut };
   const settings = { ...DEFAULT_SHORTCUTS };
   for (const action of SHORTCUT_ACTIONS) {
-    const bindings = stored[action];
+    const bindings = stored[action] ?? legacy[action];
     if (Array.isArray(bindings) && bindings.every(isBinding)) {
       settings[action] = bindings.map((key) => binding(key.code, { ctrl: key.ctrl, alt: key.alt, shift: key.shift }));
     }

@@ -83,7 +83,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - `#/settings` (`src/components/settings/`), linked from the sidebar footer. Settings belong to the browser, not
   a campaign: one JSON object in localStorage (`src/lib/settings.ts`, read with `useSettings()`), not backed up.
   Each section is read with defaults for anything missing or unreadable, so older stored settings still load.
-- Keyboard shortcuts (`src/lib/shortcuts.ts`): the app-wide ones (New note, Search, Zoom out) are configurable;
+- Keyboard shortcuts (`src/lib/shortcuts.ts`): the app-wide ones (New note, Search, Close note) are configurable;
   each action has zero or more bindings (`KeyboardEvent.code` + Ctrl/Alt/Shift; Ctrl also matches Cmd). A binding
   another action has is refused, never moved. Bindings without Ctrl/Alt don't fire while typing in a field.
   Keys inside lists and dialogs (arrows, Enter, Esc to close, number keys to pick a template) stay fixed.
@@ -153,7 +153,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
   position. Image only, no parent pins. Animated zoom transition on navigate.
-- Zoom-out triggers: the zoom-out shortcut (Escape by default), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
+- Zoom-out triggers: the close shortcut (Escape by default; on a note it closes the note, back to its map if opened
+  from a pin, else home), breadcrumb, scrolling out past minimum zoom, clicking the blurred border.
 - Zoom-in by scrolling mirrors it: scrolling in past maximum zoom opens the pin nearest the mouse (within 200px;
   ties go to the pin drawn first). Web-link pins, broken pins, and pins with "Ignore scroll wheel zoom" (set in the
   right-click editor) are never picked. Both build up over the same scroll distance (`OVERSCROLL_PX`). Any scroll in on a map pin's open preview bubble

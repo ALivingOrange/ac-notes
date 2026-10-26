@@ -9,6 +9,13 @@
   cursor: pointer;
 }
 
+/* Text with hover text: a dotted underline and the help cursor. */
+.has-hint {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
 .shortcut-table {
   width: 100%;
   border-collapse: collapse;

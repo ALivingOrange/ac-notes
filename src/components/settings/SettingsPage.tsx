@@ -9,7 +9,6 @@ export function SettingsPage() {
   return (
     <div className="settings-page">
       <h1>Settings</h1>
-      <p className="muted">Kept in this browser for every campaign. They aren’t part of backups.</p>
       <ShortcutsSection
         shortcuts={settings.shortcuts}
         onChange={(shortcuts) => saveSettings({ ...settings, shortcuts })}

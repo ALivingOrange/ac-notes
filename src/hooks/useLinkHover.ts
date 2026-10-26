@@ -48,14 +48,17 @@ export function useLinkHover(delayMs = 350) {
   useEffect(() => {
     if (!hovered) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') clear();
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); // so the same press doesn't also close the note
+      clear();
     };
     // Capture, so scrolling any container (not just the window) hides the preview.
     window.addEventListener('scroll', clear, true);
-    window.addEventListener('keydown', handleKeyDown);
+    // Capture again, so this runs before the close shortcut's listener.
+    window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('scroll', clear, true);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [hovered, clear]);
 

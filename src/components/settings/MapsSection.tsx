@@ -5,6 +5,10 @@ interface MapsSectionProps {
   onChange: (maps: MapSettings) => void;
 }
 
+const ZOOM_SCROLLING_HINT =
+  'Scroll past the zoom limits to move between maps: out to the map above, in to the pin under the mouse. ' +
+  'Scrolling past the end of a note opened from a pin returns to its map. Off: scrolling only zooms.';
+
 /** How the map viewer behaves. */
 export function MapsSection({ maps, onChange }: MapsSectionProps) {
   return (
@@ -16,13 +20,10 @@ export function MapsSection({ maps, onChange }: MapsSectionProps) {
           checked={maps.scrollNavigation}
           onChange={(event) => onChange({ ...maps, scrollNavigation: event.target.checked })}
         />
-        Scroll past the zoom limits to open maps and notes
+        <span className="has-hint" title={ZOOM_SCROLLING_HINT}>
+          Zoom Scrolling
+        </span>
       </label>
-      <p className="muted">
-        Scrolling out past the farthest zoom goes to the map above. Scrolling in past the closest zoom opens the
-        pin nearest the mouse, and scrolling in on a pin showing its preview opens it at once. Scrolling down past
-        the end of a note opened from a pin goes back to its map. When this is off, scrolling only zooms; the zoom-out shortcut and clicking still work.
-      </p>
     </section>
   );
 }
