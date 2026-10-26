@@ -77,6 +77,7 @@ export const FIELD_NAMES: Record<DetectableTemplate, Record<string, string[]>> =
   },
   location: {
     parentLocation: ['parent', 'parent location', 'located in', 'part of', 'within', 'region', 'location', 'country', 'kingdom'],
+    regionMap: ['region map', 'map', 'maps', 'world map', 'local map', 'city map', 'area map'],
   },
   faction: {
     headquarters: ['headquarters', 'hq', 'base', 'base of operations', 'seat', 'based in', 'location', 'home'],

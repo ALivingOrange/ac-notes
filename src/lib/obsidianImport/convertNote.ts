@@ -4,7 +4,7 @@ import { TEMPLATES, type FieldValue, type Note, type TemplateType } from '../../
 import { outsideCode } from './codeBlocks';
 import { detectTemplate, type Detection } from './detectTemplate';
 import { bodyFieldCandidates, cleanText, inlineTags, isEmptiedTableHeader, type FieldCandidate } from './fields';
-import { linkConverter } from './links';
+import { linkConverter, linkTargets, type MapFinder } from './links';
 import { ALIAS_KEYS, DISPLAY_KEYS, FIELD_NAMES, normalizeKey, TAG_KEYS, TYPE_KEYS } from './names';
 import type { VaultImportReport } from './types';
 import { frontmatterValues, type Lookup, type VaultNote } from './vaultNotes';
@@ -19,23 +19,22 @@ function convertCallouts(text: string): string {
   );
 }
 
-export function convertNote(
-  note: VaultNote,
-  lookup: Lookup,
-  campaignId: string,
-  now: number,
-  report: VaultImportReport,
-  chosenTemplate: TemplateType | undefined,
-): Note {
-  const links = linkConverter(lookup, note, report);
-  const lines = note.body.split('\n');
+/** A note's field candidates and template, worked out before any note is converted. */
+export interface PreparedNote {
+  note: VaultNote;
+  candidates: FieldCandidate[];
+  detection: Detection;
+}
+
+/** Reads a note's fields and picks its template. The maps step needs the templates before notes are converted. */
+export function prepareNote(note: VaultNote, chosenTemplate: TemplateType | undefined): PreparedNote {
   const candidates: FieldCandidate[] = [
     ...note.frontmatter.map((entry, frontmatterIndex) => ({
       key: normalizeKey(entry.key),
       values: entry.values,
       frontmatterIndex,
     })),
-    ...bodyFieldCandidates(lines),
+    ...bodyFieldCandidates(note.body.split('\n')),
   ];
   const tags = [
     ...frontmatterValues(note.frontmatter, TAG_KEYS).flatMap((value) => value.split(/[\s,]+/)),
@@ -46,6 +45,19 @@ export function convertNote(
   const detection: Detection = chosenTemplate
     ? { template: chosenTemplate, reason: 'chosen on import' }
     : detectTemplate(note, tags, candidates);
+  return { note, candidates, detection };
+}
+
+export function convertNote(
+  { note, candidates, detection }: PreparedNote,
+  lookup: Lookup,
+  campaignId: string,
+  now: number,
+  report: VaultImportReport,
+  findMap: MapFinder,
+): Note {
+  const links = linkConverter(lookup, note, report, findMap);
+  const lines = note.body.split('\n');
   const { template } = detection;
 
   // Fill each template field from the first candidate with a matching name.
@@ -65,7 +77,8 @@ export function convertNote(
         consumed.add(candidate);
         break;
       }
-      const link = candidate.values.map((value) => links.fieldLink(value)).find((found) => found !== undefined);
+      const linkFor = field.linkKind === 'map' ? links.fieldMapLink : links.fieldLink;
+      const link = candidate.values.map((value) => linkFor(value)).find((found) => found !== undefined);
       if (!link) continue;
       fields[field.key] = link.ref;
       used.add(candidate);
@@ -76,6 +89,13 @@ export function convertNote(
   }
   const dateInName = /\d{4}-\d{2}-\d{2}/.exec(note.title);
   if (template === 'session' && fields.date === undefined && dateInName) fields.date = dateInName[0];
+  // Without a map field, a location's region map is the first map its text links to or embeds.
+  if (template === 'location' && fields.regionMap === undefined) {
+    const mapId = linkTargets(note.body)
+      .map((target) => findMap(target, note))
+      .find((id) => id !== undefined);
+    if (mapId !== undefined) fields.regionMap = { kind: 'map', id: mapId };
+  }
 
   // Properties that weren't used are kept at the top of the body as `**Key:** value` lines.
   const typeUsed = detection.reason.startsWith('property') && template !== 'blank';
@@ -115,7 +135,8 @@ export function convertNote(
     fields: TEMPLATES[template].filter((field) => fields[field.key] !== undefined).map((field) => field.label),
   });
 
-  const time = note.modifiedAt ?? now;
+  // Backups only hold whole milliseconds; file times can have fractions.
+  const time = Math.floor(note.modifiedAt ?? now);
   return {
     id: note.id,
     campaignId,

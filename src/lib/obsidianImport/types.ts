@@ -12,6 +12,23 @@ export interface VaultFile {
   modifiedAt?: number;
 }
 
+/** An image file from the vault. Images can become maps. */
+export interface VaultImage {
+  /** Relative to the vault folder, like `VaultFile.path`. */
+  path: string;
+  blob: Blob;
+  /** Epoch milliseconds. Used as the map's created and updated time. */
+  modifiedAt?: number;
+}
+
+/** Changes made by hand on the maps page of the import dialog. */
+export interface MapChoices {
+  /** Images ticked or unticked by hand, by path. They replace what the rules picked. */
+  included?: Readonly<Record<string, boolean>>;
+  /** Parent maps chosen by hand: image path → the parent's image path, or '' for the top level. */
+  parents?: Readonly<Record<string, string>>;
+}
+
 export interface VaultImportOptions {
   campaignName: string;
   /** Time stamp for notes whose file has no `modifiedAt`. */
@@ -23,6 +40,9 @@ export interface VaultImportOptions {
    * the template the rules would pick, and fields are read for that template.
    */
   templates?: Readonly<Record<string, TemplateType>>;
+  /** The vault's images, offered as maps. */
+  images?: readonly VaultImage[];
+  maps?: MapChoices;
 }
 
 /** What happened to one note, for the import summary. */
@@ -36,6 +56,19 @@ export interface ImportedNoteReport {
   fields: string[];
 }
 
+/** What happened to one image, for the maps page of the import dialog. */
+export interface ImportedMapReport {
+  path: string;
+  title: string;
+  imported: boolean;
+  /** Why the rules pick it as a map, e.g. `folder "Maps"`, or why they don't. */
+  reason: string;
+  /** Image path of the map it zooms out to. Unset at the top level and when not imported. */
+  parentPath?: string;
+  /** Titles of the location notes it became the region map of. */
+  locations: string[];
+}
+
 export interface VaultImportReport {
   notes: ImportedNoteReport[];
   /** Markdown files that were left out, and why. */
@@ -44,7 +77,9 @@ export interface VaultImportReport {
   resolvedLinks: number;
   /** Targets of links that matched no note, with how many times each was linked. */
   brokenLinks: Map<string, number>;
-  /** Embedded or linked images and other files, which aren't imported. */
+  /** Every image in the vault (outside hidden and template folders), by path. */
+  maps: ImportedMapReport[];
+  /** Embedded or linked images and other files that weren't imported. */
   attachments: number;
 }
 

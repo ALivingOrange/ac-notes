@@ -91,11 +91,13 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (see Map navigation). Off, scrolling only zooms.
 
 ## Obsidian import
-- `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files into a `CampaignBackup` (new ids, a new campaign); no maps or
-  images. The "Import Obsidian folder…" button on `#/campaign` reads a folder (`webkitdirectory`, via
-  `readVaultFolder`), opens `VaultImportDialog` (one column per template; notes or whole folders can be dragged, or moved with 1–7, to
-  another template, which re-runs `importVault` with `templates` overrides so fields are read for it), and calls
-  `importCampaign`. `npm run import-obsidian -- <vault>`
+- `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files and images into a
+  `CampaignBackup` (new ids, a new campaign). The "Import Obsidian folder…" button on `#/campaign` reads a folder
+  (`webkitdirectory`, via `readVaultFolder`) and opens `VaultImportDialog`, which has two pages. Notes: one column per
+  template; notes or whole folders can be dragged, or moved with 1–7, to another template, which re-runs `importVault`
+  with `templates` overrides so fields are read for it. Maps (only if the vault has images; `VaultMapTree`): the
+  imported maps as a tree plus the images left out; ticking, and dragging a map onto another (or ←/→), re-runs it with
+  `maps` overrides. Then it calls `importCampaign`. `npm run import-obsidian -- <vault>`
   (`scripts/import-obsidian.ts`, loads src through Vite's `runnerImport`) writes the same backup as a zip and
   prints a per-note report.
 - Rules, in a fixed order, no guessing: template from the `type:` property, then tags, then the closest folder
@@ -104,6 +106,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   matched by name; a line that became a field is removed, everything else is kept.
 - Links to vault notes become id links; links to missing notes stay `[[Title]]` (broken). Templates folders and
   hidden folders are skipped.
+- Maps (`maps.ts`): an image is imported if it is in a folder named Maps (or "World Maps"…) or a location note links
+  to, embeds, or names it in a field. A location's Region map is its map field, else the first map it links to. A
+  map's primary parent is the region map of the nearest location up its Parent location chain (loops broken).
+  Each map gets a pin on its parent: centered for one child, else around a circle (radius 25%, by title). Links to
+  imported images become `[[map:<id>]]`; others stay "not imported".
 
 ## Server (online backup)
 - IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up

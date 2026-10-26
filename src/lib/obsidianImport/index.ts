@@ -2,7 +2,7 @@
 //
 // The result is a CampaignBackup, the same thing a backup .zip holds, so it is
 // saved with importCampaign or written to a .zip (scripts/import-obsidian.ts).
-// Maps, images, and other attachments are not imported.
+// Images can become maps (see maps.ts); other attachments are not imported.
 //
 // Vaults are organized in many different ways, so the importer applies a fixed
 // list of rules and makes every note it can't place a `blank` note (they show
@@ -15,22 +15,35 @@
 //     became a field is removed from the body; everything else is kept.
 //   - Links: [[wikilinks]] and [text](Note.md) links to notes in the vault
 //     become id links. Links to missing notes stay as [[Title]] (broken).
+//   - Maps: images in a Maps folder or linked from a location note, in a tree
+//     that follows the locations' parent locations, with a pin on each parent.
 //
 // This file runs the steps; each lives in its own file here: vaultFiles (which
 // files are notes), vaultNotes (reading them, finding them by name),
 // frontmatter, names (which folders, tags, and fields mean what), fields,
-// detectTemplate, links, codeBlocks, and convertNote (one note). readFolder
-// reads a folder chosen in the browser.
+// detectTemplate, links, codeBlocks, convertNote (one note), and maps.
+// readFolder reads a folder chosen in the browser.
 
 import { newId as randomId, type Campaign } from '../../db/schema';
-import { convertNote } from './convertNote';
+import { convertNote, prepareNote } from './convertNote';
+import { buildImageLookup, buildMapTree, listImages, pickImages, resolveImage } from './maps';
 import type { VaultFile, VaultImportOptions, VaultImportReport, VaultImportResult } from './types';
 import { configuredTemplateFolders, isMarkdown, skipReason, trimSlashes } from './vaultFiles';
 import { buildLookup, readNote, type VaultNote } from './vaultNotes';
 
-export type { ImportedNoteReport, VaultFile, VaultImportOptions, VaultImportReport, VaultImportResult } from './types';
+export type {
+  ImportedMapReport,
+  ImportedNoteReport,
+  MapChoices,
+  VaultFile,
+  VaultImage,
+  VaultImportOptions,
+  VaultImportReport,
+  VaultImportResult,
+} from './types';
 export { readVaultFolder, type FolderFile } from './readFolder';
-export { shouldReadVaultFile } from './vaultFiles';
+export { childPinPositions } from './maps';
+export { imageType, shouldReadVaultFile } from './vaultFiles';
 
 /**
  * Turns a vault into a new campaign. `files` should hold every file for which
@@ -44,6 +57,7 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
     skipped: [],
     resolvedLinks: 0,
     brokenLinks: new Map(),
+    maps: [],
     attachments: 0,
   };
 
@@ -61,13 +75,31 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
     else vaultNotes.push(readNote(file, newId()));
   }
 
+  // Templates first: which images become maps depends on which notes are locations.
   const lookup = buildLookup(vaultNotes);
-  const notes = vaultNotes.map((note) =>
-    convertNote(note, lookup, campaign.id, now, report, options.templates?.[note.path]),
-  );
+  const prepared = vaultNotes.map((note) => prepareNote(note, options.templates?.[note.path]));
+  const images = listImages(options.images ?? [], templateFolders);
+  const imageLookup = buildImageLookup(images);
+  const picks = pickImages(images, prepared, imageLookup, options.maps);
+  const mapIds = new Map(images.filter((image) => picks.get(image.path)?.imported).map((image) => [image.path, newId()]));
+  const findMap = (target: string, from: VaultNote) => {
+    const image = resolveImage(imageLookup, target, from);
+    return image && mapIds.get(image.path);
+  };
+
+  const notes = prepared.map((note) => convertNote(note, lookup, campaign.id, now, report, findMap));
+  const tree = buildMapTree({ images, picks, mapIds, notes, choices: options.maps, campaignId: campaign.id, now, newId });
+  report.maps = tree.reports;
 
   return {
-    backup: { exportedAt: new Date(now).toISOString(), campaign, notes, maps: [], pins: [], images: [] },
+    backup: {
+      exportedAt: new Date(now).toISOString(),
+      campaign,
+      notes,
+      maps: tree.maps,
+      pins: tree.pins,
+      images: tree.images,
+    },
     report,
   };
 }

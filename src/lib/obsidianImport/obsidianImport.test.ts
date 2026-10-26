@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { backupFromZip, backupToZip, importCampaign } from '../../db/backup';
 import { db } from '../../db/database';
 import { type Note, type TemplateType } from '../../db/schema';
-import { importVault, readVaultFolder, shouldReadVaultFile, type FolderFile, type VaultFile } from './index';
+import {
+  childPinPositions,
+  importVault,
+  readVaultFolder,
+  shouldReadVaultFile,
+  type FolderFile,
+  type MapChoices,
+  type VaultFile,
+} from './index';
 
 /** Ids are "id-1", "id-2", ... in the order they are made (the campaign first, then notes by path). */
 function run(files: Record<string, string>, templates?: Record<string, TemplateType>) {
@@ -30,13 +38,15 @@ describe('shouldReadVaultFile', () => {
 
 describe('readVaultFolder', () => {
   function folderFile(webkitRelativePath: string, text: string): FolderFile {
-    return { webkitRelativePath, lastModified: 5, text: async () => text };
+    return Object.assign(new Blob([text]), { webkitRelativePath, lastModified: 5 });
   }
 
-  it('names the vault after the chosen folder and reads only the files the importer needs', async () => {
+  it('names the vault after the chosen folder, reads the files the importer needs, and keeps images', async () => {
+    const image = folderFile('My World/Maps/world.png', 'not text');
     const vault = await readVaultFolder([
       folderFile('My World/NPCs/Mira.md', 'hi'),
-      folderFile('My World/Maps/world.png', 'not text'),
+      image,
+      folderFile('My World/notes.pdf', 'pdf'),
       folderFile('My World/.obsidian/templates.json', '{}'),
     ]);
     expect(vault).toEqual({
@@ -45,6 +55,7 @@ describe('readVaultFolder', () => {
         { path: 'NPCs/Mira.md', text: 'hi', modifiedAt: 5 },
         { path: '.obsidian/templates.json', text: '{}', modifiedAt: 5 },
       ],
+      images: [{ path: 'Maps/world.png', blob: image, modifiedAt: 5 }],
     });
   });
 });
@@ -338,5 +349,139 @@ describe('importVault: the result is a valid backup', () => {
       [mira.id, 'field'],
       [mira.id, 'wikilink'],
     ]);
+  });
+});
+
+describe('importVault: maps', () => {
+  /** Notes, plus images (by path) whose bytes don't matter. */
+  function runMaps(files: Record<string, string>, imagePaths: string[], maps?: MapChoices, templates?: Record<string, TemplateType>) {
+    let count = 0;
+    return importVault(
+      Object.entries(files).map(([path, text]) => ({ path, text })),
+      {
+        campaignName: 'Vault',
+        now: 1000,
+        newId: () => `id-${++count}`,
+        templates,
+        maps,
+        images: imagePaths.map((path) => ({ path, blob: new Blob(['x']) })),
+      },
+    );
+  }
+
+  const vault = {
+    'Places/Sword Coast.md': '![[coast.png]]',
+    'Places/Waterdeep.md': 'parent: [[Sword Coast]]\n\n![[waterdeep.png|400]] and ![[sign.png]]',
+    'Places/Neverwinter.md': '---\nparent: "[[Sword Coast]]"\nmap: neverwinter.png\n---\n',
+    'NPCs/Mira.md': 'Has a picture: ![[mira.png]]',
+  };
+  const images = ['art/coast.png', 'art/waterdeep.png', 'art/sign.png', 'art/neverwinter.png', 'art/mira.png'];
+
+  it('imports images in a Maps folder or linked from a location note, and lists the rest', () => {
+    const { report } = runMaps({ ...vault, 'Places/Sword Coast.md': '' }, [...images, 'World Maps/coast.png', 'Templates/t.png', '.hidden/h.png']);
+    expect(report.maps.map(({ path, imported, reason }) => [path, imported, reason])).toEqual([
+      ['art/coast.png', false, 'not in a Maps folder or a location note'],
+      ['art/mira.png', false, 'not in a Maps folder or a location note'],
+      ['art/neverwinter.png', true, 'linked from "Neverwinter"'],
+      ['art/sign.png', true, 'linked from "Waterdeep"'],
+      ['art/waterdeep.png', true, 'linked from "Waterdeep"'],
+      ['World Maps/coast.png', true, 'folder "World Maps"'],
+    ]);
+  });
+
+  it("sets each location's region map, from its map field or else the first map it links to", () => {
+    const { backup } = runMaps(vault, images);
+    const mapId = (title: string) => backup.maps.find((map) => map.title === title)?.id;
+    expect(note(backup.notes, 'Waterdeep').fields.regionMap).toEqual({ kind: 'map', id: mapId('waterdeep') });
+    expect(note(backup.notes, 'Neverwinter').fields.regionMap).toEqual({ kind: 'map', id: mapId('neverwinter') });
+    // Embeds become map links (showing the map's title); images that aren't maps stay left out.
+    expect(note(backup.notes, 'Waterdeep').body).toBe(`[[map:${mapId('waterdeep')}]] and [[map:${mapId('sign')}]]`);
+    expect(note(backup.notes, 'Mira').body).toBe('Has a picture: *(not imported: mira.png)*');
+  });
+
+  it('builds the tree from parent locations and pins each child on its parent', () => {
+    const { backup, report } = runMaps(vault, images);
+    const byTitle = new Map(backup.maps.map((map) => [map.title, map]));
+    const coast = byTitle.get('coast')!;
+    expect(byTitle.get('waterdeep')?.primaryParentMapId).toBe(coast.id);
+    expect(byTitle.get('neverwinter')?.primaryParentMapId).toBe(coast.id);
+    expect(coast.primaryParentMapId).toBeUndefined();
+    // The sign is no location's region map, so it is at the top level.
+    expect(byTitle.get('sign')?.primaryParentMapId).toBeUndefined();
+    expect(report.maps.find((map) => map.path === 'art/waterdeep.png')).toMatchObject({
+      parentPath: 'art/coast.png',
+      locations: ['Waterdeep'],
+    });
+
+    // Two children: spread around a circle, by title.
+    expect(backup.pins.map(({ mapId, x, y, target }) => ({ mapId, x, y, target }))).toEqual([
+      { mapId: coast.id, x: 50, y: 25, target: { kind: 'map', id: byTitle.get('neverwinter')?.id } },
+      { mapId: coast.id, x: 50, y: 75, target: { kind: 'map', id: byTitle.get('waterdeep')?.id } },
+    ]);
+  });
+
+  it('places one child pin in the middle and several around a circle', () => {
+    expect(childPinPositions(1)).toEqual([{ x: 50, y: 50 }]);
+    expect(childPinPositions(4)).toEqual([
+      { x: 50, y: 25 },
+      { x: 75, y: 50 },
+      { x: 50, y: 75 },
+      { x: 25, y: 50 },
+    ]);
+  });
+
+  it('follows choices made by hand: ticks, parents, and children of unticked maps moving up', () => {
+    const { backup, report } = runMaps(vault, images, {
+      included: { 'art/mira.png': true, 'art/coast.png': false },
+      parents: { 'art/sign.png': 'art/waterdeep.png', 'art/mira.png': 'art/coast.png' },
+    });
+    expect(backup.maps.map((map) => map.title).sort()).toEqual(['mira', 'neverwinter', 'sign', 'waterdeep']);
+    const parents = Object.fromEntries(report.maps.map((map) => [map.path, map.parentPath]));
+    expect(parents).toEqual({
+      'art/coast.png': undefined,
+      'art/mira.png': undefined, // its parent isn't imported
+      'art/neverwinter.png': undefined,
+      'art/sign.png': 'art/waterdeep.png',
+      'art/waterdeep.png': undefined,
+    });
+    // Mira's picture was ticked by hand, so her embed is now a map link.
+    expect(note(backup.notes, 'Mira').body).toContain('[[map:');
+  });
+
+  it('breaks loops in the tree, keeping the first map by path at the top', () => {
+    const { report } = runMaps(vault, images, {
+      parents: { 'art/coast.png': 'art/waterdeep.png' },
+    });
+    const parents = Object.fromEntries(report.maps.map((map) => [map.path, map.parentPath]));
+    expect(parents['art/coast.png']).toBeUndefined();
+    expect(parents['art/waterdeep.png']).toBe('art/coast.png');
+  });
+
+  it('uses the templates chosen on the notes page', () => {
+    const { report } = runMaps(vault, images, undefined, { 'NPCs/Mira.md': 'location' });
+    expect(report.maps.find((map) => map.path === 'art/mira.png')?.imported).toBe(true);
+  });
+
+  it('survives a zip round trip with its images and pins', async () => {
+    const { backup } = importVault(
+      [
+        { path: 'Places/Sword Coast.md', text: '![[coast.png]]' },
+        { path: 'Places/Waterdeep.md', text: 'parent: [[Sword Coast]]\n![[waterdeep.png]]' },
+      ],
+      {
+        campaignName: 'Vault',
+        images: [
+          { path: 'coast.png', blob: new Blob(['coast']), modifiedAt: 1234.5 },
+          { path: 'waterdeep.png', blob: new Blob(['city']) },
+        ],
+      },
+    );
+    expect(backup.images.map((image) => image.blob.type)).toEqual(['image/png', 'image/png']);
+    const restored = backupFromZip(await backupToZip(backup));
+    expect(restored.maps.map((map) => map.createdAt)).toContain(1234);
+    await importCampaign(restored);
+    const waterdeep = backup.maps.find((map) => map.title === 'waterdeep')!;
+    const links = await db.linkIndex.where('[targetKind+targetId]').equals(['map', waterdeep.id]).toArray();
+    expect(links.map((link) => link.via).sort()).toEqual(['field', 'pin', 'wikilink']);
   });
 });

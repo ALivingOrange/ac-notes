@@ -1055,6 +1055,64 @@
   color: var(--text-muted);
 }
 
+/* The maps page: the tree of imported maps, and the images left out. */
+
+.vault-map-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.vault-map-columns .vault-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.vault-map-tree,
+.vault-map-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Each level is indented, with a line down the side to show what is under what. */
+.vault-map-children {
+  margin: 0.25rem 0 0 0.9rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--border);
+}
+
+.vault-map {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-items: center;
+}
+
+.vault-map input {
+  grid-row: span 2;
+  margin: 0;
+}
+
+label.vault-map {
+  cursor: pointer;
+}
+
+.vault-map-target {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* The space left below the tree, where a drop moves a map to the top level. */
+.vault-map-top-level {
+  flex: 1;
+  min-height: 3rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
 .vault-import-notes {
   margin: 0.75rem 0 0;
   padding-left: 1.25rem;

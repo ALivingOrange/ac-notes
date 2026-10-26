@@ -16,6 +16,24 @@ export function isMarkdown(path: string): boolean {
   return /\.md$/i.test(path) && !/\.excalidraw\.md$/i.test(path);
 }
 
+/** Image types a map can be made from, by file extension. */
+const IMAGE_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  svg: 'image/svg+xml',
+};
+
+/** The MIME type of an image file, or undefined if it isn't one a map can use. */
+export function imageType(path: string): string | undefined {
+  const extension = /\.(\w+)$/.exec(path)?.[1]?.toLowerCase();
+  return extension === undefined ? undefined : IMAGE_TYPES[extension];
+}
+
 /** Whether the importer needs this file's text: notes, plus the settings that name the templates folder. */
 export function shouldReadVaultFile(path: string): boolean {
   return isMarkdown(path) || TEMPLATE_FOLDER_SETTINGS.some((setting) => setting.file === path);

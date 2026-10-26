@@ -83,7 +83,7 @@ export function buildLookup(notes: readonly VaultNote[]): Lookup {
 }
 
 /** ["NPCs"] + "../Lore/Star Elves" → "Lore/Star Elves". */
-function joinPath(folders: readonly string[], relative: string): string {
+export function joinPath(folders: readonly string[], relative: string): string {
   const parts = [...folders];
   for (const part of relative.split('/')) {
     if (part === '..') parts.pop();

@@ -140,12 +140,16 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
       const { importVault, readVaultFolder } = await loadObsidianImport();
       const vault = await readVaultFolder(files);
       const campaignName = vault.name || 'Imported vault';
-      const detected = importVault(vault.files, { campaignName });
+      const { images } = vault;
+      const detected = importVault(vault.files, { campaignName, images });
       if (detected.backup.notes.length === 0) {
         return { kind: 'error', text: 'That folder has no markdown notes, so nothing was imported.' };
       }
-      // The dialog shows the notes by template and imports when the user confirms.
-      setPendingVault({ detected, preview: (templates) => importVault(vault.files, { campaignName, templates }) });
+      // The dialog shows the notes by template, then the maps, and imports when the user confirms.
+      setPendingVault({
+        detected,
+        preview: ({ templates, maps }) => importVault(vault.files, { campaignName, images, templates, maps }),
+      });
       return undefined;
     });
   }
@@ -266,7 +270,8 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
           Makes a new campaign from a folder of Obsidian notes (a vault). Notes get a template from their folder,
           tags, or a <code>type:</code> property, and fields like <code>location:</code> are filled in; the rest
           become blank notes. You can drag notes to other templates before importing. Links between notes keep
-          working. Maps and images aren’t imported.
+          working. Images in a Maps folder or linked from a location note become maps, arranged in a tree by
+          parent location, which you can rearrange before importing.
         </p>
         <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
           Import Obsidian folder…

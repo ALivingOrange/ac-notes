@@ -1,5 +1,6 @@
 // Links: [[wikilinks]] and [text](Note.md) links to notes in the vault become
-// id links; links to missing notes stay [[Title]] (broken).
+// id links; links to missing notes stay [[Title]] (broken). Links to images
+// that became maps become map links.
 
 import type { LinkRef } from '../../db/schema';
 import { serializeLink } from '../wikilinks';
@@ -58,13 +59,36 @@ function cleanDisplay(display: string | undefined): string | undefined {
   return cleaned === '' ? undefined : cleaned;
 }
 
+/** Finds the map made from the image a link target names, as seen from one note. */
+export type MapFinder = (target: string, from: VaultNote) => string | undefined;
+
+/** The targets of the links in `text` (outside code), in order: names or paths, as written. */
+export function linkTargets(text: string): string[] {
+  const targets: string[] = [];
+  outsideCode(text, (prose) => {
+    for (const match of prose.matchAll(LINK)) {
+      const link = readLink(match);
+      if (!link.external && link.target !== '') targets.push(link.target);
+    }
+    return prose;
+  });
+  return targets;
+}
+
 interface LinkConverter {
   convert(text: string): string;
   /** The note a field value links to, and whether the value is just that link. */
   fieldLink(value: string): { ref: LinkRef; whole: boolean } | undefined;
+  /** Like `fieldLink`, for a link to an image that became a map. */
+  fieldMapLink(value: string): { ref: LinkRef; whole: boolean } | undefined;
 }
 
-export function linkConverter(lookup: Lookup, from: VaultNote, report: VaultImportReport): LinkConverter {
+export function linkConverter(
+  lookup: Lookup,
+  from: VaultNote,
+  report: VaultImportReport,
+  findMap: MapFinder,
+): LinkConverter {
   function replace(match: RegExpMatchArray): string {
     const link = readLink(match);
     const isMarkdownLink = match[2] === undefined;
@@ -75,6 +99,15 @@ export function linkConverter(lookup: Lookup, from: VaultNote, report: VaultImpo
     }
 
     const resolved = resolveTarget(lookup, link.target, from);
+    const mapId = resolved ? undefined : findMap(link.target, from);
+    if (mapId !== undefined) {
+      report.resolvedLinks += 1;
+      // An embed's text is its size (`![[map.png|400]]`) or a file name, so it shows the map's title instead.
+      const display = match[1] === '!' || match[3] === '!' || link.escapedPipe ? undefined : cleanDisplay(link.display);
+      return serializeLink(
+        display === undefined ? { type: 'idLink', kind: 'map', id: mapId } : { type: 'idLink', kind: 'map', id: mapId, display },
+      );
+    }
     if (!resolved) {
       if (ATTACHMENT.test(link.target)) {
         report.attachments += 1;
@@ -117,6 +150,17 @@ export function linkConverter(lookup: Lookup, from: VaultNote, report: VaultImpo
       // A plain name that is exactly a note's title or alias, e.g. "Location: Waterdeep".
       const resolved = lookup.byName.get(value.replace(/[*_]/g, '').trim().toLowerCase());
       return resolved && { ref: { kind: 'note', id: resolved.note.id }, whole: true };
+    },
+
+    fieldMapLink(value) {
+      const match = [...value.matchAll(LINK)][0];
+      const link = match && readLink(match);
+      // Without a link, the value may be a file name, e.g. "Map: waterdeep.png".
+      const target = link ? (link.external ? '' : link.target) : value.replace(/[*_]/g, '').trim();
+      const id = target === '' ? undefined : findMap(target, from);
+      if (id === undefined) return undefined;
+      const rest = match ? value.replace(match[0], '') : '';
+      return { ref: { kind: 'map', id }, whole: /^[\s,.;*_]*$/.test(rest) };
     },
   };
 }

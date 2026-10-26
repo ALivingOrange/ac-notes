@@ -1,5 +1,5 @@
 // Turns an Obsidian vault into a campaign backup .zip, which the app imports
-// on the Campaigns & backups page. Prints what it did with each note.
+// on the Campaigns & backups page. Prints what it did with each note and image.
 //
 //   npm run import-obsidian -- <vault folder> [--out file.zip] [--name "Campaign name"]
 //
@@ -34,12 +34,13 @@ if (!vault) {
   process.exit(1);
 }
 
-const { importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>('src/lib/obsidianImport/index.ts');
+const { imageType, importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>('src/lib/obsidianImport/index.ts');
 const { backupFileName, backupToZip } = await load<typeof Backup>('src/db/backup.ts');
 
 const vaultRoot = resolve(vault);
 const campaignName = values.name ?? basename(vaultRoot);
 const files: ObsidianImport.VaultFile[] = [];
+const images: ObsidianImport.VaultImage[] = [];
 const otherFiles: string[] = [];
 for (const entry of await readdir(vaultRoot, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile()) continue;
@@ -47,12 +48,14 @@ for (const entry of await readdir(vaultRoot, { recursive: true, withFileTypes: t
   const path = relative(vaultRoot, fullPath).split(sep).join('/');
   if (shouldReadVaultFile(path)) {
     files.push({ path, text: await readFile(fullPath, 'utf8'), modifiedAt: (await stat(fullPath)).mtimeMs });
+  } else if (imageType(path)) {
+    images.push({ path, blob: new Blob([await readFile(fullPath)]), modifiedAt: (await stat(fullPath)).mtimeMs });
   } else if (!path.split('/').some((part) => part.startsWith('.'))) {
     otherFiles.push(path);
   }
 }
 
-const { backup, report } = importVault(files, { campaignName });
+const { backup, report } = importVault(files, { campaignName, images });
 const outPath = resolve(values.out ?? backupFileName(campaignName, new Date()));
 await writeFile(outPath, await backupToZip(backup));
 
@@ -78,6 +81,23 @@ if (otherFiles.length > 0) {
   console.log(`\nOther files, not imported (${otherFiles.length}):`);
   for (const path of otherFiles.sort()) console.log(`  ${path}`);
 }
+if (report.maps.length > 0) {
+  const imported = new Set(report.maps.filter((map) => map.imported).map((map) => map.path));
+  const printTree = (parent: string | undefined, depth: number) => {
+    for (const map of report.maps.filter((m) => m.imported && m.parentPath === parent)) {
+      const locations = map.locations.length > 0 ? `  [region map of ${map.locations.join(', ')}]` : '';
+      console.log(`  ${'  '.repeat(depth)}${map.title}  (${map.path}; ${map.reason})${locations}`);
+      printTree(map.path, depth + 1);
+    }
+  };
+  console.log(`\nMaps (${imported.size}; each is pinned on the map above it):`);
+  printTree(undefined, 0);
+  const left = report.maps.filter((map) => !map.imported);
+  if (left.length > 0) {
+    console.log(`\nImages not imported as maps (${left.length}):`);
+    for (const map of left) console.log(`  ${map.path}`);
+  }
+}
 if (report.brokenLinks.size > 0) {
   const broken = [...report.brokenLinks].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   console.log(`\nLinks to notes that don't exist (${broken.length}; clicking one in the app creates it):`);
@@ -87,6 +107,7 @@ if (report.brokenLinks.size > 0) {
 console.log('\nSummary:');
 console.log(`  ${report.notes.length} notes: ${[...byTemplate].map(([template, count]) => `${count} ${template}`).join(', ')}`);
 console.log(`  ${placed} of ${report.notes.length} got a template (${Math.round((placed / Math.max(report.notes.length, 1)) * 100)}%)`);
+console.log(`  ${backup.maps.length} maps, ${backup.pins.length} pins`);
 console.log(`  ${report.resolvedLinks} links in note text resolved, ${[...report.brokenLinks.values()].reduce((a, b) => a + b, 0)} broken, ${report.attachments} attachments left out`);
 console.log(`\nWrote ${outPath}`);
 console.log('Import it in the app: Campaigns & backups → Import from .zip…');
