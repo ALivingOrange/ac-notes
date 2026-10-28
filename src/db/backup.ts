@@ -98,13 +98,21 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   'image/svg+xml': 'svg',
 };
 
+/**
+ * How hard to compress an image in the zip. Most image formats are compressed
+ * already, so they are stored as they are; SVG (including maps drawn in the
+ * app) is text and shrinks a lot.
+ */
+function imageZipLevel(type: string): 0 | 6 {
+  return type === 'image/svg+xml' ? 6 : 0;
+}
+
 export async function backupToZip(backup: CampaignBackup): Promise<Uint8Array<ArrayBuffer>> {
   const imageFiles: Zippable = {};
   const images: ManifestImage[] = [];
   for (const image of backup.images) {
     const file = `images/${image.id}.${IMAGE_EXTENSIONS[image.blob.type] ?? 'bin'}`;
-    // Most image formats are compressed already, so they are stored as they are.
-    imageFiles[file] = [new Uint8Array(await image.blob.arrayBuffer()), { level: 0 }];
+    imageFiles[file] = [new Uint8Array(await image.blob.arrayBuffer()), { level: imageZipLevel(image.blob.type) }];
     images.push({ id: image.id, type: image.blob.type, file });
   }
 

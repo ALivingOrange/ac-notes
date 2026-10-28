@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getMapImage } from '../db/maps';
 import { createImageCache } from '../lib/imageCache';
 import type { Size } from '../lib/mapView';
@@ -43,15 +43,38 @@ async function loadMapImage(mapId: string): Promise<LoadedImage | null> {
   return { url, ...size };
 }
 
+/**
+ * Bumped by `reloadMapImage` when a map's image is replaced (an edited
+ * drawing). The cache is keyed by map id and version, so pages showing the
+ * map load the new image and the old one ages out of the cache.
+ */
+const versions = new Map<string, number>();
+const versionListeners = new Set<() => void>();
+
+function cacheKey(mapId: string): string {
+  return `${mapId}#${versions.get(mapId) ?? 0}`;
+}
+
+function subscribeToVersions(listener: () => void): () => void {
+  versionListeners.add(listener);
+  return () => versionListeners.delete(listener);
+}
+
+/** Shows a map's new image wherever the map is on screen. Call after replacing it in the database. */
+export function reloadMapImage(mapId: string): void {
+  versions.set(mapId, (versions.get(mapId) ?? 0) + 1);
+  for (const listener of versionListeners) listener();
+}
+
 const cache = createImageCache(
-  loadMapImage,
+  (key: string) => loadMapImage(key.slice(0, key.lastIndexOf('#'))),
   (image) => window.setTimeout(() => URL.revokeObjectURL(image.url), REVOKE_DELAY_MS),
   MAX_UNUSED_IMAGES,
 );
 
 /** Loads a map's image ahead of time, so the page that shows it doesn't flash empty first. */
 export function preloadMapImage(mapId: string): Promise<void> {
-  return cache.preload(mapId);
+  return cache.preload(cacheKey(mapId));
 }
 
 /**
@@ -60,21 +83,23 @@ export function preloadMapImage(mapId: string): Promise<void> {
  * An image that is already loaded (see `preloadMapImage`) is returned on the first render.
  */
 export function useMapImage(mapId: string | undefined): LoadedImage | null | undefined {
-  const [state, setState] = useState<{ mapId: string; image: LoadedImage | null }>();
+  const key = useSyncExternalStore(subscribeToVersions, () => (mapId === undefined ? undefined : cacheKey(mapId)));
+  const [state, setState] = useState<{ mapId: string; key: string; image: LoadedImage | null }>();
 
   useEffect(() => {
-    if (mapId === undefined) return;
+    if (mapId === undefined || key === undefined) return;
     let cancelled = false;
-    void cache.acquire(mapId).then((image) => {
-      if (!cancelled) setState({ mapId, image });
+    void cache.acquire(key).then((image) => {
+      if (!cancelled) setState({ mapId, key, image });
     });
     return () => {
       cancelled = true;
-      cache.release(mapId);
+      cache.release(key);
     };
-  }, [mapId]);
+  }, [mapId, key]);
 
-  if (mapId === undefined) return null;
-  if (state?.mapId === mapId) return state.image;
-  return cache.peek(mapId);
+  if (key === undefined) return null;
+  if (state?.key === key) return state.image;
+  // While a replaced image loads, the old one stays on screen.
+  return cache.peek(key) ?? (state && state.mapId === mapId ? state.image : undefined);
 }

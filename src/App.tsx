@@ -109,7 +109,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
     openNote(note.id);
   }
 
-  async function createMapFromDialog(title: string, image: File) {
+  async function createMapFromDialog(title: string, image: Blob) {
     const map = await createMap({ campaignId: campaign.id, title, image });
     const onCreated = mapDialog?.onCreated;
     setMapDialog(null);

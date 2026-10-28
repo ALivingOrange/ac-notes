@@ -5,8 +5,8 @@
 //
 // Entries are counted by the components using them. Unused entries stay
 // cached, up to `maxIdle`, and the least recently used are disposed of first.
-// A map's image never changes after the map is made, so an entry never goes
-// stale; one for a deleted map just ages out.
+// When a map's image is replaced, useMapImage asks for it under a new key,
+// so an entry never goes stale; old ones, like a deleted map's, just age out.
 
 interface Entry<T> {
   key: string;

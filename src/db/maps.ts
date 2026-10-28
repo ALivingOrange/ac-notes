@@ -74,6 +74,19 @@ export async function getMapImage(mapId: string): Promise<Blob | undefined> {
 }
 
 /**
+ * Replaces the map's image, keeping its id, so pins (which are percentages)
+ * stay where they are on the new one. Used to save edits to a drawn map.
+ */
+export async function replaceMapImage(mapId: string, image: Blob): Promise<void> {
+  await db.transaction('rw', db.maps, db.images, async () => {
+    const map = await db.maps.get(mapId);
+    if (!map) throw new Error(`Map not found: ${mapId}`);
+    await db.images.put({ id: map.imageBlobId, blob: image });
+    await db.maps.put({ ...map, updatedAt: Date.now() });
+  });
+}
+
+/**
  * Deletes the map along with its image, its own pins, and the links those pins
  * made. Pins on other maps, links from notes, and child maps' primaryParentMapId
  * are left alone and render as broken (or fall back) instead.

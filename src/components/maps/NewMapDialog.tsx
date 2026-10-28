@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { drawingToBlob, emptyDrawing, type Drawing } from '../../lib/drawing';
+import { DrawingEditor } from './DrawingEditor';
 
 /** What the dialog was opened for. */
 export interface NewMapRequest {
@@ -9,7 +11,7 @@ export interface NewMapRequest {
 interface NewMapDialogProps {
   /** Opens the dialog when set; null keeps it closed. */
   request: NewMapRequest | null;
-  onCreate: (title: string, image: File) => Promise<void>;
+  onCreate: (title: string, image: Blob) => Promise<void>;
   onClose: () => void;
 }
 
@@ -25,7 +27,10 @@ function titleFromFileName(name: string): string {
     .trim();
 }
 
-/** Creates a map from an image that is chosen with a file picker, dropped, or pasted. */
+/**
+ * Creates a map from an image that is chosen with a file picker, dropped, or
+ * pasted, or from a drawing made right here (see DrawingEditor).
+ */
 export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -36,6 +41,8 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
   const [error, setError] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Set while drawing the map instead of choosing an image. */
+  const [drawing, setDrawing] = useState<Drawing>();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -43,6 +50,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
     if (request && !dialog.open) {
       setTitle(request.initialTitle ?? '');
       setImage(undefined);
+      setDrawing(undefined);
       setError(undefined);
       setBusy(false);
       dialog.showModal();
@@ -74,6 +82,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
 
   function handleDrop(event: DragEvent) {
     event.preventDefault();
+    if (drawing) return;
     setDragging(false);
     chooseFile(firstImage(event.dataTransfer.files));
   }
@@ -81,17 +90,18 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
   function handlePaste(event: ClipboardEvent) {
     // Pasting text into the title box still works; only images are taken over.
     const file = firstImage(event.clipboardData.files);
-    if (!file) return;
+    if (!file || drawing) return;
     event.preventDefault();
     chooseFile(file);
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!image || busy) return;
+    const chosen = drawing ? drawingToBlob(drawing) : image;
+    if (!chosen || busy) return;
     setBusy(true);
     try {
-      await onCreate(title.trim() || 'Untitled map', image);
+      await onCreate(title.trim() || 'Untitled map', chosen);
     } catch (caught) {
       console.error('Creating the map failed', caught);
       setError('Couldn’t save the map. The browser may be out of storage space.');
@@ -99,14 +109,21 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
     }
   }
 
+  /** Whether closing now would throw away a drawing; asks first if so. */
+  function keepDrawing(): boolean {
+    return drawing !== undefined && drawing.shapes.length > 0 && !window.confirm('Throw away this drawing?');
+  }
+
   return (
     // Escape is handled by the browser's <dialog>, which then fires `onClose`.
     <dialog
       ref={dialogRef}
-      className="modal new-map-dialog"
+      className={drawing ? 'modal new-map-dialog new-map-dialog-drawing' : 'modal new-map-dialog'}
       aria-labelledby="new-map-title"
       onClose={onClose}
-      onClick={(event) => event.target === event.currentTarget && onClose()}
+      onCancel={(event) => keepDrawing() && event.preventDefault()}
+      // A stray click beside a drawing shouldn't close it.
+      onClick={(event) => event.target === event.currentTarget && !drawing && onClose()}
       onPaste={handlePaste}
       onDragOver={(event) => {
         event.preventDefault();
@@ -131,38 +148,50 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
           />
         </div>
 
-        <button
-          type="button"
-          className={dragging ? 'drop-zone drop-zone-active' : 'drop-zone'}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {previewUrl ? (
-            <img
-              src={previewUrl}
-              alt=""
-              className="drop-zone-preview"
-              onError={() => {
-                setImage(undefined);
-                setError('The browser can’t show that image. Try a PNG, JPEG, WebP, GIF, or SVG file.');
+        {drawing ? (
+          <DrawingEditor initial={drawing} onChange={setDrawing} canResize />
+        ) : (
+          <>
+            <button
+              type="button"
+              className={dragging ? 'drop-zone drop-zone-active' : 'drop-zone'}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt=""
+                  className="drop-zone-preview"
+                  onError={() => {
+                    setImage(undefined);
+                    setError('The browser can’t show that image. Try a PNG, JPEG, WebP, GIF, or SVG file.');
+                  }}
+                />
+              ) : (
+                <span>
+                  Drop an image here, paste one with <kbd>Ctrl+V</kbd>, or click to choose a file
+                </span>
+              )}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                chooseFile(firstImage(event.target.files));
+                event.target.value = '';
               }}
             />
-          ) : (
-            <span>
-              Drop an image here, paste one with <kbd>Ctrl+V</kbd>, or click to choose a file
-            </span>
-          )}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => {
-            chooseFile(firstImage(event.target.files));
-            event.target.value = '';
-          }}
-        />
-        {image && <p className="muted drop-zone-name">{image.name || 'Pasted image'}</p>}
+            {image && <p className="muted drop-zone-name">{image.name || 'Pasted image'}</p>}
+            <p className="new-map-draw">
+              No map yet?{' '}
+              <button type="button" className="small-button" onClick={() => setDrawing(emptyDrawing())}>
+                Draw one
+              </button>
+            </p>
+          </>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -170,10 +199,19 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
         )}
 
         <div className="dialog-buttons">
-          <button type="button" className="small-button" onClick={onClose}>
+          {drawing && (
+            <button
+              type="button"
+              className="small-button dialog-button-start"
+              onClick={() => !keepDrawing() && setDrawing(undefined)}
+            >
+              Use an image instead
+            </button>
+          )}
+          <button type="button" className="small-button" onClick={() => !keepDrawing() && onClose()}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={!image || busy}>
+          <button type="submit" className="primary-button" disabled={(!image && !drawing) || busy}>
             Create map
           </button>
         </div>

@@ -7,10 +7,12 @@ import { listPinsForMap } from '../../db/pins';
 import { isLinkRef, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
 import { useAutosave } from '../../hooks/useAutosave';
+import { useMapDrawing } from '../../hooks/useMapDrawing';
 import type { NoteLookup } from '../../hooks/useCampaignData';
 import { preloadMapImage, useMapImage } from '../../hooks/useMapImage';
 import { usePanelOpen } from '../../hooks/usePreference';
 import { locationOfMap } from '../../lib/automation';
+import type { Drawing } from '../../lib/drawing';
 import { brokenLinksWarning } from '../../lib/format';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../../lib/routes';
@@ -20,9 +22,11 @@ import { SaveStatusText } from '../common/SaveStatusText';
 import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { BacklinksPanel } from '../notes/BacklinksPanel';
 import { LocationPanel } from '../notes/LocationPanel';
+import { EditDrawingDialog } from './EditDrawingDialog';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
 import { MapViewer, type Leaving, type MapViewerHandle } from './MapViewer';
+import { pinLabel } from './PinEditor';
 
 /** How long the map takes to blur before a note opened from one of its pins pops up. Keep in sync with styles/maps.css. */
 const BLUR_ANIMATION_MS = 180;
@@ -70,6 +74,10 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   const context = useLiveQuery(() => getMapContext(map.id), [map.id]);
   const pins = useLiveQuery(() => listPinsForMap(map.id), [map.id]);
   const image = useMapImage(map.id);
+  /** Null unless the map was drawn in the app; then it can be edited. */
+  const drawing = useMapDrawing(map.id);
+  /** The drawing as it was when "Edit drawing" was clicked, while it is being edited. */
+  const [editingDrawing, setEditingDrawing] = useState<Drawing>();
   const parent = context?.ancestors.at(-1);
   const parentImage = useMapImage(parent?.id);
   const [title, setTitle] = useState(map.title);
@@ -192,11 +200,24 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
           }}
         />
         <SaveStatusText status={autosave.status} />
+        {drawing && (
+          <button type="button" className="small-button" onClick={() => setEditingDrawing(drawing)}>
+            Edit drawing
+          </button>
+        )}
         <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
           Delete
         </button>
       </header>
       <ActionErrorText error={action.error} className="page-error" />
+      {editingDrawing && (
+        <EditDrawingDialog
+          map={map}
+          drawing={editingDrawing}
+          pins={(pins ?? []).map((pin) => ({ id: pin.id, x: pin.x, y: pin.y, label: pinLabel(pin, lookup.titleOf) }))}
+          onClose={() => setEditingDrawing(undefined)}
+        />
+      )}
 
       <div className="map-body">
         {image === undefined || pins === undefined ? (

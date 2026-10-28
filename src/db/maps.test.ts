@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
 import { db } from './database';
 import { getOutgoingLinks } from './linkIndex';
-import { createMap, deleteMap, getMap, getMapContext, getMapImage, listMaps, updateMap } from './maps';
+import { createMap, deleteMap, getMap, getMapContext, getMapImage, listMaps, replaceMapImage, updateMap } from './maps';
 import { createPin, deletePin, listPinsForMap } from './pins';
 
 describe('maps repository', () => {
@@ -26,6 +26,20 @@ describe('maps repository', () => {
     expect(await storedImage?.text()).toBe('not really a png');
 
     expect((await listMaps(campaign.id)).map((map) => map.title)).toEqual(['city of Waterdeep', 'World']);
+  });
+
+  it('replaces a map image in place, keeping the map and its pins', async () => {
+    const campaign = await createCampaign('Faerûn');
+    const map = await createMap({ campaignId: campaign.id, title: 'Sketch', image: new Blob(['first']) });
+    const pin = await createPin({ mapId: map.id, x: 40, y: 60, target: { kind: 'url', url: 'https://example.com' } });
+
+    await replaceMapImage(map.id, new Blob(['second'], { type: 'image/svg+xml' }));
+
+    expect(await (await getMapImage(map.id))?.text()).toBe('second');
+    expect((await getMap(map.id))?.imageBlobId).toBe(map.imageBlobId);
+    expect(await db.images.count()).toBe(1);
+    expect(await listPinsForMap(map.id)).toEqual([pin]);
+    await expect(replaceMapImage('missing', new Blob(['x']))).rejects.toThrow('Map not found');
   });
 
   it('renames a map, clears its parent, and refuses to make a map its own parent', async () => {

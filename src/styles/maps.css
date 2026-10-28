@@ -1123,3 +1123,204 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Drawing a map (DrawingEditor): in the new-map dialog, or editing a drawn map */
+
+.new-map-draw {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.new-map-dialog-drawing {
+  width: 96vw;
+  max-width: none;
+  height: 94vh;
+  max-height: none;
+}
+
+.new-map-dialog-drawing .dialog-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.new-map-dialog-drawing .dialog-buttons {
+  flex-shrink: 0;
+}
+
+/* Pushes the buttons after it to the right. */
+.dialog-button-start {
+  margin-right: auto;
+}
+
+.edit-drawing-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.drawing-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-top: 0.75rem;
+  outline: none;
+}
+
+.drawing-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-bottom: 0.5rem;
+}
+
+.drawing-tools,
+.drawing-styles,
+.drawing-settings {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.drawing-settings {
+  gap: 0.6rem;
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
+.drawing-tool,
+.drawing-style {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  cursor: pointer;
+}
+
+.drawing-tool {
+  padding: 0.3rem 0.6rem;
+}
+
+.drawing-tool kbd {
+  margin-left: 0.2rem;
+  font-size: 0.7rem;
+}
+
+.drawing-style {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 3.6rem;
+  padding: 0.15rem;
+  font-size: 0.7rem;
+}
+
+.drawing-tool:hover,
+.drawing-style:hover {
+  background: var(--bg-hover);
+}
+
+.drawing-tool-active,
+.drawing-tool-active:hover,
+.drawing-style-active,
+.drawing-style-active:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drawing-swatch {
+  width: 2.4rem;
+  height: 1.5rem;
+}
+
+.drawing-styles-empty {
+  font-size: 0.875rem;
+}
+
+/* Sized so the drawing fits inside it whatever its shape (see .drawing-canvas's inline width). */
+.drawing-stage {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.drawing-canvas {
+  position: relative;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
+}
+
+.drawing-canvas > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.drawing-art.drawing-tool-rect,
+.drawing-art.drawing-tool-area,
+.drawing-art.drawing-tool-line {
+  cursor: crosshair;
+}
+
+.drawing-art.drawing-tool-label {
+  cursor: text;
+}
+
+.drawing-art.drawing-tool-select [data-shape] {
+  cursor: move;
+}
+
+/* A wide invisible stroke along each line, so thin lines are easy to click. */
+.drawing-art .drawing-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20px;
+}
+
+.drawing-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.drawing-selection {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The map's pins, shown faintly while editing so the drawing lines up with them. */
+.drawing-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 0.35rem;
+  border: 1px dashed var(--accent);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.7);
+  color: #1f2933;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.drawing-label-input {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 12rem;
+  text-align: center;
+}
+
+.drawing-hint {
+  flex-shrink: 0;
+  margin: 0.4rem 0 0;
+}

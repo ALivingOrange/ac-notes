@@ -71,6 +71,18 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.
 
+## Drawn maps
+- "New map" can draw a map instead of taking an image ("Draw one"; `DrawingEditor`, rules in `src/lib/drawing.ts`).
+  Tools: rectangle, freehand area, freehand line (Shift = straight), label, select/move; fixed named styles (no
+  color picking), number keys pick a style; optional 50px grid that rectangles snap to; undo/redo.
+- A drawing is saved as the map's image: a small SVG (`image/svg+xml`, marked `data-ac-drawing="1"`), one element
+  per shape, styles as CSS classes, whole-pixel coordinates. No schema, backup, or server change. The SVG is the
+  only copy: `parseDrawingSvg` reads it back for "Edit drawing" (map page), and refuses any SVG it didn't write.
+- Shapes are layered by kind, not creation order: areas, rectangles, lines, labels.
+- Editing autosaves through `replaceMapImage` (same image id, so pins stay put) and `reloadMapImage` (the image
+  cache is keyed by map id + version). The size is fixed once the map exists, since pins are percentages.
+- Backup zips compress SVG images (level 6); other images are stored as they are. Keep client and server alike.
+
 ## Backups and storage
 - Export writes one campaign to a .zip: `campaign.json` (records as stored, plus format/version) and
   `images/<id>.<ext>`. LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
