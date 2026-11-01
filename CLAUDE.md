@@ -176,6 +176,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   goes back to the map when scrolled down past its end (`OVERSCROLL_PX`; the scroll that reached the end must
   pause first). The Maps setting turns all of this off.
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
+- Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
+  the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 
 ## Working rules for Claude
 - Work in small, reviewable steps; stop at the end of each phase and summarize what changed.

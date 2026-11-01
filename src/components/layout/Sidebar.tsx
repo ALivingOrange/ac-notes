@@ -1,5 +1,5 @@
-import { useId, useMemo, type ReactNode } from 'react';
-import { TEMPLATE_LABELS, type CampaignMap, type Note } from '../../db/schema';
+import { useId, useMemo, type DragEvent, type ReactNode } from 'react';
+import { TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Note } from '../../db/schema';
 import { usePreference } from '../../hooks/usePreference';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
 import {
@@ -11,6 +11,7 @@ import {
   isGroupBy,
   type GroupBy,
 } from '../../lib/groups';
+import { setLinkDragData } from '../../lib/linkDrag';
 import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
@@ -150,6 +151,15 @@ export function Sidebar({
   );
 }
 
+/** Lets a sidebar link be dragged onto a map to drop a pin there. */
+function dragLink(target: LinkRef) {
+  return (event: DragEvent<HTMLAnchorElement>) => {
+    setLinkDragData(event.dataTransfer, target);
+    // Not just 'link': some desktops (Wayland) only support copy and move drags, and drop nothing else.
+    event.dataTransfer.effectAllowed = 'copyLink';
+  };
+}
+
 /** A button's first shortcut; the tooltip lists the rest. */
 function FirstKey({ bindings }: { bindings: readonly KeyBinding[] }) {
   return bindings[0] ? <kbd>{formatBinding(bindings[0])}</kbd> : null;
@@ -186,7 +196,11 @@ function NoteItems({ notes, activeNoteId, showTemplate }: NoteItemsProps) {
     <ul>
       {notes.map((note) => (
         <li key={note.id}>
-          <a href={noteHref(note.id)} aria-current={note.id === activeNoteId ? 'page' : undefined}>
+          <a
+            href={noteHref(note.id)}
+            aria-current={note.id === activeNoteId ? 'page' : undefined}
+            onDragStart={dragLink({ kind: 'note', id: note.id })}
+          >
             <span className="note-list-title">{note.title || 'Untitled'}</span>
             {showTemplate && <span className="template-tag">{TEMPLATE_LABELS[note.template]}</span>}
           </a>
@@ -225,7 +239,9 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
       <section key={group.key} className="note-group">
         <h3>
           {group.noteId ? (
-            <a href={noteHref(group.noteId)}>{group.heading}</a>
+            <a href={noteHref(group.noteId)} onDragStart={dragLink({ kind: 'note', id: group.noteId })}>
+              {group.heading}
+            </a>
           ) : (
             <span className={group.broken ? 'note-group-broken' : undefined}>{group.heading}</span>
           )}{' '}
@@ -276,7 +292,11 @@ function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: stri
         <ul>
           {maps.map((map) => (
             <li key={map.id}>
-              <a href={mapHref(map.id)} aria-current={map.id === activeMapId ? 'page' : undefined}>
+              <a
+                href={mapHref(map.id)}
+                aria-current={map.id === activeMapId ? 'page' : undefined}
+                onDragStart={dragLink({ kind: 'map', id: map.id })}
+              >
                 <span className="note-list-title">{map.title || 'Untitled'}</span>
               </a>
             </li>

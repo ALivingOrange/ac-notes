@@ -5,6 +5,7 @@ import {
   useState,
   type AnimationEvent,
   type CSSProperties,
+  type DragEvent,
   type PointerEvent,
   type Ref,
 } from 'react';
@@ -16,6 +17,7 @@ import { useMapGestures } from '../../hooks/useMapGestures';
 import { preloadMapImage, useMapImage, type LoadedImage } from '../../hooks/useMapImage';
 import { useSettings } from '../../hooks/useSettings';
 import { isTyping } from '../../lib/isTyping';
+import { linkDragKind, readLinkDragData } from '../../lib/linkDrag';
 import { isPointerOver } from '../../lib/pointer';
 import type { LinkOption } from '../../lib/linkOptions';
 import {
@@ -103,7 +105,7 @@ export interface MapViewerProps {
 
 /**
  * Pan (drag), zoom (wheel), and pins on one map image. Clicking empty space on
- * the image drops a pin; a press that turned into a drag never does anything
+ * the image drops a pin, as does dragging a note or map in from the sidebar; a press that turned into a drag never does anything
  * else. Clicking outside the image, the close shortcut (Escape by default),
  * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
  * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
@@ -132,6 +134,8 @@ export function MapViewer({
   const draggedPinRef = useRef(false);
   const [dragged, setDragged] = useState<{ pinId: string; at: Point }>();
   const [popover, setPopover] = useState<Popover>();
+  /** Where a note or map dragged in from the sidebar would be pinned if dropped now (percentages). */
+  const [dropAt, setDropAt] = useState<{ at: Point; kind: LinkRef['kind'] }>();
   /** The map pin the mouse rests on, opened into a peek at its map (MapPinBubble). */
   const [bubblePinId, setBubblePinId] = useState<string>();
   /** How the bubble got here, when it wasn't simply opened by hovering: see BubbleStage. */
@@ -374,6 +378,41 @@ export function MapViewer({
     action.run(() => createPin({ mapId: map.id, x: at.x, y: at.y, target }));
   }
 
+  // A note or map dragged in from the sidebar is pinned where it's dropped,
+  // if that's on the image. A map dropped on itself is ignored.
+
+  /** The image point under a drag, or undefined when it's off the image or not a sidebar link. */
+  function dragPoint(event: DragEvent<HTMLDivElement>): Point | undefined {
+    if (!view || leaving || !linkDragKind(event.dataTransfer)) return undefined;
+    const rect = event.currentTarget.getBoundingClientRect();
+    return viewportToPercent({ x: event.clientX - rect.left, y: event.clientY - rect.top }, image, view);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    const at = dragPoint(event);
+    const kind = linkDragKind(event.dataTransfer);
+    setDropAt(at && kind ? { at, kind } : undefined);
+    if (!at) return; // not a drop target here, so the browser shows "not allowed"
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy'; // see dragLink in Sidebar: 'link' never drops on some desktops
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    // Moving between the viewport's children fires dragleave too; only leaving the viewport counts.
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+    setDropAt(undefined);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    const at = dragPoint(event);
+    const target = readLinkDragData(event.dataTransfer);
+    setDropAt(undefined);
+    if (!at || !target) return;
+    event.preventDefault();
+    if (target.kind === 'map' && target.id === map.id) return;
+    addPin(at, target);
+  }
+
   // ---------------------------------------------------------------------------
   // Rendering
   // ---------------------------------------------------------------------------
@@ -466,6 +505,9 @@ export function MapViewer({
         onPointerMove={panWithGesture}
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={(event) => endGesture(event)}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
       >
         {parentImage && <MapBackdrop image={parentImage} center={parent.pin} className={parentClass} />}
         {entering && ghost && (
@@ -558,6 +600,15 @@ export function MapViewer({
                     <span className="map-pin-marker" />
                   </span>
                 )}
+                {dropAt && (
+                  <span
+                    className={`map-pin map-pin-draft${dropAt.kind === 'map' ? ' map-pin-map' : ''}`}
+                    style={pinStyle(dropAt.at)}
+                    aria-hidden="true"
+                  >
+                    <span className="map-pin-marker" />
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -624,7 +675,7 @@ export function MapViewer({
 
       <ActionErrorText error={action.error} className="map-error" />
       <p className="map-hint">
-        Click to add a pin · Drag to pan · Scroll to zoom · Right-click a pin to edit it
+        Click to add a pin, or drag a note or map here from the sidebar · Drag to pan · Scroll to zoom · Right-click a pin to edit it
         {onZoomOut && ' · Esc or click outside the map to zoom out'}
       </p>
     </div>
