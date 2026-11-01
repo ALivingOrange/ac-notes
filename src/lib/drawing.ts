@@ -16,7 +16,7 @@ import type { Point } from './mapView';
 // Styles
 // ---------------------------------------------------------------------------
 
-export type FillStyle = 'land' | 'grass' | 'forest' | 'water' | 'sand' | 'floor' | 'rock' | 'building';
+export type FillStyle = 'land' | 'grass' | 'forest' | 'water' | 'sand' | 'floor' | 'mountain' | 'building';
 export type LineStyle = 'ink' | 'road' | 'trail' | 'river' | 'wall' | 'border';
 export type LabelSize = 'small' | 'medium' | 'large';
 
@@ -27,16 +27,101 @@ export interface StyleOption<T extends string> {
   css: string;
 }
 
+/**
+ * A fill's texture: a tile of marks (SVG elements) drawn over the fill's
+ * color and repeated across the shape, so terrain is recognizable at a glance.
+ * Tiles are lined up with the drawing, not the shape, so neighbors match.
+ */
+interface Texture {
+  width: number;
+  height: number;
+  marks: string;
+}
+
+/** A grass tuft: three short blades standing on (x, y). */
+function tuft(x: number, y: number): string {
+  return `M${x - 4} ${y}l-2-7M${x} ${y}v-9M${x + 4} ${y}l2-7`;
+}
+
+/** A little ^ tree with a trunk, its top at (x, y), `size` wide on each side. */
+function tree(x: number, y: number, size: number): string {
+  return `M${x - size} ${y + size + 2}L${x} ${y}L${x + size} ${y + size + 2}M${x} ${y + size + 2}v3`;
+}
+
+/**
+ * Trees of mixed sizes in uneven clumps, so a forest doesn't read as a row of
+ * little mountains.
+ */
+const FOREST_TREES =
+  tree(13, 5, 6) + tree(24, 11, 4) + tree(6, 17, 4) +
+  tree(46, 8, 3) +
+  tree(40, 28, 5) + tree(50, 37, 4) + tree(33, 38, 6);
+
+/** A wave cresting at (x, y). */
+function wave(x: number, y: number): string {
+  return `M${x} ${y}q5-5 10 0t10 0`;
+}
+
+/** A mountain peaking at (x, y), 24 wide and 20 high, shaded on its right. */
+function peak(x: number, y: number): string {
+  return (
+    `<path d="M${x} ${y}L${x + 12} ${y + 20}H${x + 3}Z" fill="#9a8f7c"/>` +
+    `<path d="M${x - 12} ${y + 20}L${x} ${y}L${x + 12} ${y + 20}" fill="none" stroke="#5e5446" stroke-width="2.5" stroke-linejoin="round"/>`
+  );
+}
+
+const TEXTURES: Partial<Record<FillStyle, Texture>> = {
+  grass: {
+    width: 60,
+    height: 60,
+    marks: `<path d="${tuft(15, 24)}${tuft(45, 54)}" fill="none" stroke="#86a85a" stroke-width="2.5" stroke-linecap="round"/>`,
+  },
+  forest: {
+    width: 56,
+    height: 52,
+    marks: `<path d="${FOREST_TREES}" fill="none" stroke="#3f6431" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  water: {
+    width: 72,
+    height: 56,
+    marks: `<path d="${wave(8, 18)}${wave(44, 46)}" fill="none" stroke="#6ea6c2" stroke-width="2.5" stroke-linecap="round"/>`,
+  },
+  mountain: { width: 50, height: 44, marks: peak(13, 2) + peak(37, 22) },
+};
+
+/** The id of a fill's texture pattern, referenced from its CSS class. */
+function textureId(style: FillStyle): string {
+  return `drawing-${style}`;
+}
+
+/** The fills' colors. A texture's marks are drawn over its fill's color. */
+const FILL_COLORS: Record<FillStyle, string> = {
+  land: '#ecdfbd',
+  grass: '#bcd58f',
+  forest: '#8fb373',
+  water: '#9fc4d4',
+  sand: '#e9d397',
+  floor: '#dcd6cb',
+  mountain: '#c2b8a3',
+  building: '#a3805a',
+};
+
+/** A fill style. One with a texture falls back to its plain color if the pattern can't be drawn. */
+function fillStyle(id: FillStyle, label: string): StyleOption<FillStyle> {
+  const color = FILL_COLORS[id];
+  return { id, label, css: TEXTURES[id] ? `fill:url(#${textureId(id)}) ${color}` : `fill:${color}` };
+}
+
 /** Fills for rectangles, areas, and the background. Every style id is also a class name, so they must all differ. */
 export const FILL_STYLES: StyleOption<FillStyle>[] = [
-  { id: 'land', label: 'Land', css: 'fill:#ecdfbd' },
-  { id: 'grass', label: 'Grass', css: 'fill:#bcd58f' },
-  { id: 'forest', label: 'Forest', css: 'fill:#77a061' },
-  { id: 'water', label: 'Water', css: 'fill:#9fc4d4' },
-  { id: 'sand', label: 'Sand', css: 'fill:#e9d397' },
-  { id: 'floor', label: 'Floor', css: 'fill:#dcd6cb' },
-  { id: 'rock', label: 'Rock', css: 'fill:#9d9486' },
-  { id: 'building', label: 'Building', css: 'fill:#a3805a' },
+  fillStyle('land', 'Land'),
+  fillStyle('grass', 'Grass'),
+  fillStyle('forest', 'Forest'),
+  fillStyle('water', 'Water'),
+  fillStyle('sand', 'Sand'),
+  fillStyle('floor', 'Floor'),
+  fillStyle('mountain', 'Mountain'),
+  fillStyle('building', 'Building'),
 ];
 
 export const LINE_STYLES: StyleOption<LineStyle>[] = [
@@ -277,8 +362,8 @@ const DRAWING_VERSION = '1';
 
 export const DRAWING_MIME_TYPE = 'image/svg+xml';
 
-/** The grid's pattern, referenced by the .grid class. The editor draws it too. */
-export function gridPatternSvg(): string {
+/** The grid's pattern, referenced by the .grid class. */
+function gridPatternSvg(): string {
   return (
     `<pattern id="drawing-grid" width="${GRID_SIZE}" height="${GRID_SIZE}" patternUnits="userSpaceOnUse">` +
     `<path d="M${GRID_SIZE} 0H0V${GRID_SIZE}" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="2"/>` +
@@ -286,16 +371,43 @@ export function gridPatternSvg(): string {
   );
 }
 
+/** A fill's texture pattern, referenced by its class; empty for fills without one. */
+function texturePatternSvg(style: FillStyle): string {
+  const texture = TEXTURES[style];
+  if (!texture) return '';
+  const { width, height, marks } = texture;
+  // The tile's own rect is styled inline: the stylesheet would outline it like a shape.
+  return (
+    `<pattern id="${textureId(style)}" width="${width}" height="${height}" patternUnits="userSpaceOnUse">` +
+    `<rect width="${width}" height="${height}" style="fill:${FILL_COLORS[style]};stroke:none"/>${marks}</pattern>`
+  );
+}
+
+/** Every pattern the styles can use. The editor defines them all, since any may be picked. */
+export function allPatternsSvg(): string {
+  return gridPatternSvg() + FILL_STYLES.map((option) => texturePatternSvg(option.id)).join('');
+}
+
+/** The fills a drawing uses, in FILL_STYLES order (so the same drawing always gives the same file). */
+function usedFillStyles(drawing: Drawing): FillStyle[] {
+  const used = new Set<string>([drawing.background]);
+  for (const shape of drawing.shapes) {
+    if (shape.kind === 'rect' || shape.kind === 'area') used.add(shape.style);
+  }
+  return FILL_STYLES.filter((option) => used.has(option.id)).map((option) => option.id);
+}
+
 export function drawingToSvg(drawing: Drawing): string {
   const { width, height } = drawing;
   const lines = [
     `<svg xmlns="http://www.w3.org/2000/svg" ${DRAWING_MARKER}="${DRAWING_VERSION}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     `<style>${drawingCss()}</style>`,
-    `<rect class="bg ${drawing.background}" width="${width}" height="${height}"/>`,
   ];
-  if (drawing.grid) {
-    lines.push(`<defs>${gridPatternSvg()}</defs>`, `<rect class="grid" width="${width}" height="${height}"/>`);
-  }
+  // Only the patterns this drawing uses, to keep the file small.
+  const patterns = (drawing.grid ? gridPatternSvg() : '') + usedFillStyles(drawing).map(texturePatternSvg).join('');
+  if (patterns) lines.push(`<defs>${patterns}</defs>`);
+  lines.push(`<rect class="bg ${drawing.background}" width="${width}" height="${height}"/>`);
+  if (drawing.grid) lines.push(`<rect class="grid" width="${width}" height="${height}"/>`);
   for (const shape of drawing.shapes) {
     lines.push(elementToSvg(shapeElement(shape)));
   }
@@ -338,6 +450,8 @@ export function mayBeDrawing(image: Blob): boolean {
 }
 
 const ROOT_PATTERN = /^<svg\b([^>]*)>/;
+/** Patterns are left out when reading shapes: their elements are part of a texture, not the drawing. */
+const DEFS_PATTERN = /<defs>[\s\S]*?<\/defs>/g;
 const ELEMENT_PATTERN = /<(rect|polygon|polyline|text)\b([^>]*?)\/?>(?:([^<]*)<\/text>)?/g;
 const ATTRIBUTE_PATTERN = /([\w-]+)="([^"]*)"/g;
 
@@ -382,7 +496,7 @@ export function parseDrawingSvg(svg: string): Drawing | null {
   if (width === undefined || height === undefined || width <= 0 || height <= 0) return null;
 
   const drawing: Drawing = { width, height, background: 'land', grid: false, shapes: [] };
-  for (const [, tag = '', attributeText = '', text] of svg.matchAll(ELEMENT_PATTERN)) {
+  for (const [, tag = '', attributeText = '', text] of svg.replace(DEFS_PATTERN, '').matchAll(ELEMENT_PATTERN)) {
     const attributes = readAttributes(attributeText);
     const classes = (attributes.class ?? '').split(' ');
     if (tag === 'rect' && classes[0] === 'bg') {

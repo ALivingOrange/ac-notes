@@ -50,6 +50,22 @@ describe('drawingToSvg / parseDrawingSvg', () => {
     expect(parseDrawingSvg(svg)).toBeNull();
   });
 
+  it('includes only the texture patterns the drawing uses', () => {
+    const svg = drawingToSvg(sampleDrawing()); // water background, a forest, a building
+    expect(svg).toContain('<pattern id="drawing-water"');
+    expect(svg).toContain('<pattern id="drawing-forest"');
+    expect(svg).not.toContain('drawing-grass"');
+    expect(svg).not.toContain('<pattern id="drawing-mountain"');
+    expect(drawingToSvg(emptyDrawing())).not.toContain('<pattern');
+  });
+
+  it('reads back past the textures, whose patterns hold elements of their own', () => {
+    const peaks: Shape = { ...forest, style: 'mountain' };
+    const field: Shape = { ...tavern, style: 'grass' };
+    const drawing: Drawing = { ...emptyDrawing(), shapes: [peaks, field] };
+    expect(parseDrawingSvg(drawingToSvg(drawing))).toEqual(drawing);
+  });
+
   it('stays small: styles are classes and coordinates whole pixels', () => {
     const shapes = Array.from({ length: 50 }, (_, i): Shape => ({ ...tavern, x: i * 20 }));
     const svg = drawingToSvg({ ...emptyDrawing(), shapes });

@@ -79,6 +79,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   per shape, styles as CSS classes, whole-pixel coordinates. No schema, backup, or server change. The SVG is the
   only copy: `parseDrawingSvg` reads it back for "Edit drawing" (map page), and refuses any SVG it didn't write.
 - Shapes are layered by kind, not creation order: areas, rectangles, lines, labels.
+- Grass, forest, water, and mountain fills are textured: SVG `<pattern>` tiles (`TEXTURES`) lined up with the
+  drawing, not the shape. A saved SVG holds only the patterns it uses; the parser skips `<defs>`.
 - Editing autosaves through `replaceMapImage` (same image id, so pins stay put) and `reloadMapImage` (the image
   cache is keyed by map id + version). The size is fixed once the map exists, since pins are percentages.
 - Backup zips compress SVG images (level 6); other images are stored as they are. Keep client and server alike.

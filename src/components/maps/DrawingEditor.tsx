@@ -5,7 +5,7 @@ import {
   drawingCss,
   FILL_STYLES,
   flattenPoints,
-  gridPatternSvg,
+  allPatternsSvg,
   LABEL_SIZES,
   LINE_STYLES,
   moveShape,
@@ -463,7 +463,7 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
             onClick={handleClick}
             onDoubleClick={handleDoubleClick}
           >
-            <defs dangerouslySetInnerHTML={{ __html: gridPatternSvg() }} />
+            <defs dangerouslySetInnerHTML={{ __html: allPatternsSvg() }} />
             <rect className={`bg ${drawing.background}`} width={drawing.width} height={drawing.height} />
             {drawing.grid && <rect className="grid" width={drawing.width} height={drawing.height} />}
             {shapes.map((shape, index) =>
@@ -603,16 +603,22 @@ const SWATCH_FONT_SIZES: Record<LabelSize, number> = { small: 11, medium: 16, la
 
 /** A small picture of a style, drawn with the drawing's own stylesheet. */
 function StyleSwatch({ kind, style }: { kind: ShapeKind; style: string }) {
+  if (kind === 'rect' || kind === 'area') {
+    // Zoomed out further than the others, so a couple of tiles of the fill's texture show.
+    return (
+      <svg className={`${ART_CLASS} drawing-swatch`} viewBox="0 0 120 75" aria-hidden="true">
+        <rect className={style} x="4" y="4" width="112" height="67" rx="4" />
+      </svg>
+    );
+  }
   return (
     <svg className={`${ART_CLASS} drawing-swatch`} viewBox="0 0 48 30" aria-hidden="true">
       {kind === 'line' ? (
         <polyline className={style} points="5,24 18,9 30,20 43,6" />
-      ) : kind === 'label' ? (
+      ) : (
         <text className={style} x="24" y="15" style={{ fontSize: SWATCH_FONT_SIZES[style as LabelSize] }}>
           Aa
         </text>
-      ) : (
-        <rect className={style} x="3" y="3" width="42" height="24" rx="2" />
       )}
     </svg>
   );
