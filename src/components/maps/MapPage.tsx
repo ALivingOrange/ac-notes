@@ -201,7 +201,12 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
         />
         <SaveStatusText status={autosave.status} />
         {drawing && (
-          <button type="button" className="small-button" onClick={() => setEditingDrawing(drawing)}>
+          <button
+            type="button"
+            className="small-button"
+            data-tour="editDrawing"
+            onClick={() => setEditingDrawing(drawing)}
+          >
             Edit drawing
           </button>
         )}

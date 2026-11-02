@@ -11,7 +11,7 @@ import { MapPage } from './components/maps/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/maps/NewMapDialog';
 import { NotePage } from './components/notes/NotePage';
 import { SettingsPage } from './components/settings/SettingsPage';
-import { TutorialPage } from './components/tutorial/TutorialPage';
+import { Tutorial } from './components/tutorial/Tutorial';
 import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
 import { createNote } from './db/notes';
@@ -22,12 +22,14 @@ import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
 import { useSettings } from './hooks/useSettings';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
+import { useTutorialState } from './hooks/useTutorial';
 import { activeSession } from './lib/automation';
 import { isTyping } from './lib/isTyping';
 import type { TitleLookup } from './lib/noteSummary';
 import { loadPreference, savePreference } from './lib/preferences';
-import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF, TUTORIAL_HREF } from './lib/routes';
+import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF } from './lib/routes';
 import { matchesShortcut, type ShortcutSettings } from './lib/shortcuts';
+import { FRESH_TUTORIAL } from './lib/tutorial';
 
 /** An open new-map dialog, and what to do with the map once it's created (default: open it). */
 interface MapDialogState extends NewMapRequest {
@@ -82,6 +84,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
   const [mapDialog, setMapDialog] = useState<MapDialogState | null>(null);
   const [sidebarOpen, setSidebarOpen] = usePanelOpen('sidebarPanel', true);
   const { shortcuts } = useSettings();
+  const [tutorial, setTutorial] = useTutorialState();
   const action = useActionError();
 
   const notesById = lookup?.notesById;
@@ -144,6 +147,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
           onSearch={() => setPaletteOpen(true)}
           onEndSession={() => action.run(() => setActiveSession(campaign.id, undefined))}
           onHide={() => setSidebarOpen(false)}
+          onReplayTutorial={() => setTutorial(FRESH_TUTORIAL)}
         />
       ) : (
         <PanelRail side="left" label="Sidebar" onShow={() => setSidebarOpen(true)} />
@@ -175,8 +179,6 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
           <BackupKeyPage key={route.key} linkKey={route.key} />
         ) : route.page === 'settings' ? (
           <SettingsPage />
-        ) : route.page === 'tutorial' ? (
-          <TutorialPage />
         ) : route.page === 'campaign' ? (
           <CampaignPage
             campaign={campaign}
@@ -204,6 +206,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
         titleOf={lookup?.titleOf ?? NO_TITLES}
         onCreate={(title) => action.run(() => createBlankNote(title))}
       />
+      <Tutorial state={tutorial} onChange={setTutorial} shortcuts={shortcuts} />
     </div>
   );
 }
@@ -238,9 +241,6 @@ function HomePage({ campaignName, noteCount, shortcuts }: HomePageProps) {
       {noteCount === 0 ? (
         <>
           <p>No notes yet. To create your first one, {newNote}.</p>
-          <p>
-            New here? The <a href={TUTORIAL_HREF}>tutorial</a> shows the main features in a few short clips.
-          </p>
           <p>
             Or add the sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> to see how things fit
             together.

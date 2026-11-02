@@ -12,7 +12,7 @@ import {
   type GroupBy,
 } from '../../lib/groups';
 import { setLinkDragData } from '../../lib/linkDrag';
-import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF, TUTORIAL_HREF } from '../../lib/routes';
+import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
@@ -38,6 +38,8 @@ interface SidebarProps {
   onSearch: () => void;
   onEndSession: () => void;
   onHide: () => void;
+  /** Shows the intro and every tip again. */
+  onReplayTutorial: () => void;
 }
 
 const isYes = (value: string): value is 'yes' | 'no' => value === 'yes' || value === 'no';
@@ -59,6 +61,7 @@ export function Sidebar({
   onSearch,
   onEndSession,
   onHide,
+  onReplayTutorial,
 }: SidebarProps) {
   const [warningDismissed, setWarningDismissed] = usePreference('storageWarningDismissed', 'no', isYes);
 
@@ -99,6 +102,7 @@ export function Sidebar({
         <button
           type="button"
           className="primary-button sidebar-button"
+          data-tour="newNote"
           onClick={onNewNote}
           title={formatBindings(shortcuts.newNote) || undefined}
         >
@@ -107,12 +111,13 @@ export function Sidebar({
         <button
           type="button"
           className="small-button sidebar-button"
+          data-tour="search"
           onClick={onSearch}
           title={formatBindings(shortcuts.search) || undefined}
         >
           Search <FirstKey bindings={shortcuts.search} />
         </button>
-        <button type="button" className="small-button sidebar-button" onClick={onNewMap}>
+        <button type="button" className="small-button sidebar-button" data-tour="newMap" onClick={onNewMap}>
           New map
         </button>
       </div>
@@ -133,14 +138,24 @@ export function Sidebar({
       {recents.length > 0 && <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} />}
       <MapList maps={maps} activeMapId={activeMapId} />
       {needsTemplate.length > 0 && (
-        <NoteList heading="Needs a template" notes={needsTemplate} activeNoteId={activeNoteId} showCount />
+        <NoteList
+          heading="Needs a template"
+          notes={needsTemplate}
+          activeNoteId={activeNoteId}
+          showCount
+          tourTarget="needsTemplate"
+        />
       )}
       <GroupedNotes notes={notes} notesById={notesById} activeNoteId={activeNoteId} />
 
       <footer className="sidebar-footer">
-        <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a>
+        <a href={CAMPAIGN_HREF} data-tour="campaigns">
+          Campaigns &amp; backups
+        </a>
         <a href={SETTINGS_HREF}>Settings</a>
-        <a href={TUTORIAL_HREF}>Tutorial</a>
+        <button type="button" className="link-button" onClick={onReplayTutorial}>
+          Tutorial
+        </button>
         {storage.usage && <span>{formatBytes(storage.usage.usage)} stored</span>}
         {persistenceDenied && (
           <span className="sidebar-footer-warning" title="The browser didn’t grant persistent storage.">
@@ -171,12 +186,14 @@ interface NoteListProps {
   notes: Note[];
   activeNoteId: string | undefined;
   showCount?: boolean;
+  /** Marks the list for a tutorial tip. */
+  tourTarget?: string;
 }
 
-function NoteList({ heading, notes, activeNoteId, showCount }: NoteListProps) {
+function NoteList({ heading, notes, activeNoteId, showCount, tourTarget }: NoteListProps) {
   const headingId = useId();
   return (
-    <nav className="note-list" aria-labelledby={headingId}>
+    <nav className="note-list" aria-labelledby={headingId} data-tour={tourTarget}>
       <h2 id={headingId}>
         {heading} {showCount && <span className="count">{notes.length}</span>}
       </h2>
@@ -261,6 +278,7 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
         </h2>
         <select
           className="group-select"
+          data-tour="groupBy"
           aria-label="Group notes"
           value={groupBy}
           onChange={(event) => {

@@ -174,6 +174,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
             type="button"
             className={sessionActive ? 'small-button session-button session-button-active' : 'small-button session-button'}
             aria-pressed={sessionActive}
+            data-tour="session"
             title={
               sessionActive
                 ? 'Stop linking new notes to this session'
@@ -187,6 +188,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
         <button
           type="button"
           className="favorite-button"
+          data-tour="favorite"
           aria-pressed={favorite}
           aria-label="Favorite"
           title={favorite ? 'Remove from favorites' : 'Add to favorites'}
@@ -219,6 +221,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
           <label htmlFor="note-aliases">Aliases</label>
           <input
             id="note-aliases"
+            data-tour="aliases"
             type="text"
             placeholder="Other names, separated by commas"
             value={draft.aliasesText}
@@ -229,7 +232,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
       </div>
 
       <section className="note-body" aria-label="Body">
-        <div className="tabs" role="tablist" aria-label="Body view">
+        <div className="tabs" role="tablist" aria-label="Body view" data-tour="body">
           {(['write', 'preview'] as const).map((mode) => (
             <button
               key={mode}

@@ -105,10 +105,13 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (see Map navigation). Off, scrolling only zooms.
 
 ## Tutorial
-- `#/tutorial` (`src/components/tutorial/TutorialPage.tsx`), linked from the sidebar footer and the empty home page:
-  six steps (notes, finding, sessions, maps, drawing, backups), each a sentence or two and a muted looping clip from
-  `public/tutorial/<step>.mp4` that the user records. Shortcuts shown are the current bindings. Clips are not
-  precached; a clip that fails to load shows a placeholder.
+- Pop-ups that point at real buttons with a big red circle and arrow (`src/components/tutorial/Tutorial.tsx`;
+  steps, order, and layout in `src/lib/tutorial.ts`). First visit: three intro pages (New note, Search, New map) with
+  Skip. After that, a tip shows the first time its element is on screen, one at a time in `TIPS` order; "Got it"
+  marks it seen, "No more tips" turns them off. Elements are marked `data-tour="<target>"`; one that is off screen,
+  covered, or in a `<dialog>` doesn't count, and nothing shows while a dialog is open.
+- Seen state is one preference per browser (`useTutorialState`), not backed up. "Tutorial" in the sidebar footer
+  resets it, replaying the intro and every tip.
 
 ## Obsidian import
 - `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files and images into a

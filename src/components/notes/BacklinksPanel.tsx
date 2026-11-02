@@ -25,7 +25,7 @@ export function BacklinksPanel({ target, notesById, mapsById }: BacklinksPanelPr
   const total = groups.reduce((sum, group) => sum + group.sources.length, 0);
 
   return (
-    <section className="backlinks" aria-labelledby="backlinks-heading">
+    <section className="backlinks" aria-labelledby="backlinks-heading" data-tour="backlinks">
       <h2 id="backlinks-heading">
         Backlinks <span className="count">{total}</span>
       </h2>

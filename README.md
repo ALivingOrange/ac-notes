@@ -80,7 +80,8 @@ works offline.
 
 ### Tutorial
 
-- **Tutorial** in the sidebar footer walks through the main features, one short clip each.
+- On your first visit, three pop-ups point at New note, Search, and New map (or **Skip** them). After that, a tip
+  points at each other button the first time it shows up. **Tutorial** in the sidebar footer shows them all again.
 
 ### Settings
 

@@ -212,3 +212,8 @@
   font-size: 0.7rem;
   color: var(--text-muted);
 }
+
+/* "Tutorial" is a button, but looks like the links next to it. */
+.sidebar-footer .link-button {
+  text-decoration: underline;
+}

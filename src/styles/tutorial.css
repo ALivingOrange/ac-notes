@@ -1,20 +1,96 @@
 /* ---------------------------------------------------------------------------
-   Tutorial page (laid out like the settings page)
+   Tutorial pop-ups: a big red circle and arrow pointing at a button, and a card
    --------------------------------------------------------------------------- */
 
-.tutorial-clip {
-  display: block;
+.tutorial-marks {
+  position: fixed;
+  inset: 0;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  margin-top: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
+  height: 100%;
+  z-index: 100;
+  pointer-events: none;
+  overflow: visible;
 }
 
-.tutorial-clip-missing {
+.tutorial-circle ellipse {
+  fill: none;
+  stroke: var(--tutorial-red);
+  stroke-width: 6;
+}
+
+.tutorial-circle .tutorial-circle-second {
+  stroke-width: 3;
+  opacity: 0.6;
+}
+
+.tutorial-arrow {
+  animation: tutorial-bounce 0.7s ease-in-out infinite alternate;
+}
+
+.tutorial-arrow line {
+  stroke-linecap: round;
+}
+
+.tutorial-arrow-outline {
+  stroke: var(--tutorial-red-dark);
+  stroke-width: 30;
+}
+
+.tutorial-arrow-shaft {
+  stroke: var(--tutorial-red);
+  stroke-width: 22;
+}
+
+.tutorial-arrow-head {
+  fill: var(--tutorial-red);
+  stroke: var(--tutorial-red-dark);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+@keyframes tutorial-bounce {
+  from {
+    transform: translateX(-16px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-arrow {
+    animation: none;
+  }
+}
+
+.tutorial-card {
+  position: fixed;
+  z-index: 101;
+  width: min(19rem, calc(100vw - 24px));
+  padding: 0.9rem 1rem;
+  border: 3px solid var(--tutorial-red);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.3);
+}
+
+.tutorial-card h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+}
+
+.tutorial-card p {
+  margin: 0 0 0.75rem;
+}
+
+.tutorial-buttons {
   display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
   align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
+}
+
+.tutorial-button-start {
+  margin-right: auto;
 }

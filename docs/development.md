@@ -20,20 +20,6 @@ and reload.
 Online backup is off (its section is hidden) unless the app is built with `VITE_SYNC_URL`. To use a local server,
 copy `.env.example` to `.env.local` (it points at `http://localhost:8787`) and restart `npm run dev`.
 
-## Tutorial clips
-
-The tutorial page (`#/tutorial`, `src/components/tutorial/TutorialPage.tsx`) plays one clip per step from
-`public/tutorial/`: `notes.mp4`, `finding.mp4`, `sessions.mp4`, `maps.mp4`, `drawing.mp4`, and `backups.mp4`. A
-missing clip shows "This clip couldn't load" instead. Clips play muted and loop, so record them without sound, keep
-them short, and use 16:9 H.264 MP4 at a modest size, for example:
-
-```sh
-ffmpeg -i recording.mkv -an -vf "scale=1280:-2,fps=30" -c:v libx264 -crf 28 -preset slow -movflags +faststart notes.mp4
-```
-
-The clips are not precached for offline use (the service worker's `globPatterns` leave out video, so installing
-the app stays small); they need a connection.
-
 ## Importing an Obsidian vault from the command line
 
 The importer behind **Campaigns & backups → Import Obsidian folder…** also runs from the command line, which prints

@@ -501,6 +501,7 @@ export function MapViewer({
       <div
         ref={viewportRef}
         className={onZoomOut ? 'map-viewport map-viewport-has-parent' : 'map-viewport'}
+        data-tour="map"
         onPointerDown={(event) => startGesture(event)}
         onPointerMove={panWithGesture}
         onPointerUp={handleViewportPointerUp}
