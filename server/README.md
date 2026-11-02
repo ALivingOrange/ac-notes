@@ -83,9 +83,8 @@ A PUT replaces everything the account stored for that campaign, in one transacti
 
 `migrate()` runs on every start. The database records how many migrations it has had in `schema_version`, and the
 server runs the newer entries of `MIGRATIONS` in order, each in its own transaction under an advisory lock (so two
-servers starting at once take turns). Migration 1 dropped the tables of the shared-token version, which had no
-owners, and migration 4 replaced backup keys with accounts, deleting the backups made with keys. Tests can stop at
-an older version with `migrate(pool, version)`. **Later migrations must `ALTER` tables, never drop them, and a deployed migration is never edited.**
+servers starting at once take turns). Tests can stop at an older version with `migrate(pool, version)`. **Later
+migrations must `ALTER` tables, never drop them, and a deployed migration is never edited.**
 
 ## The backup zip
 

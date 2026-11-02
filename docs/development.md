@@ -60,8 +60,7 @@ The tests empty the database in `TEST_DATABASE_URL`, so never point it at real d
 [server/README.md](../server/README.md) for the API.
 
 Without `BREVO_API_KEY`, the server prints its emails to the console instead of sending them. To confirm a local
-account's email or reset its password, open the link from the `npm run dev` output. Starting the server migrates
-the database in `DATABASE_URL`, and migration 4 deletes any backups made with the old backup keys.
+account's email or reset its password, open the link from the `npm run dev` output.
 
 ## Environment variables
 

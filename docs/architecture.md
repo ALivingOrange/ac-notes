@@ -197,18 +197,15 @@ Rules the database enforces:
   campaigns is refused (409), so it can't overwrite that campaign.
 
 The schema is created by numbered migrations (`server/src/migrate.ts`), and the database records how many have run
-(`schema_version`). Migration 1 replaced the tables of the earlier shared-token version, dropping their data, and
-migration 4 replaced backup keys with accounts, deleting the backups made with keys (both approved). Later
-migrations must `ALTER` tables, never drop them.
+(`schema_version`). Once deployed, a migration is never edited, and later migrations `ALTER` tables rather than drop
+them.
 
 References that may point at deleted records in the app (favorites, the active session, a map's parent, pin
 targets, a map's image) have no foreign key, so they can dangle here too. The app shows them as broken links.
 
 ## Access control
 
-Online backup belongs to **accounts**: a username, an email, and a password. (An earlier version used anonymous
-backup keys instead, a random secret per person; they were replaced because a 32-character key is easy to lose
-and impossible to recover.) Signing up or logging in gives the browser a **session token**, which it keeps in
+Online backup belongs to **accounts**: a username, an email, and a password. Signing up or logging in gives the browser a **session token**, which it keeps in
 localStorage and sends as `Authorization: Bearer <token>`. Cookies would be the usual choice, but the app (Vercel)
 and the server (Render) are on different sites, and browsers increasingly block cookies across sites; a header
 works everywhere and needs no CSRF protection.
@@ -248,8 +245,8 @@ works everywhere and needs no CSRF protection.
   backups, and `cloudSync.ts` with a mocked `fetch`.
 - **Server** (Vitest, real Postgres): every route, including accounts (only hashes of passwords and tokens are
   stored; 401 for missing or unknown sessions), the emailed links (through a fake mailer: used once, expired),
-  isolation between accounts, quotas, the rate limits (with a fake clock), migrating from the old unversioned
-  tables and from backup keys, CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
+  isolation between accounts, quotas, the rate limits (with a fake clock), the migrations (each from a real older
+  schema), CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
 - **The seam between them**: an app test fails if a record gains a property the server doesn't store, so the two

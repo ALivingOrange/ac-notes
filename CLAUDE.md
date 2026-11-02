@@ -150,8 +150,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   the DOM), so it duplicates the manifest types and checks it needs. The client's `backupFromZip` applies the same
   checks (lowercase UUID ids, whole-millisecond timestamps, no duplicate ids), and `src/db/backup.test.ts` runs the
   server's reader on a client export to catch drift.
-- **Accounts** (backup keys were removed; migration 4 deleted their backups): sign up with username, email,
-  password (`POST /api/accounts`); log in with username or email (`POST /api/sessions`). Username 3–30 of
+- **Accounts**: sign up with username, email, password (`POST /api/accounts`); log in with username or email
+  (`POST /api/sessions`). Username 3–30 of
   `[A-Za-z0-9_-]`, email roughly checked, both unique ignoring case; password 8–200 chars, not the username, no
   composition rules. Passwords stored only as scrypt hashes (`server/src/passwords.ts`, `node:crypto`; params in the
   stored string). Login returns a random session token sent as `Authorization: Bearer <token>` (no cookies: app and

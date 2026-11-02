@@ -44,14 +44,5 @@ Render's free server sleeps after about 15 minutes without requests, so the firs
 minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them
 unless they're added to `CLIENT_ORIGIN`.
 
-## Upgrading an existing deployment to accounts
-
-The first deploy with accounts runs database migration 4, which deletes every backup made with a backup key (they
-have no account to go to). People still have their campaigns in their browsers, and back up again after signing up.
-Before merging, set up Brevo (step 3) and add `BREVO_API_KEY` and `EMAIL_FROM` under **Environment** in the Render
-dashboard; changes to `render.yaml` don't add values to an existing service. `KEYS_PER_HOUR`
-and `SYNC_TOKEN` are no longer read; delete them if they are set (leaving them is harmless). The default storage per
-account is 20 MB; if `OWNER_QUOTA_MB` is set, check it suits about 100 users under `TOTAL_QUOTA_MB`.
-
-(The deploy before that, from the shared-token version to backup keys, ran migration 1, which deleted the backups of
-that version.)
+To add a setting to the server after the first deploy, use **Environment** in the Render dashboard: changes to
+`render.yaml` don't add values to an existing service.
