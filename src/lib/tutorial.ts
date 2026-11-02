@@ -40,7 +40,7 @@ export const INTRO_STEPS: TutorialStep[] = [
     id: 'newMap',
     target: 'newMap',
     title: 'New map',
-    text: () => 'Drop in a map image, or draft one right here. Then click the map to pin notes to it.',
+    text: () => 'Drop in a map image, or draft one right here.',
   },
 ];
 
@@ -50,13 +50,13 @@ export const TIPS: TutorialStep[] = [
     id: 'session',
     target: 'session',
     title: 'Start session',
-    text: () => 'Press it when you start playing. Every note you create until End session links back to this one.',
+    text: () => "Automatically connects notes to the session they're made during.",
   },
   {
     id: 'body',
     target: 'body',
     title: 'Links',
-    text: () => 'Type [[ in the body to link a note or map. Preview shows the links you can click.',
+    text: () => "Type [[ in a note's body to link a note or map. They can't be clicked while in editing mode (yet?)",
   },
   {
     id: 'aliases',
@@ -68,7 +68,7 @@ export const TIPS: TutorialStep[] = [
     id: 'favorite',
     target: 'favorite',
     title: 'Favorite',
-    text: () => 'Star a note to keep it at the top of the sidebar.',
+    text: () => 'Favorited notes are kept at the top of the sidebar.',
   },
   {
     id: 'backlinks',
@@ -80,42 +80,39 @@ export const TIPS: TutorialStep[] = [
     id: 'map',
     target: 'map',
     title: 'Pins',
-    text: (shortcuts) =>
-      `Click the map, or drag a note from the sidebar onto it, to add a pin. Right-click a pin to edit it. Scroll in on a pinned map to enter it, and scroll out${
-        formatBindings(shortcuts.close) ? ` (or press ${formatBindings(shortcuts.close)})` : ''
-      } to go back.`,
+    text: () => 'Click the map or drag a note from the sidebar to add a pin. Right-click a pin to edit it.',
   },
   {
     id: 'editDrawing',
     target: 'editDrawing',
     title: 'Edit drawing',
-    text: () => 'Change a map you drafted. Pins stay where they are.',
+    text: () => 'Change a drafted map. Pins remain.',
   },
   {
     id: 'drafting',
     target: 'drafting',
     title: 'Quick drafts only',
     text: () =>
-      "Drafting is for rough maps you need right now, like a room the players just walked into. It isn't meant for maps you'll keep using for a long time: for those, use a real map maker and upload the image.",
+      "Drafting is meant for rough quick maps. For results that actually look good, I recommend a software that's focused on them. Or drawing them digitally. Or drawing them on paper.",
   },
   {
     id: 'needsTemplate',
     target: 'needsTemplate',
     title: 'Needs a template',
-    text: () => 'Notes made by clicking a link to nothing wait here until you give them a template.',
+    text: () => "You'll never guess what this group is for (notes without a template, it's for notes that don't have a template yet).",
   },
   {
     id: 'groupBy',
     target: 'groupBy',
     title: 'Grouping',
-    text: () => 'Group the notes by template, by location, or (for NPCs) by faction.',
+    text: () => 'Sort the notes by template, by location, or (for NPCs) by faction.',
   },
   {
     id: 'campaigns',
     target: 'campaigns',
     title: 'Campaigns & backups',
     text: () =>
-      'Switch campaigns, export or import a backup, back up online, import an Obsidian folder, or add the sample campaign.',
+      'Switch campaigns, export or import a backup, back up online, import a folder of external notes (markdown only for now), or add the sample campaign.',
   },
 ];
 

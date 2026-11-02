@@ -99,7 +99,7 @@ export function CommandPalette({
   const newTitle = query.trim();
   const offerCreate = rows.length === 0 && newTitle !== '';
   if (offerCreate) {
-    suggestions.push({ key: 'new', label: `New note “${newTitle}”`, detail: 'Creates a blank note' });
+    suggestions.push({ key: 'new', label: `New note “${newTitle}”` });
   }
 
   function pick(index: number) {
@@ -164,10 +164,10 @@ export function CommandPalette({
             onHover={setActiveIndex}
           />
         ) : (
-          <p className="palette-empty">No notes yet. Type a title to create one.</p>
+          <p className="palette-empty">No notes yet. You can type a title here to create one.</p>
         )}
         <p className="dialog-hint">
-          <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open (or create), <kbd>Esc</kbd> to close
+          <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to select, <kbd>Esc</kbd> to close
         </p>
       </div>
     </dialog>

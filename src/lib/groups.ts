@@ -27,16 +27,16 @@ export const GROUP_BY_LABELS: Record<GroupBy, string> = {
 export const GROUP_BY_HINTS: Record<GroupBy, string> = {
   none: '',
   template: '',
-  location: 'NPCs, items, locations, and factions, by where they are',
-  faction: 'NPCs, by faction',
+  location: 'Current sort: location',
+  faction: 'Current sort: faction',
 };
 
 /** Shown when a view has no notes to group. */
 export const GROUP_BY_EMPTY: Record<GroupBy, string> = {
   none: 'No notes yet.',
   template: 'No notes yet.',
-  location: 'No NPCs, items, locations, or factions yet.',
-  faction: 'No NPCs yet.',
+  location: 'Nothing here yet.',
+  faction: 'Nothing here yet.',
 };
 
 export function isGroupBy(value: string): value is GroupBy {
@@ -104,7 +104,7 @@ function groupByField(
     notes: members,
   }));
   groups.sort(compareHeadings);
-  if (missing.length > 0) groups.push({ key: 'missing', heading: 'Deleted note', broken: true, notes: missing });
+  if (missing.length > 0) groups.push({ key: 'missing', heading: '(This note was deleted)', broken: true, notes: missing });
   if (empty.length > 0) groups.push({ key: 'none', heading: emptyHeading, notes: empty });
   return groups;
 }

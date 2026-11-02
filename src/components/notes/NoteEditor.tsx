@@ -178,7 +178,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
             title={
               sessionActive
                 ? 'Stop linking new notes to this session'
-                : 'While the session runs, every new note links back to it'
+                : 'New notes will link to the active session.'
             }
             onClick={() => action.run(toggleSession)}
           >
@@ -223,7 +223,6 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
             id="note-aliases"
             data-tour="aliases"
             type="text"
-            placeholder="Other names, separated by commas"
             value={draft.aliasesText}
             onChange={(event) => change({ aliasesText: event.target.value })}
           />

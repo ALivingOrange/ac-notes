@@ -57,7 +57,7 @@ describe('shortcuts', () => {
     expect(formatBinding({ code: 'Escape', ctrl: false, alt: false, shift: false })).toBe('Esc');
     expect(formatBinding({ code: 'Slash', ctrl: true, alt: false, shift: false })).toBe('Ctrl+/');
     expect(formatBinding({ code: 'F2', ctrl: false, alt: false, shift: false })).toBe('F2');
-    expect(formatBindings(DEFAULT_SHORTCUTS.newNote)).toBe('Ctrl+N (or Alt+N)');
+    expect(formatBindings(DEFAULT_SHORTCUTS.newNote)).toBe('Alt+N (or Ctrl+N)');
     expect(formatBindings([])).toBe('');
   });
 

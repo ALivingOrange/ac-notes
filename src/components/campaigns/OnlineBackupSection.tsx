@@ -218,11 +218,10 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
     <section className="settings-section" aria-labelledby="online-backup-heading">
       <h2 id="online-backup-heading">Online backup</h2>
       <p>
-        Keep a copy of your campaigns online, so you can get them back on another computer or if this browser’s data
-        is cleared. Nothing is sent until you press a button here.
+        Whoa wao we have cloud sync. The web server won't even look at your data unless you press buttons here.
       </p>
       {!online && (
-        <p className="storage-warning">You’re offline. Online backup works again once you’re connected.</p>
+        <p className="storage-warning">You’re offline. Connect to backup or restore.</p>
       )}
 
       <div className="button-row">
@@ -254,7 +253,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         </div>
       ) : key ? (
         <div className="backup-key-panel">
-          <h3>Your backup key</h3>
+          <h3>Backup key</h3>
           <p>
             <code className="backup-key">{keyShown ? key : maskBackupKey(key)}</code>{' '}
             <button type="button" className="link-button" onClick={() => setKeyShown(!keyShown)}>

@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'AC Notes',
+        name: 'Accessible Campaign Notes',
         short_name: 'AC Notes',
-        description: 'Offline-first campaign notes for game masters.',
+        description: 'Campaign notes for game masters.',
         theme_color: '#1f2933',
         background_color: '#1f2933',
         display: 'standalone',

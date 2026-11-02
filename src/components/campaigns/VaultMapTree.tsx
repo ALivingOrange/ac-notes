@@ -171,7 +171,7 @@ export function VaultMapTree({ maps, choices, onChange }: VaultMapTreeProps) {
           Maps <span className="muted">{imported.length}</span>
         </h3>
         {imported.length === 0 ? (
-          <p className="muted">No images are imported as maps. Tick some on the right.</p>
+          <p className="muted">No images are imported as maps. Check the right for images you could add.</p>
         ) : (
           <ul className="vault-map-tree">{(children.get('') ?? []).map(renderMap)}</ul>
         )}
@@ -192,7 +192,7 @@ export function VaultMapTree({ maps, choices, onChange }: VaultMapTreeProps) {
                 <input type="checkbox" checked={false} onChange={() => setIncluded(map.path, true)} />
                 <span className="vault-note-title">{map.title}</span>
                 <span className="vault-note-detail">
-                  {choices.included?.[map.path] === false ? 'Unticked' : map.path}
+                  {choices.included?.[map.path] === false ? "Won't be imported" : map.path}
                 </span>
               </label>
             </li>

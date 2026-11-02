@@ -90,7 +90,7 @@ export function NotePage({
     return (
       <div className="page-message">
         <h1>Note not found</h1>
-        <p>It may have been deleted. Links to it show up as broken.</p>
+        <p>It may have been deleted.</p>
       </div>
     );
   }

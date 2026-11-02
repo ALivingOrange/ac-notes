@@ -54,10 +54,10 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     label: 'Select',
     code: 'KeyV',
     key: 'V',
-    hint: 'Click a shape to select it and drag to move it. Delete removes it; double-click a label to change it.',
+    hint: 'Click a shape to select it and drag to move it, delete removes it. Double-click a label to change it.',
   },
-  { id: 'rect', label: 'Rectangle', code: 'KeyR', key: 'R', hint: 'Drag to draw a room, building, or field.' },
-  { id: 'area', label: 'Area', code: 'KeyA', key: 'A', hint: 'Drag around a forest, lake, or island to fill it in.' },
+  { id: 'rect', label: 'Rectangle', code: 'KeyR', key: 'R', hint: 'Drag to draw. Should be simple' },
+  { id: 'area', label: 'Area', code: 'KeyA', key: 'A', hint: "Drag to encircle an area to fill in. It's lovely when you get used to it, I promise." },
   {
     id: 'line',
     label: 'Line',
@@ -65,7 +65,7 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     key: 'L',
     hint: 'Drag to draw a road, river, or wall. Hold Shift for a straight line.',
   },
-  { id: 'label', label: 'Label', code: 'KeyT', key: 'T', hint: 'Click where the text goes, type it, and press Enter.' },
+  { id: 'label', label: 'Label', code: 'KeyT', key: 'T', hint: 'Click a spot, type the words, hit enter, and bask in the glory of words.' },
 ];
 
 /** The style each kind of shape is drawn in next. */

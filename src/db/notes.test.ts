@@ -214,8 +214,8 @@ describe('notes repository', () => {
       const stub = (await getNote(stubRef.id))!;
 
       expect(before.body).toBe('');
-      expect(durnan.body).toBe(`Runs the inn.\n\nIntroduced in [[id:${session.id}]].`);
-      expect(stub.body).toBe(`Introduced in [[id:${session.id}]].`);
+      expect(durnan.body).toBe(`Runs the inn.\n\nIntroduced during [[id:${session.id}]].`);
+      expect(stub.body).toBe(`Introduced during [[id:${session.id}]].`);
       const backlinks = (await getBacklinks('note', session.id)).map((link) => link.sourceId);
       expect(backlinks.sort()).toEqual([durnan.id, source.id, stub.id].sort());
 

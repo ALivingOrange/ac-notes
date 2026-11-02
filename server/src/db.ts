@@ -61,7 +61,7 @@ export class QuotaExceededError extends Error {
 export class ServerFullError extends Error {
   name = 'ServerFullError';
   constructor() {
-    super('The backup server is full right now. Your campaign is still safe in this browser.');
+    super("The backup server is full right now. Your browser's storage is unaffected. Consider backing it up yourself.");
   }
 }
 

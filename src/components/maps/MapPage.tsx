@@ -54,7 +54,7 @@ export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, onNewMap 
     return (
       <div className="page-message">
         <h1>Map not found</h1>
-        <p>It may have been deleted. Links and pins to it show up as broken.</p>
+        <p>It may have been deleted.</p>
       </div>
     );
   }
@@ -160,8 +160,7 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
     const pinCount = pins?.length ?? 0;
     const name = title.trim() || 'Untitled';
     const pinWarning =
-      pinCount > 0 ? `\n\nIts ${pinCount === 1 ? 'pin' : `${pinCount} pins`} will be deleted too. ` +
-        'The notes and maps they point at are kept.' : '';
+      pinCount > 0 ? "\n\nDon't worry, the notes pinned on it will continue to exist." : '';
     const linkWarning = brokenLinksWarning(await countLinkingRecords('map', map.id));
     if (!window.confirm(`Delete the map “${name}”?${pinWarning}${linkWarning}`)) return;
 

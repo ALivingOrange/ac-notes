@@ -75,8 +75,8 @@ describe('automation rules', () => {
   });
 
   it('adds the session line after any body text, and recognizes a body with nothing else in it', () => {
-    expect(withSessionIntro('', 's')).toBe('Introduced in [[id:s]].');
-    expect(withSessionIntro('Runs the inn.\n', 's')).toBe('Runs the inn.\n\nIntroduced in [[id:s]].');
+    expect(withSessionIntro('', 's')).toBe('Introduced during [[id:s]].');
+    expect(withSessionIntro('Runs the inn.\n', 's')).toBe('Runs the inn.\n\nIntroduced during [[id:s]].');
 
     expect(isUnwrittenBody('')).toBe(true);
     expect(isUnwrittenBody(sessionIntroLine('s'))).toBe(true);

@@ -40,7 +40,7 @@ const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError', 'SaveError'];
 function describeError(error: unknown): string {
   if (error instanceof Error && EXPLAINED_ERRORS.includes(error.name)) return error.message;
   console.error(error);
-  return 'Something went wrong. Nothing was changed.';
+  return 'Oops, something went wrong. Nothing was changed.';
 }
 
 
@@ -139,11 +139,11 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
     void run(async () => {
       const { importVault, readVaultFolder } = await loadObsidianImport();
       const vault = await readVaultFolder(files);
-      const campaignName = vault.name || 'Imported vault';
+      const campaignName = vault.name || 'Imported folder';
       const { images } = vault;
       const detected = importVault(vault.files, { campaignName, images });
       if (detected.backup.notes.length === 0) {
-        return { kind: 'error', text: 'That folder has no markdown notes, so nothing was imported.' };
+        return { kind: 'error', text: 'That folder has no markdown notes, so nothing was imported. Non-markdown files should be supported soonish.' };
       }
       // The dialog shows the notes by template, then the maps, and imports when the user confirms.
       setPendingVault({
@@ -168,7 +168,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
       const confirmed = window.confirm(
         `Delete the campaign “${displayName}”?\n\n` +
           `Its ${plural(noteCount, 'note')} and ${plural(mapCount, 'map')} will be deleted too. ` +
-          'This can’t be undone, so export a backup first if you might want it back.',
+          'THIS CANNOT BE UNDONE.',
       );
       if (!confirmed) return undefined;
       autosave.cancel();
@@ -265,16 +265,16 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
       </section>
 
       <section className="settings-section" aria-labelledby="obsidian-heading">
-        <h2 id="obsidian-heading">Import from Obsidian</h2>
+        <h2 id="obsidian-heading">Import folder</h2>
         <p>
-          Makes a new campaign from a folder of Obsidian notes (a vault). Notes get a template from their folder,
-          tags, or a <code>type:</code> property, and fields like <code>location:</code> are filled in; the rest
-          become blank notes. You can drag notes to other templates before importing. Links between notes keep
-          working. Images in a Maps folder or linked from a location note become maps, arranged in a tree by
-          parent location, which you can rearrange before importing.
+          Makes a new campaign from a folder of markdown notes (e.g. an obsidian vault). John Website will try his best
+          to automatically assign each note a template, but you'll get to adjust the assignments before they're made.
+          Obsidian-style links between notes should keep working. Images in a Maps folder or linked from a location
+          note become maps. If an attempted import is horribly bugged, it may be a format that's not supported yet, so
+          please let the dev know.
         </p>
         <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
-          Import Obsidian folder…
+          Import folder…
         </button>
         <input
           ref={folderInputRef}
@@ -309,14 +309,14 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
             <meter className="storage-meter" min={0} max={usage.quota} value={usage.usage} aria-label="Storage used" />
           </>
         ) : (
-          <p className="muted">This browser doesn’t report how much storage is used.</p>
+          <p className="muted">This browser won't say how much storage is used.</p>
         )}
         <PersistenceText storage={storage} />
       </section>
 
       <section className="settings-section" aria-labelledby="delete-heading">
         <h2 id="delete-heading">Delete campaign</h2>
-        <p>Deletes this campaign with all of its notes, maps, and pins. Other campaigns aren’t affected.</p>
+        <p>Deletes this campaign with all of its notes and maps. Your other campaigns are safe.</p>
         <button type="button" className="danger-button" disabled={busy} onClick={handleDelete}>
           Delete “{displayName}”
         </button>
@@ -336,8 +336,8 @@ function PersistenceText({ storage }: { storage: StorageStatus }) {
     case 'denied':
       return (
         <p className="storage-warning">
-          ⚠ The browser didn’t grant persistent storage, so it may delete these notes if the disk runs low. Export a
-          backup now and then. Installing the app or bookmarking it can help the browser say yes.{' '}
+          ⚠ The browser didn’t grant persistent storage, so it may delete these notes if the disk runs low. Export
+          backups please! Installing as an app or bookmarking it may cause the browser to say yes.{' '}
           <button type="button" className="small-button" onClick={storage.askAgain}>
             Ask again
           </button>

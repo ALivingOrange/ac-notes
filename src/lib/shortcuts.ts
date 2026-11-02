@@ -43,9 +43,9 @@ function binding(code: string, modifiers: Partial<Omit<KeyBinding, 'code'>> = {}
 }
 
 export const DEFAULT_SHORTCUTS: ShortcutSettings = {
-  // Browser tabs usually keep Ctrl+N for "new window", but an installed app
-  // gets it. Alt+N works everywhere.
-  newNote: [binding('KeyN', { ctrl: true }), binding('KeyN', { alt: true })],
+  // Alt+N works everywhere. Browser tabs usually keep Ctrl+N for "new window",
+  // but an installed app gets it.
+  newNote: [binding('KeyN', { alt: true }), binding('KeyN', { ctrl: true })],
   search: [binding('KeyK', { ctrl: true })],
   close: [binding('Escape')],
 };
@@ -147,7 +147,7 @@ export function formatBinding(key: KeyBinding): string {
   return parts.filter((part) => part !== false).join('+');
 }
 
-/** "Ctrl+N (or Alt+N)", for tooltips; empty when there are no bindings. */
+/** "Alt+N (or Ctrl+N)", for tooltips; empty when there are no bindings. */
 export function formatBindings(bindings: readonly KeyBinding[]): string {
   const [first, ...others] = bindings.map(formatBinding);
   if (first === undefined) return '';

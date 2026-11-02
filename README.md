@@ -42,7 +42,7 @@ works offline.
 ### Sessions
 
 - Press **Start session** on a session note while you play. Every note you create until **End session** ends with
-  "Introduced in [[that session]]", so you can see later what came up when.
+  "Introduced during [[that session]]", so you can see later what came up when.
 - The sidebar shows which session is running and can end it.
 
 ### Maps

@@ -286,7 +286,7 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   }
 
   const manifestBytes = files[MANIFEST_FILE];
-  if (!manifestBytes) throw new BackupError(`This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}).`);
+  if (!manifestBytes) throw new BackupError(`This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}). For external notes, unzip and then see if the importer works.`);
   let manifest: unknown;
   try {
     manifest = JSON.parse(strFromU8(manifestBytes));
@@ -295,7 +295,7 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   }
 
   if (!isObject(manifest) || manifest.format !== BACKUP_FORMAT) {
-    throw new BackupError('This zip isn’t an AC Notes backup.');
+    throw new BackupError('This zip isn’t an AC Notes backup. For external notes, unzip and then see if the importer works.');
   }
   if (!isNumber(manifest.version) || manifest.version > BACKUP_VERSION) {
     throw new BackupError('This backup was made by a newer version of AC Notes. Update the app, then try again.');
@@ -361,7 +361,8 @@ export async function importCampaign(backup: CampaignBackup): Promise<Campaign> 
     ].some((record) => record !== undefined);
     if (taken) {
       throw new BackupError(
-        'Some records in this backup already belong to another campaign here, so importing it would overwrite them.',
+        'Some records in this backup already belong to another campaign here, so importing it would overwrite them. ' +
+          'Campaign-shared records may be implemented in the future. Emphasis on may.',
       );
     }
 

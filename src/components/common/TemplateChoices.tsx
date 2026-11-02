@@ -7,8 +7,8 @@ export const TEMPLATE_BLURBS: Record<TemplateType, string> = {
   faction: 'A group or organization',
   item: 'A thing someone can own',
   session: 'A log of one game session',
-  lore: 'History, legends, or anything else',
-  blank: 'Just a title and text',
+  lore: 'Basically everything else',
+  blank: 'Just a title and text. You will be reminded to give it a template, use Lore if nothing else fits.',
 };
 
 /** "A person or creature · location, faction, status" */

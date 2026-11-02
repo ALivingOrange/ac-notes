@@ -60,7 +60,7 @@ export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEdit
     suggestions.push({
       key: 'new',
       label: `Link to new note “${query.trim()}”`,
-      detail: 'The note is created when you click the link',
+      detail: 'The note will be created if this is clicked on.',
     });
   }
   const showList = openLink !== null && suggestions.length > 0;
@@ -129,7 +129,7 @@ export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEdit
         id={id}
         className="body-textarea"
         value={value}
-        placeholder="Write in markdown. Type [[ to link a note or map."
+        placeholder="We use markdown formatting here. Type [[ to link a note or map."
         spellCheck
         aria-autocomplete="list"
         aria-controls={showList ? listId : undefined}

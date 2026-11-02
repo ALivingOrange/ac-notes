@@ -280,7 +280,9 @@ describe('refused uploads', () => {
   it('refuses a backup of a different campaign than the URL says', async () => {
     const response = await put(randomUUID(), sampleCampaignZip());
     expect(response.status).toBe(400);
-    expect(await errorOf(response)).toBe('This backup is of a different campaign.');
+    expect(await errorOf(response)).toBe(
+      "This backup is of a different campaign. If this happened on accident, it's kind of a big deal, please let the dev know.",
+    );
   });
 
   it('refuses records that belong to another of the owner’s campaigns, and changes nothing', async () => {
@@ -407,7 +409,7 @@ describe('storage quotas', () => {
     const refused = await put(small.campaign.id, smallZip, await newKey(), limited);
     expect(refused.status).toBe(507);
     expect(await errorOf(refused)).toBe(
-      'The backup server is full right now. Your campaign is still safe in this browser.',
+      "The backup server is full right now. Your browser's storage is unaffected. Consider backing it up yourself.",
     );
     expect((await put(sampleId, sampleCampaignZip(), key, limited)).status).toBe(200);
   });

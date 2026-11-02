@@ -54,10 +54,13 @@ export function BackupKeyPage({ linkKey }: { linkKey: string }) {
   }
 
   if (!syncServerUrl()) {
-    return <FinishedPage>Online backup isn’t available in this copy of the app.</FinishedPage>;
+    return <FinishedPage>
+        Online backup isn’t available in this copy of the app. Sorry. If you want to move a campaign to one that
+        works, you should be able to use a zip backup.
+      </FinishedPage>;
   }
   if (key === undefined) {
-    return <FinishedPage>This link doesn’t contain a valid backup key. Check that you copied all of it.</FinishedPage>;
+    return <FinishedPage>This link doesn’t contain a valid backup key. Check that it's correct.</FinishedPage>;
   }
   if (key === currentKey) {
     return <FinishedPage>This browser already uses this backup key.</FinishedPage>;
@@ -91,7 +94,7 @@ export function BackupKeyPage({ linkKey }: { linkKey: string }) {
           <CopyResult copied={clipboard.copied} fallback={clipboard.fallback} />
         </div>
       )}
-      {!online && <p className="storage-warning">You’re offline. Online backup works again once you’re connected.</p>}
+      {!online && <p className="storage-warning">You’re offline. Connect to backup or restore.</p>}
       <div className="button-row">
         <button type="button" className="primary-button" disabled={busy || !online} onClick={() => void acceptKey()}>
           Use this key

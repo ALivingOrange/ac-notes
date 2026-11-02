@@ -97,7 +97,7 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
     if (!linked) {
       return (
         <div className="link-field">
-          <span className="link-chip link-chip-broken" title="The linked record was deleted.">
+          <span className="link-chip link-chip-broken" title="This link's target no longer exists.">
             Missing {kind}
           </span>
           {buttons}

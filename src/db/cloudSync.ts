@@ -161,7 +161,7 @@ export async function getBackupAccount(): Promise<BackupAccount | undefined> {
  */
 export async function enterBackupKey(input: string): Promise<BackupAccount> {
   const key = normalizeBackupKey(input);
-  if (key === undefined) throw new CloudSyncError('That doesn’t look like a backup key.');
+  if (key === undefined) throw new CloudSyncError('That doesn’t look like a backup key. Did you copy the right thing?');
   const response = await send('/api/owners/me', {}, key);
   const account = (await response.json()) as BackupAccount;
   saveBackupKey(key);

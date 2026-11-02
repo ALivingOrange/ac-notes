@@ -6,7 +6,7 @@
 //    defaults to the map's location, which is the location note whose
 //    "Region map" is that map.
 // 2. A note created while a session is active: its body ends with
-//    "Introduced in [[the session]].", so the session gets a backlink.
+//    "Introduced during [[the session]].", so the session gets a backlink.
 // 3. A location that had no Region map gets one: if the location is pinned
 //    on other maps, the editor asks whether those pins should point at the
 //    new map instead (newRegionMapId says when). Nothing changes unless the
@@ -94,7 +94,7 @@ export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string,
 
 /** The line a note created during a session ends with (stored format). */
 export function sessionIntroLine(sessionId: string): string {
-  return `Introduced in [[id:${sessionId}]].`;
+  return `Introduced during [[id:${sessionId}]].`;
 }
 
 /** Adds the session line to the end of a new note's body. */
@@ -108,5 +108,7 @@ export function isUnwrittenBody(body: string): boolean {
   const trimmed = body.trim();
   if (trimmed === '') return true;
   const link = parseBody(trimmed).find((segment) => segment.type === 'idLink');
-  return link !== undefined && trimmed === sessionIntroLine(link.id);
+  if (link === undefined) return false;
+  // Notes created before the wording changed end with "Introduced in".
+  return trimmed === sessionIntroLine(link.id) || trimmed === `Introduced in [[id:${link.id}]].`;
 }

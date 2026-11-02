@@ -9,7 +9,7 @@ export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 /** What `flush()` rejects with when the edit couldn't be saved. Its message is written for the user. */
 export class SaveError extends Error {
   constructor(cause: unknown) {
-    super('Your last edit couldn’t be saved, so that was stopped. Try again.', { cause });
+    super('Your last edit couldn’t be saved, so that was stopped. Maybe try again.', { cause });
     this.name = 'SaveError';
   }
 }

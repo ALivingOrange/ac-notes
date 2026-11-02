@@ -6,8 +6,8 @@ interface MapsSectionProps {
 }
 
 const ZOOM_SCROLLING_HINT =
-  'Scroll past the zoom limits to move between maps: out to the map above, in to the pin under the mouse. ' +
-  'Scrolling past the end of a note opened from a pin returns to its map. Off: scrolling only zooms.';
+  'Scroll past the zoom limits to move between maps. Out goes to the map above, in to a pin under the mouse. ' +
+  'Off: scrolling only zooms.';
 
 /** How the map viewer behaves. */
 export function MapsSection({ maps, onChange }: MapsSectionProps) {

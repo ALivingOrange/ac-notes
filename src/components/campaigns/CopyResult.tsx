@@ -3,7 +3,7 @@ export function CopyResult({ copied, fallback }: { copied: string | undefined; f
   if (fallback !== undefined) {
     return (
       <div className="field copy-fallback">
-        <label htmlFor="copy-fallback">The browser didn’t allow copying. Copy this yourself (Ctrl+C):</label>
+        <label htmlFor="copy-fallback">The browser didn’t permit copying to clipboard. You can do it manually (Ctrl+C):</label>
         <input
           id="copy-fallback"
           readOnly

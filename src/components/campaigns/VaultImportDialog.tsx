@@ -157,23 +157,23 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
           {page === 'maps' ? (
             <>
               <p className="muted">
-                Ticked images become maps. A map under another zooms out to it and gets a pin on it, in the middle
-                (several are spread in a circle) for you to drag into place later. The tree starts from the location
-                notes: an image a location links to is its region map, under the map of its parent location. Drag a
-                map onto another to put it under that one, or onto the empty space to move it to the top level.
+                Ticked images become maps. A map under another zooms out to it and gets a pin on it, around the middle
+                for you to drag into place later. Drag a map onto another to put it under that one, or the empty space
+                to move it to the top level.
               </p>
               <VaultMapTree maps={report.maps} choices={mapChoices} onChange={setMapChoices} />
               <p className="dialog-hint">
-                Drag to move, or focus a map with <kbd>Tab</kbd> and press <kbd>→</kbd> to put it under the map above
-                or <kbd>←</kbd> to move it up a level. <kbd>Esc</kbd> to cancel.
+                Drag to move. If you're a real super major keyboard fan you can focus a map with <kbd>Tab</kbd> and
+                press <kbd>→</kbd> to put it under the map above or <kbd>←</kbd> to move it up a level. I personally
+                don't think you should though. <kbd>Esc</kbd> to cancel.
               </p>
             </>
           ) : (
             <>
               <p className="muted">
-                Each note is in the column of the template it will get. Drag a note to another column, or drag a folder by
-                its name to move all of its notes; fields are then filled in for that template. Notes left in Blank are
-                listed under “Needs a template” after the import.
+                You can drag notes to other columns, or drag folders by the name to move the whole thing at once. Notes
+                left in Blank are listed under “Needs a template” after the import. Use Lore if it doesn't fit in a
+                different category. If you think a new category should exist feel free to tell the dev.
               </p>
 
               <div ref={columnsRef} className="vault-columns">
@@ -241,20 +241,20 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
 
               <ul className="vault-import-notes muted">
                 {brokenLinks > 0 && (
-                  <li>{plural(brokenLinks, 'link')} point to notes that don’t exist yet. Clicking one creates the note.</li>
+                  <li>{plural(brokenLinks, 'link')} point to notes that don’t exist yet. This is probably fine, just letting you know.</li>
                 )}
                 {report.skipped.length > 0 && (
                   <li>{plural(report.skipped.length, 'file')} in template or hidden folders left out.</li>
                 )}
                 <li>
                   {hasImages
-                    ? `${plural(report.maps.length, 'image')} can become maps on the next page; other attachments aren’t imported.`
-                    : 'The vault has no images, so no maps are made. Other attachments aren’t imported.'}
+                    ? `${plural(report.maps.length, 'image')} can become maps on the next page. Other attachments won’t be imported.`
+                    : "The vault has no images, so you're mapless. Other attachments aren’t imported."}
                 </li>
               </ul>
               <p className="dialog-hint">
-                Drag to move, or focus a note with <kbd>Tab</kbd> and press <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Esc</kbd> to
-                cancel.
+                Drag to move. If you like keyboards better you can focus a note with <kbd>Tab</kbd> and press{' '}
+                <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Esc</kbd> to cancel.
               </p>
             </>
           )}

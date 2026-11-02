@@ -72,7 +72,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
 
   function chooseFile(file: File | undefined) {
     if (!file) {
-      setError('That isn’t an image. Try a PNG, JPEG, WebP, GIF, or SVG file.');
+      setError('Not recognized as an image. Try a PNG, JPEG, WebP, GIF, or SVG file.');
       return;
     }
     setError(undefined);

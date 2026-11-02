@@ -75,22 +75,17 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <header className="sidebar-header">
-        <div className="sidebar-names">
-          <a className="app-name" href="#/">
-            AC Notes
-          </a>
-          <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
-            {campaignName || 'Untitled campaign'}
-          </a>
-        </div>
+        <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
+          {campaignName || 'Untitled campaign'}
+        </a>
         <PanelHideButton side="left" label="sidebar" onHide={onHide} />
       </header>
 
       {persistenceDenied && warningDismissed === 'no' && (
         <div className="sidebar-notice sidebar-warning" role="alert">
           <p>
-            The browser may delete these notes if the disk runs low. <a href={CAMPAIGN_HREF}>Export a backup</a> now and
-            then.
+            Notes stored by the browser may be deleted. <a href={CAMPAIGN_HREF}>Export a backup</a> (or accept the
+            consequences).
           </p>
           <button type="button" className="small-button" onClick={() => setWarningDismissed('yes')}>
             Dismiss
@@ -128,7 +123,7 @@ export function Sidebar({
             <span className="session-notice-label">Session in progress</span>
             <a href={noteHref(activeSession.id)}>{activeSession.title || 'Untitled'}</a>
           </p>
-          <button type="button" className="small-button" onClick={onEndSession} title="New notes stop linking to it">
+          <button type="button" className="small-button" onClick={onEndSession} title="Stop linking new notes to this session">
             End
           </button>
         </div>
@@ -139,7 +134,7 @@ export function Sidebar({
       <MapList maps={maps} activeMapId={activeMapId} />
       {needsTemplate.length > 0 && (
         <NoteList
-          heading="Needs a template"
+          heading="Needs template"
           notes={needsTemplate}
           activeNoteId={activeNoteId}
           showCount
@@ -150,7 +145,7 @@ export function Sidebar({
 
       <footer className="sidebar-footer">
         <a href={CAMPAIGN_HREF} data-tour="campaigns">
-          Campaigns &amp; backups
+          Campaigns &amp; Backups
         </a>
         <a href={SETTINGS_HREF}>Settings</a>
         <button type="button" className="link-button" onClick={onReplayTutorial}>
@@ -306,7 +301,7 @@ function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: stri
         Maps <span className="count">{maps.length}</span>
       </h2>
       {maps.length === 0 ? (
-        <p className="muted">No maps yet.</p>
+        <p className="muted">You got no maps. Utterly mapless. Embarrassing.</p>
       ) : (
         <ul>
           {maps.map((map) => (

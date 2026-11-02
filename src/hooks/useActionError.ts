@@ -7,7 +7,7 @@ const EXPLAINED_ERRORS = ['SaveError'];
 export function describeActionError(error: unknown): string {
   if (error instanceof Error && EXPLAINED_ERRORS.includes(error.name)) return error.message;
   console.error(error);
-  return 'Something went wrong, so that didn’t finish. Try again.';
+  return 'Something went wrong, so that didn’t finish. Maybe try again.';
 }
 
 /**
