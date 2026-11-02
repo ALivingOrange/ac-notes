@@ -72,7 +72,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   for several. Nothing changes without the user's answer.
 
 ## Drawn maps
-- "New map" can draw a map instead of taking an image ("Draw one"; `DrawingEditor`, rules in `src/lib/drawing.ts`).
+- "New map" can draw a map instead of taking an image ("Draft one"; `DrawingEditor`, rules in `src/lib/drawing.ts`).
   Tools: rectangle, freehand area, freehand line (Shift = straight), label, select/move; fixed named styles (no
   color picking), number keys pick a style; optional 50px grid that rectangles snap to; undo/redo.
 - A drawing is saved as the map's image: a small SVG (`image/svg+xml`, marked `data-ac-drawing="1"`), one element

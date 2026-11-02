@@ -119,7 +119,7 @@ export const FILL_STYLES: StyleOption<FillStyle>[] = [
   fillStyle('forest', 'Forest'),
   fillStyle('water', 'Water'),
   fillStyle('sand', 'Sand'),
-  fillStyle('floor', 'Floor'),
+  fillStyle('floor', 'Paved'),
   fillStyle('mountain', 'Mountain'),
   fillStyle('building', 'Building'),
 ];

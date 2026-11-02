@@ -187,7 +187,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
             <p className="new-map-draw">
               No map yet?{' '}
               <button type="button" className="small-button" onClick={() => setDrawing(emptyDrawing())}>
-                Draw one
+                Draft one
               </button>
             </p>
           </>
