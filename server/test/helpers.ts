@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { createApp, type Limits } from '../src/app.js';
-import type { CampaignBackup } from '../src/backupFormat.js';
+import { backupFromZip, backupToZip, type CampaignBackup } from '../src/backupFormat.js';
 import { createPool } from '../src/db.js';
 import type { ImageStore } from '../src/imageStore.js';
 import { migrate } from '../src/migrate.js';
@@ -11,11 +11,51 @@ import { migrate } from '../src/migrate.js';
 export const ORIGIN = 'http://app.test';
 
 /**
- * The sample campaign (src/sample/seed.ts) as the app exports it: 14 notes, 3 maps,
- * 9 pins, and 3 SVG images. Made by calling exportCampaign() in a client test.
+ * The sample campaign (src/sample/seed.ts) as the app exports it to a file: 14 notes,
+ * 3 maps, 9 pins, and 3 SVG images. Made by calling exportCampaign() in a client test.
+ * Not encrypted, so the server refuses to store it; uploads use encryptedSampleZip().
  */
 export function sampleCampaignZip(): Uint8Array {
   return new Uint8Array(readFileSync(new URL('./fixtures/sample-campaign.zip', import.meta.url)));
+}
+
+/**
+ * `text` the way the app's encryption makes it look ("e1:" and base64), but
+ * not really encrypted: the server only checks the shape, and it can't decrypt
+ * anything anyway. That the app's real output passes the same check is tested
+ * in the app (src/db/backup.test.ts).
+ */
+export function fakeEncrypt(text: string): string {
+  // Real ciphertext also holds a 12-byte IV and a 16-byte tag, so it is never empty: zeros here.
+  return `e1:${Buffer.concat([Buffer.alloc(28), Buffer.from(text)]).toString('base64')}`;
+}
+
+/** The backup with every value the app encrypts "encrypted" by fakeEncrypt. Field values are written as JSON first, as the app does. */
+export function fakeEncryptBackup(backup: CampaignBackup): CampaignBackup {
+  return {
+    ...backup,
+    campaign: { ...backup.campaign, name: fakeEncrypt(backup.campaign.name) },
+    notes: backup.notes.map((note) => ({
+      ...note,
+      title: fakeEncrypt(note.title),
+      aliases: note.aliases.map(fakeEncrypt),
+      fields: Object.fromEntries(
+        Object.entries(note.fields).map(([key, value]) => [key, fakeEncrypt(JSON.stringify(value))]),
+      ),
+      body: fakeEncrypt(note.body),
+    })),
+    maps: backup.maps.map((map) => ({ ...map, title: fakeEncrypt(map.title) })),
+    pins: backup.pins.map((pin) => ({
+      ...pin,
+      target: pin.target.kind === 'url' ? { kind: 'url', url: fakeEncrypt(pin.target.url) } : pin.target,
+      ...(pin.label === undefined ? {} : { label: fakeEncrypt(pin.label) }),
+    })),
+  };
+}
+
+/** The sample campaign as the app uploads it: with the text encrypted (by fakeEncrypt). */
+export function encryptedSampleZip(): Uint8Array {
+  return backupToZip(fakeEncryptBackup(backupFromZip(sampleCampaignZip())));
 }
 
 /** A zip's campaign.json, parsed, and its other files. */
@@ -31,12 +71,13 @@ function byId(a: { id: string }, b: { id: string }): number {
 
 /**
  * A small campaign that uses every optional property: an active session, a
- * map with a parent, a URL pin, a pin label, a pin that ignores scroll zoom, link fields, and text that needs
- * escaping in Postgres arrays. Records are sorted by id, as in the app's
- * backups and the server's.
+ * map with a parent, a URL pin, a pin label, a pin that ignores scroll zoom,
+ * and link fields, as the app uploads it: with the text encrypted (by
+ * fakeEncrypt). Records are sorted by id, as in the app's backups and the
+ * server's.
  */
 export function makeBackup(): CampaignBackup {
-  const backup = unsortedBackup();
+  const backup = fakeEncryptBackup(unsortedBackup());
   return {
     ...backup,
     notes: backup.notes.sort(byId),
@@ -153,20 +194,44 @@ export function useTestApp() {
   });
   afterAll(() => pool.end());
 
-  /** Makes a new backup key, as the app does the first time it backs up. */
+  /**
+   * Registers a new backup key, as the app does the first time it backs up,
+   * and returns its login token, which is what requests carry.
+   */
   async function newKey(target = app): Promise<string> {
-    const response = await target.request('/api/owners', { method: 'POST' });
+    const loginToken = newLoginToken();
+    const response = await registerKey(loginToken, target);
     if (response.status !== 201) throw new Error(`POST /api/owners answered ${response.status}`);
-    const { key } = (await response.json()) as { key: string };
-    return key;
+    return loginToken;
   }
 
-  /** Sends a request with a backup key. */
-  function requestWith(key: string, path: string, init: RequestInit = {}, target = app) {
+  /** Sends a request with a login token. */
+  function requestWith(token: string, path: string, init: RequestInit = {}, target = app) {
     const headers = new Headers(init.headers);
-    headers.set('Authorization', `Bearer ${key}`);
+    headers.set('Authorization', `Bearer ${token}`);
     return target.request(path, { ...init, headers });
   }
 
   return { app, pool, clock, makeApp, newKey, requestWith };
+}
+
+/** A random login token, as the app derives one from a new backup key. */
+export function newLoginToken(): string {
+  return randomBytes(32).toString('hex');
+}
+
+/** A data key as the app wraps one: encrypted bytes, here random. */
+export const WRAPPED_DATA_KEY = `e1:${randomBytes(60).toString('base64')}`;
+
+/** Asks the server to register a backup key, as the app does. */
+export function registerKey(
+  loginToken: unknown,
+  target: { request: (path: string, init: RequestInit) => Response | Promise<Response> },
+  wrappedDataKey: unknown = WRAPPED_DATA_KEY,
+) {
+  return target.request('/api/owners', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginToken, wrappedDataKey }),
+  });
 }

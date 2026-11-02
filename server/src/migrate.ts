@@ -134,6 +134,19 @@ const MIGRATIONS: string[] = [
     ADD COLUMN object_key text UNIQUE,
     ADD CONSTRAINT images_bytes_or_object_key CHECK ((bytes IS NULL) <> (object_key IS NULL));
   `,
+
+  // 5: end-to-end encryption. The app now encrypts what users write before
+  // uploading it, and sends a login token instead of the backup key, so the
+  // server never sees anything that decrypts it (see loginToken.ts). The
+  // backups stored before are plain text, under keys the server saw, so they
+  // are deleted with their owners (approved: users back up again with a new
+  // key). Their R2 objects are removed by sweepOrphans. From here on,
+  // key_hash is the hash of a login token, and wrapped_data_key is the
+  // owner's data key, encrypted by the app with a key only the app has.
+  `
+  DELETE FROM owners;
+  ALTER TABLE owners ADD COLUMN wrapped_data_key text NOT NULL;
+  `,
 ];
 
 /** How many migrations have run on this database. */

@@ -220,6 +220,22 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       <p>
         Whoa wao we have cloud sync. The web server won’t even look at your data unless you press buttons here.
       </p>
+      <details className="server-sees">
+        <summary>What the server can see</summary>
+        <p>
+          Backups are locked with your backup key in this browser before they’re sent. The server can’t read campaign
+          names, note titles, aliases, text, or fields, map titles, pin labels or web links, or images.
+        </p>
+        <p>It can see:</p>
+        <ul>
+          <li>how many notes, maps, pins, and images there are, and how big they are</li>
+          <li>when each was made and last changed</li>
+          <li>each note’s template and which fields it has (not what’s in them)</li>
+          <li>where pins are on a map and which note or map they point to (not its name)</li>
+          <li>which notes are favorites, recently opened, or the session being played</li>
+          <li>what kind of file each image is (like PNG or JPEG)</li>
+        </ul>
+      </details>
       {!online && (
         <p className="storage-warning">You’re offline. Connect to backup or restore.</p>
       )}
@@ -238,7 +254,8 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <div className="backup-key-notice" role="status">
           <p>
             <strong>{keyIsNew && 'Backed up. '}Save your backup key:</strong> you need it to get your campaigns back on
-            another computer or after clearing this browser. Nobody can recover it for you.
+            another computer or after clearing this browser. Only this key can open your online backups. Nobody else
+            can read them, including whoever runs the server, so a lost key can’t be recovered.
           </p>
           <p>
             <code className="backup-key">{key}</code>
@@ -267,7 +284,10 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
               Using {formatBytes(account.usedBytes)} of {formatBytes(account.quotaBytes)}.
             </p>
           )}
-          <p className="field-hint">Anyone with this key can see and change your online backups.</p>
+          <p className="field-hint">
+            Anyone with this key can see and change your online backups. Without it, nobody can read them, including
+            whoever runs the server, so a lost key can’t be recovered.
+          </p>
           {enteringKey ? (
             <>
               <p className="field-hint">

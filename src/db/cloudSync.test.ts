@@ -3,10 +3,14 @@ import {
   lastBackupTime,
   loadBackupKey,
   loadBackupKeySaved,
+  loadWrappedDataKey,
   saveBackupKey,
   saveBackupKeySaved,
+  saveWrappedDataKey,
 } from '../lib/cloudSettings';
-import { backupFromZip, exportCampaign, readCampaignBackup } from './backup';
+import { createDataKey, deriveBackupKeySecrets, encryptText, unwrapDataKey } from '../lib/encryption';
+import { backupFromZip, backupToZip, BackupError, readCampaignBackup } from './backup';
+import { decryptBackup, encryptBackup } from './backupEncryption';
 import { createCampaign, deleteCampaign, getCampaign, renameCampaign } from './campaigns';
 import {
   CloudSyncError,
@@ -17,6 +21,7 @@ import {
   listCloudCampaigns,
   pullCampaign,
   pushCampaign,
+  UNREADABLE_NAME,
   type BackupAccount,
   type CloudCampaign,
 } from './cloudSync';
@@ -68,6 +73,32 @@ function account(overrides: Partial<BackupAccount> = {}): BackupAccount {
   return { createdAt: '2026-10-13T18:00:00.000Z', usedBytes: 0, quotaBytes, campaignCount: 0, ...overrides };
 }
 
+/** The login token the app sends for `key`. */
+async function tokenOf(key: string): Promise<string> {
+  return (await deriveBackupKeySecrets(key)).loginToken;
+}
+
+/** A new data key for `key`, and its wrapped form, as made when the key was. */
+async function newDataKey(key: string) {
+  return createDataKey((await deriveBackupKeySecrets(key)).wrapKey);
+}
+
+/**
+ * Makes `key` this browser's backup key, with its wrapped data key kept here,
+ * as after backing up once. Returns the data key and its wrapped form.
+ */
+async function useKey(key = KEY) {
+  const made = await newDataKey(key);
+  saveBackupKey(key);
+  saveWrappedDataKey(made.wrappedDataKey);
+  return made;
+}
+
+/** The campaign's backup zip as this browser uploads it: encrypted with `dataKey`. */
+async function encryptedZip(campaignId: string, dataKey: CryptoKey) {
+  return backupToZip(await encryptBackup(await readCampaignBackup(campaignId), dataKey));
+}
+
 async function buildCampaign() {
   const campaign = await createCampaign('Waterdeep');
   const map = await createMap({
@@ -110,27 +141,44 @@ afterEach(() => {
 });
 
 describe('backup keys', () => {
-  it('are made by the first backup, which then uploads with the new key', async () => {
+  it('are made by the first backup, which registers only a login token and an encrypted data key', async () => {
     const campaign = await buildCampaign();
-    const saved = summary({ id: campaign.id });
-    const fetchMock = mockFetch((url) => (url.endsWith('/api/owners') ? json({ key: KEY }, 201) : json(saved)));
+    const saved = summary({ id: campaign.id, name: 'e1:…' });
+    const fetchMock = mockFetch((url) => (url.endsWith('/api/owners') ? json({}, 201) : json(saved)));
 
-    expect(await pushCampaign(campaign.id)).toEqual({ campaign: saved, newKey: KEY });
+    const { campaign: result, newKey } = await pushCampaign(campaign.id);
 
+    expect(newKey).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+    // The server's answer has the encrypted name; the app shows the real one.
+    expect(result).toEqual({ ...saved, name: 'Waterdeep' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
     const create = nthRequest(fetchMock, 0);
     expect(create.url).toBe(`${SERVER}/api/owners`);
     expect(create.method).toBe('POST');
     expect(create.headers.get('Authorization')).toBeNull();
+    const sent = String(create.init.body);
+    const { loginToken, wrappedDataKey } = JSON.parse(sent) as { loginToken: string; wrappedDataKey: string };
+    expect(loginToken).toBe(await tokenOf(newKey ?? ''));
+    expect(wrappedDataKey.startsWith('e1:')).toBe(true);
+    // The key itself never leaves the browser.
+    expect(sent).not.toContain(newKey?.replace(/-/g, '').slice(0, 8));
+
     const upload = nthRequest(fetchMock, 1);
     expect(upload.method).toBe('PUT');
-    expect(upload.headers.get('Authorization')).toBe(`Bearer ${KEY}`);
-    expect(loadBackupKey()).toBe(KEY);
+    expect(upload.headers.get('Authorization')).toBe(`Bearer ${loginToken}`);
+    // The upload opens with the data key the key unwraps.
+    const dataKey = await unwrapDataKey((await deriveBackupKeySecrets(newKey ?? '')).wrapKey, wrappedDataKey);
+    const uploaded = await decryptBackup(backupFromZip(upload.init.body as Uint8Array), dataKey);
+    expect(uploaded.campaign.name).toBe('Waterdeep');
+
+    expect(loadBackupKey()).toBe(newKey);
+    expect(loadWrappedDataKey()).toBe(wrappedDataKey);
     expect(loadBackupKeySaved()).toBe(false);
   });
 
   it('are not made again by later backups', async () => {
-    saveBackupKey(KEY);
+    await useKey();
     const campaign = await buildCampaign();
     const fetchMock = mockFetch(() => json(summary({ id: campaign.id })));
 
@@ -146,26 +194,37 @@ describe('backup keys', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('can be entered: kept only once the server knows them', async () => {
-    const fetchMock = mockFetch(() => json(account({ campaignCount: 2 })));
+  it('can be entered: kept, with their data key, once the server knows them and the key opens it', async () => {
+    const { wrappedDataKey } = await newDataKey(KEY);
+    const fetchMock = mockFetch(() => json({ ...account({ campaignCount: 2 }), wrappedDataKey }));
 
     expect(await enterBackupKey(` ${KEY.toLowerCase().replace(/-/g, '')} `)).toEqual(account({ campaignCount: 2 }));
 
     const { url, headers } = sentRequest(fetchMock);
     expect(url).toBe(`${SERVER}/api/owners/me`);
-    expect(headers.get('Authorization')).toBe(`Bearer ${KEY.replace(/-/g, '')}`);
+    expect(headers.get('Authorization')).toBe(`Bearer ${await tokenOf(KEY)}`);
     expect(loadBackupKey()).toBe(KEY);
+    expect(loadWrappedDataKey()).toBe(wrappedDataKey);
     // The user had the key, so there is no need to ask them to save it.
     expect(loadBackupKeySaved()).toBe(true);
   });
 
   it('that the server doesn’t know are not kept', async () => {
-    saveBackupKey(KEY);
+    await useKey();
     mockFetch(() => json({ error: 'This backup key isn’t recognized. Check it and try again.' }, 401));
     await expect(enterBackupKey(OTHER_KEY)).rejects.toThrow(
       new CloudSyncError('This backup key isn’t recognized. Check it and try again.'),
     );
     expect(loadBackupKey()).toBe(KEY);
+  });
+
+  it('that can’t open the data key the server has are not kept', async () => {
+    const { wrappedDataKey } = await useKey();
+    // The server answers for OTHER_KEY with a data key that only KEY opens.
+    mockFetch(() => json({ ...account(), wrappedDataKey }));
+    await expect(enterBackupKey(OTHER_KEY)).rejects.toThrow('This backup key can’t open its online backups.');
+    expect(loadBackupKey()).toBe(KEY);
+    expect(loadWrappedDataKey()).toBe(wrappedDataKey);
   });
 
   it('that are malformed are refused without a request', async () => {
@@ -176,7 +235,7 @@ describe('backup keys', () => {
   });
 
   it('can be deleted with all of their backups', async () => {
-    saveBackupKey(KEY);
+    await useKey();
     const fetchMock = mockFetch(() => new Response(null, { status: 204 }));
 
     await deleteBackupAccount();
@@ -185,12 +244,13 @@ describe('backup keys', () => {
     expect(url).toBe(`${SERVER}/api/owners/me`);
     expect(method).toBe('DELETE');
     expect(loadBackupKey()).toBeUndefined();
+    expect(loadWrappedDataKey()).toBeUndefined();
   });
 });
 
 describe('backup times', () => {
   it('are recorded when a campaign is backed up, and forgotten when its backup is deleted', async () => {
-    saveBackupKey(KEY);
+    await useKey();
     const campaign = await buildCampaign();
     mockFetch(() => json(summary({ id: campaign.id, updatedAt: '2026-10-14T09:30:00.000Z' })));
     expect(lastBackupTime(campaign.id)).toBeUndefined();
@@ -203,8 +263,8 @@ describe('backup times', () => {
     expect(lastBackupTime(campaign.id)).toBeUndefined();
   });
 
-  it('are cleared, with the “saved it” flag, when the key changes', async () => {
-    saveBackupKey(KEY);
+  it('are cleared, with the “saved it” flag and the data key, when the key changes', async () => {
+    await useKey();
     const campaign = await buildCampaign();
     mockFetch(() => json(summary({ id: campaign.id })));
     await pushCampaign(campaign.id);
@@ -217,31 +277,41 @@ describe('backup times', () => {
     saveBackupKey(OTHER_KEY);
     expect(lastBackupTime(campaign.id)).toBeUndefined();
     expect(loadBackupKeySaved()).toBe(false);
+    expect(loadWrappedDataKey()).toBeUndefined();
   });
 });
 
 describe('online backup requests', () => {
-  beforeEach(() => saveBackupKey(KEY));
+  let dataKey: CryptoKey;
+  let wrappedDataKey: string;
+  beforeEach(async () => {
+    ({ dataKey, wrappedDataKey } = await useKey());
+  });
 
-  it('list the key’s campaigns, sending the key', async () => {
-    const list = [summary()];
-    const fetchMock = mockFetch(() => json(list));
+  it('list the key’s campaigns, sending the login token, and decrypt their names', async () => {
+    const id = crypto.randomUUID();
+    const name = await encryptText(dataKey, 'Curse of Strahd', `campaign:${id}:name`);
+    const moved = summary({ name }); // the name of another campaign
+    const fetchMock = mockFetch(() => json([summary({ id, name }), moved]));
 
-    expect(await listCloudCampaigns()).toEqual(list);
+    expect(await listCloudCampaigns()).toEqual([
+      summary({ id, name: 'Curse of Strahd' }),
+      { ...moved, name: UNREADABLE_NAME },
+    ]);
 
     const { url, method, headers } = sentRequest(fetchMock);
     expect(url).toBe(`${SERVER}/api/campaigns`);
     expect(method).toBe('GET');
-    expect(headers.get('Authorization')).toBe(`Bearer ${KEY}`);
+    expect(headers.get('Authorization')).toBe(`Bearer ${await tokenOf(KEY)}`);
   });
 
   it('get the key’s usage', async () => {
-    const fetchMock = mockFetch(() => json(account({ usedBytes: 14_000 })));
+    const fetchMock = mockFetch(() => json({ ...account({ usedBytes: 14_000 }), wrappedDataKey }));
     expect(await getBackupAccount()).toEqual(account({ usedBytes: 14_000 }));
     expect(sentRequest(fetchMock).url).toBe(`${SERVER}/api/owners/me`);
   });
 
-  it('back up a campaign by uploading its backup zip', async () => {
+  it('back up a campaign by uploading its backup zip, encrypted', async () => {
     const campaign = await buildCampaign();
     const saved = summary({ id: campaign.id });
     const fetchMock = mockFetch(() => json(saved));
@@ -253,15 +323,34 @@ describe('online backup requests', () => {
     expect(init.method).toBe('PUT');
     expect(headers.get('Content-Type')).toBe('application/zip');
     const uploaded = backupFromZip(init.body as Uint8Array);
+    expect(JSON.stringify(uploaded)).not.toMatch(/Waterdeep|Volo|Session 1/);
     const stored = await readCampaignBackup(campaign.id);
-    expect({ ...uploaded, exportedAt: '' }).toEqual({ ...stored, exportedAt: '' });
+    expect({ ...(await decryptBackup(uploaded, dataKey)), exportedAt: '' }).toEqual({ ...stored, exportedAt: '' });
+  });
+
+  it('fetch the data key from the server first if this browser doesn’t have it', async () => {
+    saveBackupKey(undefined);
+    saveBackupKey(KEY);
+    const campaign = await buildCampaign();
+    const fetchMock = mockFetch((url) =>
+      url.endsWith('/api/owners/me') ? json({ ...account(), wrappedDataKey }) : json(summary({ id: campaign.id })),
+    );
+
+    await pushCampaign(campaign.id);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(nthRequest(fetchMock, 0).url).toBe(`${SERVER}/api/owners/me`);
+    expect(nthRequest(fetchMock, 1).method).toBe('PUT');
+    expect(loadWrappedDataKey()).toBe(wrappedDataKey);
+    const uploaded = backupFromZip(nthRequest(fetchMock, 1).init.body as Uint8Array);
+    expect((await decryptBackup(uploaded, dataKey)).campaign.name).toBe('Waterdeep');
   });
 
   it('restore a campaign, with its links, after it was deleted here', async () => {
     const campaign = await buildCampaign();
     const before = await readCampaignBackup(campaign.id, new Date(0));
     const linksBefore = await getAllLinks();
-    const zip = await exportCampaign(campaign.id);
+    const zip = await encryptedZip(campaign.id, dataKey);
     await deleteCampaign(campaign.id);
     const fetchMock = mockFetch(() => new Response(zip, { headers: { 'Content-Type': 'application/zip' } }));
     const confirmReplace = vi.fn(() => Promise.resolve(true));
@@ -277,7 +366,7 @@ describe('online backup requests', () => {
 
   it('change nothing if the user says no to replacing a campaign', async () => {
     const campaign = await buildCampaign();
-    const zip = await exportCampaign(campaign.id);
+    const zip = await encryptedZip(campaign.id, dataKey);
     await renameCampaign(campaign.id, 'Changed since the backup');
     mockFetch(() => new Response(zip));
 
@@ -299,7 +388,9 @@ describe('online backup requests', () => {
 });
 
 describe('online backup errors', () => {
-  beforeEach(() => saveBackupKey(KEY));
+  beforeEach(async () => {
+    await useKey();
+  });
 
   it('make no request without a server', async () => {
     const fetchMock = mockFetch(() => json([]));
@@ -338,6 +429,31 @@ describe('online backup errors', () => {
     mockFetch(() => json({ error: 'Too many people started online backups in the last hour. Try again later.' }, 429));
     await expect(pushCampaign(campaign.id)).rejects.toThrow('Try again later');
     expect(loadBackupKey()).toBeUndefined();
+  });
+
+  it('reject a download that doesn’t decrypt, and change nothing', async () => {
+    const campaign = await buildCampaign();
+    const otherKey = (await newDataKey(KEY)).dataKey;
+    const zip = await encryptedZip(campaign.id, otherKey);
+    await renameCampaign(campaign.id, 'Changed since the backup');
+    mockFetch(() => new Response(zip));
+    const confirmReplace = vi.fn(() => Promise.resolve(true));
+
+    await expect(pullCampaign(campaign.id, confirmReplace)).rejects.toThrow(BackupError);
+    expect(confirmReplace).not.toHaveBeenCalled();
+    expect((await getCampaign(campaign.id))?.name).toBe('Changed since the backup');
+  });
+
+  it('reject a download that isn’t encrypted, and change nothing', async () => {
+    const campaign = await buildCampaign();
+    const zip = await backupToZip(await readCampaignBackup(campaign.id));
+    await renameCampaign(campaign.id, 'Changed since the backup');
+    mockFetch(() => new Response(zip));
+
+    await expect(pullCampaign(campaign.id, () => Promise.resolve(true))).rejects.toThrow(
+      'This online backup can’t be opened with this backup key.',
+    );
+    expect((await getCampaign(campaign.id))?.name).toBe('Changed since the backup');
   });
 
   it('reject a download that isn’t a backup, and change nothing', async () => {

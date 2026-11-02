@@ -2,9 +2,11 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 // The online backup server's reader. It only needs fflate, so it runs here too.
 import {
+  checkEncrypted as serverCheckEncrypted,
   backupFromZip as serverBackupFromZip,
   TEMPLATE_TYPES as SERVER_TEMPLATE_TYPES,
 } from '../../server/src/backupFormat.ts';
+import { createDataKey, deriveBackupKeySecrets } from '../lib/encryption';
 import { buildNameIndex, toStorage } from '../lib/wikilinks';
 import {
   backupFileName,
@@ -15,6 +17,7 @@ import {
   importCampaign,
   readCampaignBackup,
 } from './backup';
+import { encryptBackup } from './backupEncryption';
 import {
   createCampaign,
   deleteCampaign,
@@ -216,6 +219,22 @@ describe('campaign backups', () => {
       })),
     );
     expect(read.images).toEqual(images);
+  });
+
+  it('encrypts backups the way the online backup server checks for, and only the server needs them encrypted', async () => {
+    // The server refuses uploads whose text doesn't look encrypted. If this
+    // fails, the app's ciphertext and the server's check have drifted.
+    const { campaign } = await buildCampaign('Waterdeep');
+    const backup = await readCampaignBackup(campaign.id);
+    const { wrapKey } = await deriveBackupKeySecrets('7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
+    const { dataKey } = await createDataKey(wrapKey);
+
+    const encrypted = serverBackupFromZip(await backupToZip(await encryptBackup(backup, dataKey)));
+    expect(() => serverCheckEncrypted(encrypted)).not.toThrow();
+    expect(encrypted.notes.map((note) => note.id)).toEqual(backup.notes.map((note) => note.id));
+    // An export to a file stays plain text, which the server refuses to store.
+    const plain = serverBackupFromZip(await exportCampaign(campaign.id));
+    expect(() => serverCheckEncrypted(plain)).toThrow('isn’t encrypted');
   });
 
   it('names the file after the campaign and the date', () => {

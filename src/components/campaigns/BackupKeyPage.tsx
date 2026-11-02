@@ -76,6 +76,10 @@ export function BackupKeyPage({ linkKey }: { linkKey: string }) {
         Use this backup key in this browser? You’ll be able to back up to it and restore the campaigns backed up with
         it.
       </p>
+      <p className="field-hint">
+        Only this key can open these backups, and anyone with it can see and change them, so keep it and this link
+        private.
+      </p>
       {currentKey && (
         <div className="backup-key-notice">
           <p>

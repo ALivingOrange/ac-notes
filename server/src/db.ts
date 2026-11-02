@@ -1,7 +1,8 @@
 // The server's repository layer: every database query is in this file, except
 // for the schema changes in migrate.ts. The routes in app.ts only call these
-// functions. Every campaign belongs to an owner (a backup key), and every
-// campaign query is limited to one owner.
+// functions. Every campaign belongs to an owner (a backup key, which the
+// server knows only by its login token's hash), and every campaign query is
+// limited to one owner.
 //
 // Image bytes are kept in the images table, or, when the functions are given an
 // ImageStore (R2, see imageStore.ts), in the store, with the object's name in
@@ -12,8 +13,8 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateType } from './backupFormat.js';
-import { formatBackupKey, generateBackupKey, hashBackupKey } from './backupKey.js';
 import { forEachLimited, imageObjectKey, MissingImageError, type ImageStore } from './imageStore.js';
+import { hashLoginToken } from './loginToken.js';
 
 export function createPool(connectionString: string): pg.Pool {
   const pool = new pg.Pool({ connectionString });
@@ -56,6 +57,14 @@ export class RecordsTakenError extends Error {
   }
 }
 
+/** Thrown when a new owner's login token already belongs to an owner. */
+export class TokenTakenError extends Error {
+  name = 'TokenTakenError';
+  constructor() {
+    super('This backup key is already in use. Reload the app, then try again.');
+  }
+}
+
 /** Thrown when a backup would take the owner past their quota. */
 export class QuotaExceededError extends Error {
   name = 'QuotaExceededError';
@@ -72,7 +81,7 @@ export class ServerFullError extends Error {
   }
 }
 
-/** Postgres error code for a duplicate primary key. */
+/** Postgres error code for a duplicate primary key or other unique value. */
 const UNIQUE_VIOLATION = '23505';
 
 const UNITS = ['B', 'KB', 'MB', 'GB'];
@@ -116,20 +125,28 @@ export async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClien
 // ---------------------------------------------------------------------------
 
 /**
- * Makes a new owner with a new backup key, and returns the key (formatted).
- * This is the only time the server has the key: it stores only its hash.
+ * Makes a new owner, known by `loginToken` (only its hash is stored), with the
+ * app's encrypted data key. Throws a TokenTakenError if an owner has the token.
  */
-export async function createOwner(pool: pg.Pool): Promise<{ ownerId: string; key: string }> {
+export async function createOwner(pool: pg.Pool, loginToken: string, wrappedDataKey: string): Promise<string> {
   const ownerId = randomUUID();
-  const key = generateBackupKey();
-  await pool.query('INSERT INTO owners (id, key_hash) VALUES ($1, $2)', [ownerId, hashBackupKey(key)]);
-  return { ownerId, key: formatBackupKey(key) };
+  try {
+    await pool.query('INSERT INTO owners (id, key_hash, wrapped_data_key) VALUES ($1, $2, $3)', [
+      ownerId,
+      hashLoginToken(loginToken),
+      wrappedDataKey,
+    ]);
+  } catch (error) {
+    if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) throw new TokenTakenError();
+    throw error;
+  }
+  return ownerId;
 }
 
-/** The owner of a normalized backup key, or undefined if no owner has it. */
-export async function findOwner(pool: pg.Pool, normalizedKey: string): Promise<string | undefined> {
+/** The owner of a login token, or undefined if no owner has it. */
+export async function findOwner(pool: pg.Pool, loginToken: string): Promise<string | undefined> {
   const result = await pool.query<{ id: string }>('SELECT id FROM owners WHERE key_hash = $1', [
-    hashBackupKey(normalizedKey),
+    hashLoginToken(loginToken),
   ]);
   return result.rows[0]?.id;
 }
@@ -140,11 +157,18 @@ export interface OwnerUsage {
   /** Bytes the owner's backups take up together. */
   usedBytes: number;
   campaignCount: number;
+  /** The owner's data key, encrypted by the app. The app needs it to decrypt backups on another computer. */
+  wrappedDataKey: string;
 }
 
 export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<OwnerUsage | undefined> {
-  const result = await pool.query<{ created_at: Date; used_bytes: number; campaign_count: number }>(
-    `SELECT o.created_at, coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
+  const result = await pool.query<{
+    created_at: Date;
+    used_bytes: number;
+    campaign_count: number;
+    wrapped_data_key: string;
+  }>(
+    `SELECT o.created_at, o.wrapped_data_key, coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
             count(c.id)::int AS campaign_count
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
@@ -153,7 +177,12 @@ export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<Own
   );
   const [row] = result.rows;
   return (
-    row && { createdAt: row.created_at.toISOString(), usedBytes: row.used_bytes, campaignCount: row.campaign_count }
+    row && {
+      createdAt: row.created_at.toISOString(),
+      usedBytes: row.used_bytes,
+      campaignCount: row.campaign_count,
+      wrappedDataKey: row.wrapped_data_key,
+    }
   );
 }
 

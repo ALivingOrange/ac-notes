@@ -445,3 +445,55 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
     images,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Encryption
+//
+// The app encrypts everything the user wrote before uploading it (see
+// src/db/backupEncryption.ts in the app), so the server stores only
+// ciphertext. The server can't decrypt anything, but it can check that each
+// of those texts looks encrypted, so a stale or broken copy of the app never
+// gets plain text stored.
+// ---------------------------------------------------------------------------
+
+/** How the app's encrypted text starts (src/lib/encryption.ts). */
+const CIPHERTEXT_PREFIX = 'e1:';
+/**
+ * Standard base64, checked together with the length (a multiple of 4). A
+ * single character class, because a regex that repeats groups of 4 runs out
+ * of stack on texts of a few megabytes.
+ */
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** Whether `value` is "e1:" and base64, the way the app writes encrypted text. */
+export function isCiphertext(value: unknown): value is string {
+  if (!isString(value) || !value.startsWith(CIPHERTEXT_PREFIX)) return false;
+  const base64 = value.slice(CIPHERTEXT_PREFIX.length);
+  return base64.length > 0 && base64.length % 4 === 0 && BASE64.test(base64);
+}
+
+/** The backup's values that the app encrypts. Field values include links, which are encrypted too. */
+function encryptedValues(backup: CampaignBackup): unknown[] {
+  return [
+    backup.campaign.name,
+    ...backup.notes.flatMap((note) => [note.title, ...note.aliases, ...Object.values(note.fields), note.body]),
+    ...backup.maps.map((map) => map.title),
+    ...backup.pins.flatMap((pin) => [
+      ...(pin.target.kind === 'url' ? [pin.target.url] : []),
+      ...(pin.label === undefined ? [] : [pin.label]),
+    ]),
+  ];
+}
+
+/**
+ * Throws a BackupFormatError unless every value the app encrypts looks
+ * encrypted. (Image bytes can't be checked: encrypted bytes look like any
+ * other bytes.)
+ */
+export function checkEncrypted(backup: CampaignBackup): void {
+  if (!encryptedValues(backup).every(isCiphertext)) {
+    throw new BackupFormatError(
+      'This backup isn’t encrypted, so it wasn’t saved. Reload the app to update it, then back up again.',
+    );
+  }
+}

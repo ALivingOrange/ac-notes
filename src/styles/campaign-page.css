@@ -120,6 +120,22 @@
   font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
+/* "What the server can see", folded up under the Online backup intro. */
+.server-sees {
+  max-width: 40rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.server-sees summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.server-sees ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
 .danger-link {
   color: var(--danger);
 }

@@ -6,9 +6,11 @@ import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
   BackupTooLargeError,
+  checkEncrypted,
+  isCiphertext,
   MAX_UNZIPPED_BYTES,
 } from '../src/backupFormat.js';
-import { makeBackup, sampleCampaignZip, unpack } from './helpers.js';
+import { encryptedSampleZip, fakeEncrypt, makeBackup, sampleCampaignZip, unpack } from './helpers.js';
 
 // campaign.json, loosely typed so tests can break it in any way.
 type Manifest = Record<string, any>;
@@ -122,5 +124,33 @@ describe('backup zip format', () => {
 
     const fractionalTime = sampleWith((m) => (m.notes[0].updatedAt = 1.5));
     expect(() => backupFromZip(fractionalTime)).toThrow('notes number 1 is not valid');
+  });
+});
+
+describe('the encryption check', () => {
+  it('accepts what the app uploads', () => {
+    expect(() => checkEncrypted(backupFromZip(encryptedSampleZip()))).not.toThrow();
+    expect(() => checkEncrypted(makeBackup())).not.toThrow();
+  });
+
+  it('refuses the plain backup the app exports to a file', () => {
+    expect(() => checkEncrypted(backupFromZip(sampleCampaignZip()))).toThrow(
+      'This backup isn’t encrypted, so it wasn’t saved. Reload the app to update it, then back up again.',
+    );
+  });
+
+  it('knows encrypted text by its prefix and base64', () => {
+    for (const text of ['', 'x', 'Plotting treason', 'x'.repeat(1000)]) expect(isCiphertext(fakeEncrypt(text))).toBe(true);
+    for (const value of [undefined, 42, '', 'e1:', 'E1:AAAA', 'e2:AAAA', 'e1:AAA', 'e1:AA=A', 'e1:A===', 'e1:AAAA ', 'e1:AA-_', 'Volo']) {
+      expect(isCiphertext(value), String(value)).toBe(false);
+    }
+  });
+
+  it('checks long texts quickly', () => {
+    const long = fakeEncrypt('x'.repeat(10_000_000));
+    const start = performance.now();
+    expect(isCiphertext(long)).toBe(true);
+    expect(isCiphertext(`${long}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// The server's copy, as text: the app can't run it (it needs Node), but it can compare it.
-import serverSource from '../../server/src/backupKey.ts?raw';
-import { backupKeyEnding, backupKeyLink, formatBackupKey, normalizeBackupKey } from './backupKey';
-import appSource from './backupKey.ts?raw';
+import { backupKeyEnding, backupKeyLink, formatBackupKey, generateBackupKey, normalizeBackupKey } from './backupKey';
 
 const KEY = '7KQ2M9XDA1B2C3D4E5F6G7H8J9K0MNPQ';
 const FORMATTED = '7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ';
-
-/** The source of a top-level declaration, from its first line to the end of the statement. */
-function declaration(source: string, start: string): string {
-  const from = source.indexOf(start);
-  if (from === -1) throw new Error(`not found: ${start}`);
-  const end = start.startsWith('export function') ? source.indexOf('\n}\n', from) + 3 : source.indexOf(';\n', from) + 2;
-  return source.slice(from, end);
-}
 
 describe('backup keys in the app', () => {
   it('are shown as 8 groups of 4', () => {
@@ -31,15 +20,20 @@ describe('backup keys in the app', () => {
     }
   });
 
-  it('match the server’s copy of the code', () => {
-    for (const start of [
-      'const NORMALIZED_KEY =',
-      'const GROUP_LENGTH =',
-      'export function normalizeBackupKey(',
-      'export function formatBackupKey(',
-    ]) {
-      expect(declaration(appSource, start)).toBe(declaration(serverSource, start));
+  it('are made at random: 32 Crockford base32 characters, different every time', () => {
+    const keys = new Set<string>();
+    for (let index = 0; index < 50; index++) {
+      const key = generateBackupKey();
+      expect(key).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+      expect(formatBackupKey(normalizeBackupKey(key) ?? '')).toBe(key);
+      keys.add(key);
     }
+    expect(keys.size).toBe(50);
+  });
+
+  it('use every character of the alphabet', () => {
+    const seen = new Set(Array.from({ length: 200 }, generateBackupKey).join('').replace(/-/g, ''));
+    expect([...seen].sort().join('')).toBe('0123456789ABCDEFGHJKMNPQRSTVWXYZ');
   });
 
   it('make a link to this app that carries the key after the #', () => {

@@ -2,15 +2,17 @@
 // directly, without opening a port.
 //
 //   GET    /api/health          { ok: true }
-//   POST   /api/owners          make a new backup key: 201 { key }
-//   GET    /api/owners/me       the key's usage: { createdAt, usedBytes, quotaBytes, campaignCount }
+//   POST   /api/owners          register a new backup key: { loginToken, wrappedDataKey } → 201 {}
+//   GET    /api/owners/me       the key's usage and data key:
+//                                 { createdAt, usedBytes, quotaBytes, campaignCount, wrappedDataKey }
 //   DELETE /api/owners/me       delete all of the key's backups, and the key
 //   GET    /api/campaigns       summaries of the key's stored campaigns
 //   GET    /api/campaigns/:id   the campaign's backup zip
-//   PUT    /api/campaigns/:id   store a backup zip (replaces what was stored)
+//   PUT    /api/campaigns/:id   store an encrypted backup zip (replaces what was stored)
 //   DELETE /api/campaigns/:id   delete the stored copy
 //
-// The /me and campaign routes need "Authorization: Bearer <backup key>", and
+// The app makes backup keys itself and never sends them (see loginToken.ts).
+// The /me and campaign routes need "Authorization: Bearer <login token>", and
 // only ever see that key's campaigns: another key's campaign is "not found".
 // Errors are JSON: { "error": "<message for the user>" }.
 
@@ -20,8 +22,15 @@ import { cors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import type pg from 'pg';
-import { backupFromZip, backupToZip, BackupFormatError, BackupTooLargeError, isUuid } from './backupFormat.js';
-import { normalizeBackupKey } from './backupKey.js';
+import {
+  backupFromZip,
+  backupToZip,
+  BackupFormatError,
+  BackupTooLargeError,
+  checkEncrypted,
+  isCiphertext,
+  isUuid,
+} from './backupFormat.js';
 import {
   createOwner,
   deleteCampaign,
@@ -36,11 +45,16 @@ import {
   saveCampaignBackup,
   ServerFullError,
   type StorageLimits,
+  TokenTakenError,
 } from './db.js';
 import type { ImageStore } from './imageStore.js';
+import { isLoginToken } from './loginToken.js';
 
 /** Largest backup the server accepts. Map images make up most of a backup. */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+/** Largest request to register a key. Its token and data key take a few hundred bytes. */
+const MAX_NEW_KEY_BYTES = 4 * 1024;
 
 const MB = 1024 * 1024;
 
@@ -82,6 +96,7 @@ function errorResponse(c: Context, status: 400 | 401 | 404 | 409 | 413 | 429 | 5
 
 const UNKNOWN_KEY = 'This backup key isn’t recognized. Check it and try again.';
 const NO_BACKUP = 'There is no online backup of this campaign.';
+const BAD_NEW_KEY = 'The backup server couldn’t read the new backup key. Reload the app, then try again.';
 
 /**
  * Allows at most `limit` events in any `windowMs`, counted for the whole
@@ -122,11 +137,11 @@ export function createApp({
     }),
   );
 
-  /** Finds the owner of the request's backup key, or answers 401. */
+  /** Finds the owner of the request's login token, or answers 401. */
   const requireBackupKey = createMiddleware<Env>(async (c, next) => {
     const match = /^Bearer (.+)$/i.exec(c.req.header('Authorization') ?? '');
-    const key = match?.[1] === undefined ? undefined : normalizeBackupKey(match[1]);
-    const ownerId = key === undefined ? undefined : await findOwner(pool, key);
+    const token = match?.[1];
+    const ownerId = isLoginToken(token) ? await findOwner(pool, token) : undefined;
     if (ownerId === undefined) return errorResponse(c, 401, UNKNOWN_KEY);
     c.set('ownerId', ownerId);
     await next();
@@ -137,13 +152,25 @@ export function createApp({
 
   app.get('/api/health', (c) => c.json({ ok: true }));
 
-  app.post('/api/owners', async (c) => {
-    if (!tryMakeKey()) {
-      return errorResponse(c, 429, 'Sorry, server’s busy. If this keeps happening the dev will get a thicker server. Try again later.');
-    }
-    const { key } = await createOwner(pool);
-    return c.json({ key }, 201);
-  });
+  app.post(
+    '/api/owners',
+    bodyLimit({ maxSize: MAX_NEW_KEY_BYTES, onError: (c) => errorResponse(c, 400, BAD_NEW_KEY) }),
+    async (c) => {
+      if (!tryMakeKey()) {
+        return errorResponse(c, 429, 'Sorry, server’s busy. If this keeps happening the dev will get a thicker server. Try again later.');
+      }
+      const body: unknown = await c.req.json().catch(() => undefined);
+      const { loginToken, wrappedDataKey } = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+      if (!isLoginToken(loginToken) || !isCiphertext(wrappedDataKey)) return errorResponse(c, 400, BAD_NEW_KEY);
+      try {
+        await createOwner(pool, loginToken, wrappedDataKey);
+      } catch (error) {
+        if (error instanceof TokenTakenError) return errorResponse(c, 409, error.message);
+        throw error;
+      }
+      return c.json({}, 201);
+    },
+  );
 
   app.get('/api/owners/me', async (c) => {
     const usage = await getOwnerUsage(pool, c.var.ownerId);
@@ -176,6 +203,7 @@ export function createApp({
       let backup;
       try {
         backup = backupFromZip(bytes);
+        checkEncrypted(backup);
       } catch (error) {
         if (error instanceof BackupTooLargeError) return errorResponse(c, 413, error.message);
         if (error instanceof BackupFormatError) return errorResponse(c, 400, error.message);

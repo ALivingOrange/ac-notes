@@ -3,27 +3,37 @@
 // Nothing here runs by itself: every request is made because the user pressed
 // a button, and the app works the same without a server.
 //
-// Backups belong to a backup key, which the server makes the first time this
-// browser backs up, and which this browser keeps (see cloudSettings.ts). The
-// key is all it takes to see and change its backups, so using the same key on
-// another computer brings the backups there.
+// Backups belong to a backup key, which this browser makes the first time it
+// backs up, and keeps (see cloudSettings.ts). The key is all it takes to see,
+// change, and decrypt its backups, so using the same key on another computer
+// brings the backups there.
 //
-// The wire format is the backup zip from backup.ts. Backing up uploads the
-// bytes exportCampaign() makes; restoring reads the download with
-// backupFromZip() and imports it with importCampaign(), like importing a file.
+// Backups are end-to-end encrypted (src/lib/encryption.ts): the server never
+// gets the key, only a login token derived from it, and it stores only
+// ciphertext. The key's data key, which encrypts the backups, is kept on the
+// server encrypted with another value derived from the key.
+//
+// The wire format is the backup zip from backup.ts, with what the user wrote
+// encrypted (backupEncryption.ts). Backing up encrypts the campaign and
+// uploads it; restoring reads the download with backupFromZip(), decrypts it,
+// and imports it with importCampaign(), like importing a file.
 
-import { normalizeBackupKey } from '../lib/backupKey';
+import { generateBackupKey, normalizeBackupKey } from '../lib/backupKey';
 import {
   loadBackupKey,
+  loadWrappedDataKey,
   saveBackupKey,
   saveBackupKeySaved,
   saveBackupTime,
+  saveWrappedDataKey,
   syncServerUrl,
 } from '../lib/cloudSettings';
-import { backupFromZip, exportCampaign, importCampaign, type CampaignBackup } from './backup';
+import { createDataKey, DecryptionError, deriveBackupKeySecrets, unwrapDataKey } from '../lib/encryption';
+import { backupFromZip, backupToZip, BackupError, importCampaign, readCampaignBackup, type CampaignBackup } from './backup';
+import { decryptBackup, decryptCampaignName, encryptBackup } from './backupEncryption';
 import type { Campaign } from './schema';
 
-/** A campaign stored on the server, as the server lists it. */
+/** A campaign stored on the server, as the server lists it (with its name decrypted). */
 export interface CloudCampaign {
   id: string;
   name: string;
@@ -47,6 +57,16 @@ export interface BackupAccount {
   quotaBytes: number;
   campaignCount: number;
 }
+
+/** What the server answers about a key: its usage, and its data key in encrypted form. */
+interface AccountAnswer extends BackupAccount {
+  wrappedDataKey: string;
+}
+
+/** Shown when a campaign's name on the server doesn't decrypt. */
+export const UNREADABLE_NAME = 'Can’t be opened with this key';
+
+const UNREADABLE_ANSWER = 'The backup server’s answer couldn’t be read.';
 
 /** A problem talking to the server. The message is written for the user. */
 export class CloudSyncError extends Error {
@@ -74,15 +94,18 @@ async function refusal(response: Response): Promise<string> {
 }
 
 /**
- * Sends a request to the server, with `key` if given. Throws a CloudSyncError
- * unless it succeeds.
+ * Sends a request to the server, with the login token of `key` if given.
+ * Throws a CloudSyncError unless it succeeds.
  */
 async function send(path: string, init: RequestInit = {}, key?: string): Promise<Response> {
   const baseUrl = syncServerUrl();
   if (!baseUrl) throw new CloudSyncError('Online backup isn’t available in this copy of the app.');
 
   const headers = new Headers(init.headers);
-  if (key !== undefined) headers.set('Authorization', `Bearer ${key}`);
+  if (key !== undefined) {
+    const { loginToken } = await deriveBackupKeySecrets(key);
+    headers.set('Authorization', `Bearer ${loginToken}`);
+  }
   let response: Response;
   try {
     response = await fetch(baseUrl + path, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -96,28 +119,71 @@ async function send(path: string, init: RequestInit = {}, key?: string): Promise
   return response;
 }
 
-/** Like send, with this browser's key. Throws if there is no key yet. */
-async function sendWithKey(path: string, init: RequestInit = {}): Promise<Response> {
+/** This browser's key. Throws if there is no key yet. */
+function requireKey(): string {
   const key = loadBackupKey();
   if (key === undefined) throw new CloudSyncError('Back up a campaign first, or use the backup key you have.');
-  return send(path, init, key);
+  return key;
+}
+
+/** Like send, with this browser's key. Throws if there is no key yet. */
+async function sendWithKey(path: string, init: RequestInit = {}): Promise<Response> {
+  return send(path, init, requireKey());
 }
 
 function campaignPath(campaignId: string): string {
   return `/api/campaigns/${encodeURIComponent(campaignId)}`;
 }
 
-/** Asks the server for a new backup key, and keeps it as this browser's key. Returns it (formatted). */
+/** What the server knows about `key`. */
+async function fetchAccount(key: string): Promise<AccountAnswer> {
+  const response = await send('/api/owners/me', {}, key);
+  const answer = (await response.json()) as Partial<AccountAnswer>;
+  if (typeof answer.wrappedDataKey !== 'string') throw new CloudSyncError(UNREADABLE_ANSWER);
+  return answer as AccountAnswer;
+}
+
+/** The data key in `wrappedDataKey`, unlocked with `key`. Throws a CloudSyncError if `key` can't unlock it. */
+async function unlockDataKey(key: string, wrappedDataKey: string): Promise<CryptoKey> {
+  const { wrapKey } = await deriveBackupKeySecrets(key);
+  try {
+    return await unwrapDataKey(wrapKey, wrappedDataKey);
+  } catch (error) {
+    if (!(error instanceof DecryptionError)) throw error;
+    throw new CloudSyncError(
+      'This backup key can’t open its online backups. They may have been changed on the server. Nothing was changed here.',
+    );
+  }
+}
+
+/** The data key of this browser's key, from this browser if it has it, else from the server. */
+async function dataKey(): Promise<CryptoKey> {
+  const key = requireKey();
+  let wrappedDataKey = loadWrappedDataKey();
+  if (wrappedDataKey === undefined) {
+    wrappedDataKey = (await fetchAccount(key)).wrappedDataKey;
+    saveWrappedDataKey(wrappedDataKey);
+  }
+  return unlockDataKey(key, wrappedDataKey);
+}
+
+/**
+ * Makes a new backup key with a new data key, registers it with the server
+ * (by its login token and the encrypted data key; the key itself never leaves
+ * this browser), and keeps it as this browser's key. Returns it (formatted).
+ */
 export async function createBackupKey(): Promise<string> {
-  const response = await send('/api/owners', { method: 'POST' });
-  const body: unknown = await response.json();
-  const key =
-    typeof body === 'object' && body !== null && 'key' in body && typeof body.key === 'string'
-      ? normalizeBackupKey(body.key)
-      : undefined;
-  if (key === undefined) throw new CloudSyncError('The backup server’s answer couldn’t be read.');
+  const key = generateBackupKey();
+  const { loginToken, wrapKey } = await deriveBackupKeySecrets(key);
+  const { wrappedDataKey } = await createDataKey(wrapKey);
+  await send('/api/owners', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginToken, wrappedDataKey }),
+  });
   saveBackupKey(key);
-  return loadBackupKey() ?? key;
+  saveWrappedDataKey(wrappedDataKey);
+  return key;
 }
 
 /**
@@ -126,16 +192,29 @@ export async function createBackupKey(): Promise<string> {
  * asked to save it.
  */
 export async function pushCampaign(campaignId: string): Promise<{ campaign: CloudCampaign; newKey?: string }> {
-  const zip = await exportCampaign(campaignId);
+  const backup = await readCampaignBackup(campaignId);
   const newKey = loadBackupKey() === undefined ? await createBackupKey() : undefined;
+  const zip = await backupToZip(await encryptBackup(backup, await dataKey()));
   const response = await sendWithKey(campaignPath(campaignId), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/zip' },
     body: zip,
   });
-  const campaign = (await response.json()) as CloudCampaign;
+  const saved = (await response.json()) as CloudCampaign;
+  // The server knows only the encrypted name.
+  const campaign = { ...saved, name: backup.campaign.name };
   saveBackupTime(campaignId, campaign.updatedAt);
   return newKey === undefined ? { campaign } : { campaign, newKey };
+}
+
+/** The campaign's name, decrypted, or UNREADABLE_NAME if it doesn't decrypt. */
+async function readableName(key: CryptoKey, campaign: CloudCampaign): Promise<string> {
+  try {
+    return await decryptCampaignName(key, campaign.id, campaign.name);
+  } catch (error) {
+    if (error instanceof BackupError) return UNREADABLE_NAME;
+    throw error;
+  }
 }
 
 /** Every campaign backed up with this browser's key, sorted by name. None (and no request) without a key. */
@@ -143,35 +222,41 @@ export async function listCloudCampaigns(): Promise<CloudCampaign[]> {
   if (loadBackupKey() === undefined) return [];
   const response = await sendWithKey('/api/campaigns');
   const list: unknown = await response.json();
-  if (!Array.isArray(list)) throw new CloudSyncError('The backup server’s answer couldn’t be read.');
-  return list as CloudCampaign[];
+  if (!Array.isArray(list)) throw new CloudSyncError(UNREADABLE_ANSWER);
+  const key = await dataKey();
+  const campaigns = list as CloudCampaign[];
+  return Promise.all(campaigns.map(async (campaign) => ({ ...campaign, name: await readableName(key, campaign) })));
 }
 
 /** How much this browser's key stores, or undefined (and no request) without a key. */
 export async function getBackupAccount(): Promise<BackupAccount | undefined> {
-  if (loadBackupKey() === undefined) return undefined;
-  const response = await sendWithKey('/api/owners/me');
-  return (await response.json()) as BackupAccount;
+  const key = loadBackupKey();
+  if (key === undefined) return undefined;
+  const { wrappedDataKey, ...account } = await fetchAccount(key);
+  saveWrappedDataKey(wrappedDataKey);
+  return account;
 }
 
 /**
  * Makes `input` (a key as the user typed or pasted it) this browser's backup
- * key, after checking with the server that the key exists. Nothing changes if
- * it doesn't.
+ * key, after checking with the server that the key exists and that it opens
+ * the key's data key. Nothing changes if not.
  */
 export async function enterBackupKey(input: string): Promise<BackupAccount> {
   const key = normalizeBackupKey(input);
   if (key === undefined) throw new CloudSyncError('That doesn’t look like a backup key. Did you copy the right thing?');
-  const response = await send('/api/owners/me', {}, key);
-  const account = (await response.json()) as BackupAccount;
+  const { wrappedDataKey, ...account } = await fetchAccount(key);
+  await unlockDataKey(key, wrappedDataKey);
   saveBackupKey(key);
+  saveWrappedDataKey(wrappedDataKey);
   // The user had the key, so it is saved somewhere already.
   saveBackupKeySaved(true);
   return account;
 }
 
 /**
- * Downloads the campaign's backup and restores it into this browser.
+ * Downloads the campaign's backup, decrypts it, and restores it into this
+ * browser. Throws a BackupError, and changes nothing, if it doesn't decrypt.
  * `confirmReplace` is asked first (with the backup), so the user can say no
  * before a campaign that is already here gets replaced. Returns the restored
  * campaign, or undefined if `confirmReplace` said no.
@@ -181,7 +266,8 @@ export async function pullCampaign(
   confirmReplace: (backup: CampaignBackup) => Promise<boolean>,
 ): Promise<Campaign | undefined> {
   const response = await sendWithKey(campaignPath(campaignId));
-  const backup = backupFromZip(new Uint8Array(await response.arrayBuffer()));
+  const encrypted = backupFromZip(new Uint8Array(await response.arrayBuffer()));
+  const backup = await decryptBackup(encrypted, await dataKey());
   if (!(await confirmReplace(backup))) return undefined;
   return importCampaign(backup);
 }
