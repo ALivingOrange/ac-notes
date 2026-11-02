@@ -8,10 +8,10 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Dexie.js over IndexedDB for all persistence; images stored as Blobs
 - PWA via vite-plugin-pwa (works fully offline after first load)
 - Vitest for unit tests
-- Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres. No user accounts;
-  access is by backup key.
-- Network calls only on explicit Back up/Restore (the Online backup section of `#/campaign`); the app works fully
-  offline otherwise, and without the server at all
+- Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres, with username/password
+  accounts and email through Brevo.
+- Network calls only on explicit button presses (the Online backup section of `#/campaign`, and the pages the
+  emailed links open); the app works fully offline otherwise, and without the server at all
 - Desktop browser only for MVP (no touch/tablet work yet)
 
 ## Data model (source of truth — keep `src/db/schema.ts` in sync)
@@ -150,29 +150,44 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   the DOM), so it duplicates the manifest types and checks it needs. The client's `backupFromZip` applies the same
   checks (lowercase UUID ids, whole-millisecond timestamps, no duplicate ids), and `src/db/backup.test.ts` runs the
   server's reader on a client export to catch drift.
-- **Backup keys**: the first "Back up online" asks the server for a key (`POST /api/owners`): 160 random bits in
-  Crockford base32, shown as 8 groups of 4. The app keeps it in localStorage (`src/lib/cloudSettings.ts`, with the
-  per-campaign last backup times and the "I've saved it" flag) and sends `Authorization: Bearer <key>`. The server
-  stores only its SHA-256 hash (`owners.key_hash`). Lost keys can't be recovered. Another computer uses a key by
-  pasting it or opening `#/backup-key/<key>` (`BackupKeyPage`). `normalizeBackupKey`/`formatBackupKey` exist in
-  `server/src/backupKey.ts` and `src/lib/backupKey.ts`; keep them identical (a test compares them).
-- Tables (`server/src/migrate.ts`): owners, campaigns, notes, maps, pins, images. Columns mirror the data model plus
-  `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
+- **Accounts** (backup keys were removed; migration 4 deleted their backups): sign up with username, email,
+  password (`POST /api/accounts`); log in with username or email (`POST /api/sessions`). Username 3–30 of
+  `[A-Za-z0-9_-]`, email roughly checked, both unique ignoring case; password 8–200 chars, not the username, no
+  composition rules. Passwords stored only as scrypt hashes (`server/src/passwords.ts`, `node:crypto`; params in the
+  stored string). Login returns a random session token sent as `Authorization: Bearer <token>` (no cookies: app and
+  server are cross-site); the server stores only SHA-256 of tokens (`server/src/tokens.ts`); sessions expire after 90
+  days unused. Wrong password and unknown user give the same answer and timing (dummy hash).
+- **Email** (`server/src/mailer.ts`): Brevo HTTP API via `fetch` (`BREVO_API_KEY`, `EMAIL_FROM`); without a key it
+  prints emails to the console. Sign-up emails a confirmation link (`#/verify-email/<token>`, 24 h); **uploading
+  (PUT) needs a confirmed email** (403), logging in and restoring don't. "Forgot password" emails `#/reset-password/<token>`
+  (1 h) and always answers 202. Links work once; reset also confirms the email and logs out other sessions, as does
+  changing the password (except the current one). The link pages (`EmailLinkPages.tsx`) send nothing until a button.
+- The app keeps the session `{ token, username, emailVerified }` in localStorage (`src/lib/cloudSettings.ts`, with
+  per-campaign last backup times, cleared on logout or another account); a 401 forgets it. Old key preferences are
+  removed on load.
+- Tables (`server/src/migrate.ts`): owners (the accounts), sessions, email_tokens, campaigns, notes, maps, pins,
+  images. Record columns mirror the data model plus `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
   owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
-  transaction under an advisory lock, run on startup. Later migrations ALTER, never drop; never edit a deployed one.
+  transaction under an advisory lock, run on startup (`migrate(pool, version)` stops early, for tests). Later migrations
+  ALTER, never drop; never edit a deployed one.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
-- Quotas: 100 MB per owner (413) and 400 MB for the server (507), checked under a per-owner advisory lock; at most
-  60 new keys per hour, one global in-memory sliding window (not per IP).
-- API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
-  `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known key (else 401).
+- Quotas: 20 MB per account (413) and 400 MB for the server (507), checked under a per-owner advisory lock. Rate
+  limits, in memory, not per IP: 60 sign-ups/hour and 250 emails/day globally (sliding windows), 10 wrong passwords
+  per username or email per 15 min; plus 5 emails/hour per account (counted in `email_tokens`). No paid plans yet.
+- API: `GET /api/health`; `POST /api/accounts`; `POST /api/sessions`, `DELETE /api/sessions/current`;
+  `GET|DELETE /api/accounts/me`, `POST /api/accounts/me/password`, `POST /api/accounts/me/verification`;
+  `POST /api/email-verifications`; `POST /api/password-resets`, `POST /api/password-resets/complete`;
+  `GET /api/campaigns`; `GET|PUT|DELETE /api/campaigns/:id`. `/me`, `/sessions/current`, and campaign routes need
+  a known session (else 401). JSON bodies on account routes are limited to 10 KB.
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
   is unzipped (`MAX_UNZIPPED_BYTES`).
-- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`;
+- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `BREVO_API_KEY` + `EMAIL_FROM`, optional `APP_URL` (email
+  links; default the first origin), `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `SIGNUPS_PER_HOUR`, `EMAILS_PER_DAY`;
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).
 - Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
-  Neon. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
+  Neon, email on Brevo (free, 300/day, one verified sender, no domain). Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
   (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: `docs/deployment.md`.
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
 

@@ -13,9 +13,10 @@ flowchart LR
     repo --> idb[("IndexedDB via Dexie<br/>campaigns, notes, maps,<br/>pins, images, linkIndex")]
     sw["Service worker<br/>(caches the app)"]
   end
-  repo -- "HTTPS + backup key<br/>backup zip" --> api["Hono API<br/>server/src/app.ts"]
+  repo -- "HTTPS + session token<br/>backup zip" --> api["Hono API<br/>server/src/app.ts"]
   api --> db["Repository layer<br/>server/src/db.ts"]
-  db --> pg[("Postgres<br/>owners, campaigns, notes,<br/>maps, pins, images")]
+  api -- "confirmation and<br/>reset emails" --> brevo["Brevo<br/>(email API)"]
+  db --> pg[("Postgres<br/>owners, sessions, email_tokens,<br/>campaigns, notes, maps, pins, images")]
 ```
 
 | Part | Technology | Hosted on | Code |
@@ -24,6 +25,7 @@ flowchart LR
 | Working copy of the data | IndexedDB (Dexie) | the user's browser | `src/db/` |
 | Backend | Node, Hono, TypeScript | Render (web service) | `server/` |
 | Database | PostgreSQL | Neon | `server/src/migrate.ts` |
+| Email | Brevo (HTTP API) | Brevo | `server/src/mailer.ts` |
 | CI | GitHub Actions | GitHub | `.github/workflows/ci.yml` |
 
 Inside `src/`:
@@ -67,21 +69,21 @@ sequenceDiagram
   participant API as Server
   participant PG as Postgres
 
+  DM->>App: Log in (once per browser)
+  App->>API: POST /api/sessions { login, password }
+  API->>PG: find the account, check the scrypt hash, insert a session (SHA-256 of the token)
+  API-->>App: { token, account } (kept in localStorage)
+
   DM->>App: Back up online
   App->>App: exportCampaign() → zip
-  opt the first time: no backup key yet
-    App->>API: POST /api/owners
-    API->>PG: insert owner (SHA-256 of the new key)
-    API-->>App: { key } (kept in localStorage; the user is asked to save it)
-  end
-  App->>API: PUT /api/campaigns/:id (zip, Bearer key)
-  API->>PG: find the owner by the key's hash
+  App->>API: PUT /api/campaigns/:id (zip, Bearer token)
+  API->>PG: find the session by the token's hash (and check the email is confirmed)
   API->>API: backupFromZip(): unzip and check every record
   API->>PG: one transaction: check the quotas, delete the owner's old copy, insert campaign, notes, maps, pins, images
   API-->>App: summary (notes, maps, size)
 
   DM->>App: Restore
-  App->>API: GET /api/campaigns/:id (Bearer key)
+  App->>API: GET /api/campaigns/:id (Bearer token)
   API->>PG: read the owner's rows for the campaign (one snapshot)
   API->>API: backupToZip()
   API-->>App: zip
@@ -96,13 +98,15 @@ server checks uploads as strictly as the app checks imported files, so bad data 
 The tables mirror the app's data model (the "Data model" section of `CLAUDE.md`), with real columns rather than one
 JSON blob, so the data can be queried and the database enforces the rules it can.
 
-Every record belongs to an **owner**, the backup key it was uploaded with, and record tables are keyed by
+Every record belongs to an **owner**, the account it was uploaded with, and record tables are keyed by
 `(owner_id, id)`. Ids are unique within one owner, as they are within one browser, but two owners can hold the same
 records (for example, after both imported the same backup file).
 
 ```mermaid
 erDiagram
   owners ||--o{ campaigns : "owns"
+  owners ||--o{ sessions : "logged in as"
+  owners ||--o{ email_tokens : "emailed"
   campaigns ||--o{ notes : "has"
   campaigns ||--o{ maps : "has"
   campaigns ||--o{ images : "has"
@@ -110,9 +114,25 @@ erDiagram
 
   owners {
     uuid id PK
-    bytea key_hash UK "SHA-256 of the backup key"
+    text username UK "unique ignoring case"
+    text email UK "unique ignoring case"
+    text password_hash "scrypt, with its salt and cost"
+    timestamptz email_verified_at "null until confirmed"
     timestamptz created_at
     timestamptz last_used_at
+  }
+  sessions {
+    bytea token_hash PK "SHA-256 of the session token"
+    uuid owner_id FK
+    timestamptz created_at
+    timestamptz last_used_at "expires 90 days after"
+  }
+  email_tokens {
+    bytea token_hash PK "SHA-256 of the token in the link"
+    uuid owner_id FK
+    text purpose "verify, reset"
+    timestamptz expires_at
+    timestamptz created_at
   }
   campaigns {
     uuid owner_id PK, FK
@@ -169,7 +189,7 @@ erDiagram
 
 Rules the database enforces:
 
-- Deleting an owner deletes their campaigns, and deleting a campaign deletes its notes, maps, pins, and images
+- Deleting an owner deletes their campaigns, sessions, and email tokens, and deleting a campaign deletes its notes, maps, pins, and images
   (`ON DELETE CASCADE`, through composite foreign keys such as `(owner_id, campaign_id)`). Nothing else is touched.
 - Pin coordinates are percentages: `CHECK (x BETWEEN 0 AND 100)`, and the same for `y`.
 - A note's template is one of the seven; a pin's target is either a record id or a URL, never both.
@@ -177,32 +197,46 @@ Rules the database enforces:
   campaigns is refused (409), so it can't overwrite that campaign.
 
 The schema is created by numbered migrations (`server/src/migrate.ts`), and the database records how many have run
-(`schema_version`). Migration 1 replaced the tables of the earlier shared-token version, dropping their data (that
-was approved). Later migrations must `ALTER` tables, never drop them.
+(`schema_version`). Migration 1 replaced the tables of the earlier shared-token version, dropping their data, and
+migration 4 replaced backup keys with accounts, deleting the backups made with keys (both approved). Later
+migrations must `ALTER` tables, never drop them.
 
 References that may point at deleted records in the app (favorites, the active session, a map's parent, pin
 targets, a map's image) have no foreign key, so they can dangle here too. The app shows them as broken links.
 
 ## Access control
 
-There are no accounts, emails, or passwords: online backup has to work for someone who knows nothing about servers.
-Instead, the first backup asks the server for a **backup key** (`POST /api/owners`), a random secret like
-`7KQ2-M9XD-…` (160 bits in Crockford base32, which avoids look-alike letters). The browser keeps it in localStorage
-and sends it as `Authorization: Bearer <key>`; the app then asks the user to save it, because it's the only way back
-to those backups on another computer. The user can copy the key, or a link (`<app>/#/backup-key/<key>`) that opens
-the app and asks whether to use it. The key is in the URL fragment, which browsers never send to the server the app
-is loaded from, and the page leaves itself out of the browser history.
+Online backup belongs to **accounts**: a username, an email, and a password. (An earlier version used anonymous
+backup keys instead, a random secret per person; they were replaced because a 32-character key is easy to lose
+and impossible to recover.) Signing up or logging in gives the browser a **session token**, which it keeps in
+localStorage and sends as `Authorization: Bearer <token>`. Cookies would be the usual choice, but the app (Vercel)
+and the server (Render) are on different sites, and browsers increasingly block cookies across sites; a header
+works everywhere and needs no CSRF protection.
 
-- The server stores only the key's **SHA-256 hash**. There is no salt and no slow hash on purpose: those protect
-  passwords people choose, which can be guessed. A 160-bit random key can't be, and a deterministic hash lets the
-  server find the owner with an index lookup.
-- Every query is limited to the caller's owner. Another key's campaign is "not found" (404), so the server never
-  reveals that it exists.
-- Because anyone can make a key, the server enforces **quotas**: 100 MB per key (413) and 400 MB for the whole
+- **Passwords** are stored only as **scrypt** hashes (`server/src/passwords.ts`, from `node:crypto`), each with its
+  own random salt. scrypt is slow and needs 32 MB per check on purpose, so a stolen database can be guessed at only
+  a few passwords per second per account. The stored text records the cost settings, so they can be raised later
+  without breaking older hashes. Rules are length only (8 to 200 characters, not the username), following NIST's
+  advice that composition rules make passwords worse.
+- **Tokens** (sessions and the links in emails, `server/src/tokens.ts`) are 256 random bits. The server stores
+  only their **SHA-256**. No salt or slow hash: those protect guessable secrets, and a deterministic hash lets the
+  server find the row with an index lookup. A session expires after 90 days unused; logging out deletes it;
+  changing or resetting the password logs out every other browser.
+- **Email** must be confirmed (a link that works once, for 24 hours) before an account can upload, so storage
+  can't be filled by accounts with made-up addresses. **Password reset** emails a link that works once, for an
+  hour. Asking for one answers the same whether or not the email has an account, so it doesn't reveal who uses the
+  app. Emails go through Brevo's free plan (300 a day, no domain of our own needed).
+- Logging in gives the same answer, and takes the same time (a dummy hash is checked), for a wrong password and an
+  unknown user. Sign-up does say when a username or email is taken: that can't be hidden from someone signing up.
+- Every query is limited to the caller's owner. Another account's campaign is "not found" (404), so the server
+  never reveals that it exists.
+- **Rate limits**, counted in memory (not per IP address: behind Render's proxy, the address a request claims can
+  be faked): 10 wrong passwords per username or email in 15 minutes, 60 sign-ups an hour and 250 emails a day for
+  everyone together, and 5 emails an hour per account (counted in the database).
+- Because anyone can sign up, the server enforces **quotas**: 20 MB per account (413) and 400 MB for the whole
   server (507, under Neon's free 0.5 GB). Quota checks run under a per-owner advisory lock, so one owner's uploads
-  can't race past the limit. New keys are limited to 60 per hour for everyone together, counted in memory. Not per IP
-  address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
-  Quotas count the size of the uploaded zip, which is close to what is stored, since images are stored uncompressed.
+  can't race past the limit. Quotas count the size of the uploaded zip, which is close to what is stored, since
+  images are stored uncompressed.
 - A zip can unpack to far more than its own size, so the server unzips an upload a slice at a time and stops (413)
   once it passes 100 MB. It counts the bytes that come out, not the sizes the zip claims, and skips files that a
   backup doesn't have without unpacking them.
@@ -212,13 +246,14 @@ is loaded from, and the page leaves itself out of the browser history.
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,
   backups, and `cloudSync.ts` with a mocked `fetch`.
-- **Server** (Vitest, real Postgres): every route, including backup keys (only their hash is stored; 401 for
-  missing or unknown keys), isolation between keys, quotas, the key rate limit (with a fake clock), migrating from
-  the old unversioned tables, CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
+- **Server** (Vitest, real Postgres): every route, including accounts (only hashes of passwords and tokens are
+  stored; 401 for missing or unknown sessions), the emailed links (through a fake mailer: used once, expired),
+  isolation between accounts, quotas, the rate limits (with a fake clock), migrating from the old unversioned
+  tables and from backup keys, CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
 - **The seam between them**: an app test fails if a record gains a property the server doesn't store, so the two
-  formats can't drift apart unnoticed. Another compares the app's copy of the key helpers with the server's.
+  formats can't drift apart unnoticed.
 
 ## Continuous integration and deployment
 
@@ -238,9 +273,10 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
 ## Limits
 
 - Last backup wins; there is no merging of edits made in two browsers.
-- A lost backup key can't be recovered, and anyone who has the key can see and change its backups. The app says
-  both plainly.
-- Each key may store 100 MB, and the server 400 MB in all. Keys that are never used again aren't cleaned up yet
+- Each account may store 20 MB, and the server 400 MB in all. There are no paid plans yet; a `plan` column with a
+  quota per plan is the natural next step. Accounts that are never used again aren't cleaned up yet
   (`owners.last_used_at` is there for that).
+- The email address can't be changed yet, and Brevo's free plan sends 300 emails a day. Mail sent from an address
+  without our own domain may land in spam; the app says to check there.
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.

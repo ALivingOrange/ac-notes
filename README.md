@@ -70,13 +70,24 @@ works offline.
 
 - Keep several campaigns, switch between them, rename them, and delete them.
 - Export a campaign to a .zip file and import it again, here or in another browser.
-- **Back up online** and **Restore** on another computer. The first online backup gives you a **backup key**:
-  save it (or copy the link for another computer), because it's what gets your backups back, and nobody can
-  recover it for you. You can also use a different key, forget the key, or delete all your online backups.
 - Import an Obsidian vault folder as a new campaign. Before importing, drag notes (or whole folders) to other
   templates, and arrange the imported maps into a tree.
 - See how much storage the campaign uses. The app asks the browser to keep its data; if the browser refuses, the
   sidebar warns you to export backups.
+
+### Online backup
+
+Keep a copy of your campaigns online, so you can get them back on another computer or after clearing your browser.
+Your notes still live in your browser, and the app only goes online when you press one of these buttons.
+
+- **Create an account** on the Campaigns & backups page with a username, email, and password. We email you a link:
+  open it to confirm your address (check your spam folder), and then you can back up.
+- **Back up “…” online** saves the open campaign. Backing up again replaces the online copy.
+- **Log in** on another computer, press **Show my online backups**, and **Restore** a campaign. If that campaign is
+  already there, the app asks before replacing it.
+- **Forgot your password?** We email you a link to choose a new one.
+- Change your password, log out, delete a single online backup, or delete your account with all of its backups.
+- Each account can store 20 MB of backups for now, which is plenty for notes; map images take up most of it.
 
 ### Tutorial
 

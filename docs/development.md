@@ -59,6 +59,10 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/ac_notes_test npm
 The tests empty the database in `TEST_DATABASE_URL`, so never point it at real data. See
 [server/README.md](../server/README.md) for the API.
 
+Without `BREVO_API_KEY`, the server prints its emails to the console instead of sending them. To confirm a local
+account's email or reset its password, open the link from the `npm run dev` output. Starting the server migrates
+the database in `DATABASE_URL`, and migration 4 deletes any backups made with the old backup keys.
+
 ## Environment variables
 
 | Where | Name | What it is |
@@ -67,7 +71,11 @@ The tests empty the database in `TEST_DATABASE_URL`, so never point it at real d
 | Server | `DATABASE_URL` | Postgres connection string (Neon's, with `sslmode=require`). |
 | Server | `CLIENT_ORIGIN` | The app's URL, e.g. `https://ac-notes.vercel.app` (comma-separated for several). |
 | Server | `PORT` | Port to listen on. Render sets it; 8787 by default. |
-| Server (optional) | `OWNER_QUOTA_MB` | Storage per backup key. 100 by default. |
-| Server (optional) | `TOTAL_QUOTA_MB` | Storage for all keys together; keep it under the database's limit. 400 by default. |
-| Server (optional) | `KEYS_PER_HOUR` | New backup keys per hour, for everyone together. 60 by default. |
+| Server | `BREVO_API_KEY` | Brevo API key for sending email. Unset: emails are printed to the console instead. |
+| Server | `EMAIL_FROM` | The sender address verified in Brevo. Needed when `BREVO_API_KEY` is set. |
+| Server (optional) | `APP_URL` | Where the links in emails point. The first `CLIENT_ORIGIN` by default. |
+| Server (optional) | `OWNER_QUOTA_MB` | Storage per account. 20 by default. |
+| Server (optional) | `TOTAL_QUOTA_MB` | Storage for all accounts together; keep it under the database's limit. 400 by default. |
+| Server (optional) | `SIGNUPS_PER_HOUR` | New accounts per hour, for everyone together. 60 by default. |
+| Server (optional) | `EMAILS_PER_DAY` | Emails per day, for everyone together; keep it under Brevo's 300. 250 by default. |
 | Server tests | `TEST_DATABASE_URL` | A Postgres database the tests may empty. |
