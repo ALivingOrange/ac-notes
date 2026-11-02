@@ -11,13 +11,15 @@ interface TutorialProps {
 
 /**
  * The intro pop-ups on the first visit, then a tip the first time each marked
- * (`data-tour`) element is on screen. Hidden while a dialog is open.
+ * (`data-tour`) element is on screen. While a dialog is open, only tips for
+ * elements inside it show, drawn inside it so they sit above it.
  */
 export function Tutorial({ state, onChange, shortcuts }: TutorialProps) {
   const [introPage, setIntroPage] = useState(0);
   const screen = useTourTargets();
 
-  if (screen.dialogOpen) return null;
+  // The intro points at the sidebar, which is out of reach while a dialog is open.
+  if (screen.dialog && !state.introDone) return null;
 
   function finishIntro() {
     setIntroPage(0); // so a replay starts at the beginning
@@ -88,7 +90,7 @@ export function Tutorial({ state, onChange, shortcuts }: TutorialProps) {
       text={content.text}
       buttons={content.buttons}
     />,
-    document.body,
+    screen.dialog ?? document.body,
   );
 }
 
@@ -176,7 +178,8 @@ function Arrow({ tailX, tailY, headX, headY }: { tailX: number; tailY: number; h
 interface TourScreen {
   /** Marked elements that are on screen and not covered, by `data-tour` value. */
   targets: Map<string, Box>;
-  dialogOpen: boolean;
+  /** The open dialog, if any. Only elements inside it count. */
+  dialog: HTMLDialogElement | null;
   viewport: { width: number; height: number };
 }
 
@@ -184,12 +187,11 @@ function scanScreen(): TourScreen {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const targets = new Map<string, Box>();
   // A modal dialog sits above everything and makes the rest of the page inert.
-  const dialogOpen = document.querySelector('dialog[open]') !== null;
-  if (dialogOpen) return { targets, dialogOpen, viewport };
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
 
   for (const element of document.querySelectorAll<HTMLElement>('[data-tour]')) {
     const name = element.dataset.tour;
-    if (!name || targets.has(name)) continue;
+    if (!name || targets.has(name) || element.closest('dialog') !== dialog) continue;
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
     const left = Math.max(rect.left, 0);
@@ -202,7 +204,7 @@ function scanScreen(): TourScreen {
     if (!hit || !(element.contains(hit) || hit.closest('.tutorial'))) continue;
     targets.set(name, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
   }
-  return { targets, dialogOpen, viewport };
+  return { targets, dialog, viewport };
 }
 
 /** Compares screens by what would change the drawing. */
@@ -210,7 +212,7 @@ function screenKey(screen: TourScreen): string {
   const boxes = [...screen.targets].map(
     ([name, box]) => `${name}:${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}`,
   );
-  return `${screen.dialogOpen}|${screen.viewport.width}x${screen.viewport.height}|${boxes.join(';')}`;
+  return `${screen.dialog !== null}|${screen.viewport.width}x${screen.viewport.height}|${boxes.join(';')}`;
 }
 
 /** Rescans for marked elements (at most once a frame) whenever the page changes, scrolls, or resizes. */
@@ -220,12 +222,14 @@ function useTourTargets(): TourScreen {
   useEffect(() => {
     let frame = 0;
     let lastKey = '';
+    let lastDialog: HTMLDialogElement | null = null;
     function scan() {
       frame = 0;
       const next = scanScreen();
       const key = screenKey(next);
-      if (key === lastKey) return;
+      if (key === lastKey && next.dialog === lastDialog) return;
       lastKey = key;
+      lastDialog = next.dialog;
       setScreen(next);
     }
     function schedule() {

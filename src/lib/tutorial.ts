@@ -92,6 +92,13 @@ export const TIPS: TutorialStep[] = [
     text: () => 'Change a map you drafted. Pins stay where they are.',
   },
   {
+    id: 'drafting',
+    target: 'drafting',
+    title: 'Quick drafts only',
+    text: () =>
+      "Drafting is for rough maps you need right now, like a room the players just walked into. It isn't meant for maps you'll keep using for a long time: for those, use a real map maker and upload the image.",
+  },
+  {
     id: 'needsTemplate',
     target: 'needsTemplate',
     title: 'Needs a template',

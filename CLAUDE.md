@@ -108,8 +108,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Pop-ups that point at real buttons with a big red circle and arrow (`src/components/tutorial/Tutorial.tsx`;
   steps, order, and layout in `src/lib/tutorial.ts`). First visit: three intro pages (New note, Search, New map) with
   Skip. After that, a tip shows the first time its element is on screen, one at a time in `TIPS` order; "Got it"
-  marks it seen, "No more tips" turns them off. Elements are marked `data-tour="<target>"`; one that is off screen,
-  covered, or in a `<dialog>` doesn't count, and nothing shows while a dialog is open.
+  marks it seen, "No more tips" turns them off. Elements are marked `data-tour="<target>"`; one that is off screen or
+  covered doesn't count. While a dialog is open only elements inside it count, and the tip is rendered inside the
+  dialog (modal dialogs are in the top layer). The drawing tools get a "Quick drafts only" tip: drafting is for
+  rough maps, not long-term ones.
 - Seen state is one preference per browser (`useTutorialState`), not backed up. "Tutorial" in the sidebar footer
   resets it, replaying the intro and every tip.
 

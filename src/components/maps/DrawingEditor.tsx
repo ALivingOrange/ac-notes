@@ -355,7 +355,7 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
     <div ref={rootRef} className="drawing-editor" tabIndex={-1} onKeyDown={handleKeyDown}>
       <style>{ART_CSS}</style>
       <div className="drawing-toolbar">
-        <div className="drawing-tools" role="group" aria-label="Tools">
+        <div className="drawing-tools" role="group" aria-label="Tools" data-tour="drafting">
           {TOOLS.map((candidate) => (
             <button
               key={candidate.id}
