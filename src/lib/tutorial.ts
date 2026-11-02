@@ -50,13 +50,13 @@ export const TIPS: TutorialStep[] = [
     id: 'session',
     target: 'session',
     title: 'Start session',
-    text: () => "Automatically connects notes to the session they're made during.",
+    text: () => 'Automatically connects notes to the session they’re made during.',
   },
   {
     id: 'body',
     target: 'body',
     title: 'Links',
-    text: () => "Type [[ in a note's body to link a note or map. They can't be clicked while in editing mode (yet?)",
+    text: () => 'Type [[ in a note’s body to link a note or map. They can’t be clicked while in editing mode (yet?)',
   },
   {
     id: 'aliases',
@@ -93,13 +93,13 @@ export const TIPS: TutorialStep[] = [
     target: 'drafting',
     title: 'Quick drafts only',
     text: () =>
-      "Drafting is meant for rough quick maps. For results that actually look good, I recommend a software that's focused on them. Or drawing them digitally. Or drawing them on paper.",
+      'Drafting is meant for rough quick maps. For results that actually look good, I recommend a software that’s focused on them. Or drawing them digitally. Or drawing them on paper.',
   },
   {
     id: 'needsTemplate',
     target: 'needsTemplate',
     title: 'Needs a template',
-    text: () => "You'll never guess what this group is for (notes without a template, it's for notes that don't have a template yet).",
+    text: () => 'You’ll never guess what this group is for (notes without a template, it’s for notes that don’t have a template yet).',
   },
   {
     id: 'groupBy',

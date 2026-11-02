@@ -410,7 +410,7 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
     throw new BackupFormatError('This zip isn’t an AC Notes backup. For external notes, unzip and then see if the importer works.');
   }
   if (!isNumber(manifest.version) || manifest.version > BACKUP_VERSION) {
-    throw new BackupFormatError("This backup was made by a newer version of AC Notes. This shouldn't ever happen unless the dev screwed up so please yell at them.");
+    throw new BackupFormatError('This backup was made by a newer version of AC Notes. This shouldn’t ever happen unless the dev screwed up so please yell at them.');
   }
   if (!isCampaign(manifest.campaign)) throw damaged('the campaign is not valid');
 

@@ -268,9 +268,9 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
         <h2 id="obsidian-heading">Import folder</h2>
         <p>
           Makes a new campaign from a folder of markdown notes (e.g. an obsidian vault). John Website will try his best
-          to automatically assign each note a template, but you'll get to adjust the assignments before they're made.
+          to automatically assign each note a template, but you’ll get to adjust the assignments before they’re made.
           Obsidian-style links between notes should keep working. Images in a Maps folder or linked from a location
-          note become maps. If an attempted import is horribly bugged, it may be a format that's not supported yet, so
+          note become maps. If an attempted import is horribly bugged, it may be a format that’s not supported yet, so
           please let the dev know.
         </p>
         <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
@@ -309,7 +309,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
             <meter className="storage-meter" min={0} max={usage.quota} value={usage.usage} aria-label="Storage used" />
           </>
         ) : (
-          <p className="muted">This browser won't say how much storage is used.</p>
+          <p className="muted">This browser won’t say how much storage is used.</p>
         )}
         <PersistenceText storage={storage} />
       </section>

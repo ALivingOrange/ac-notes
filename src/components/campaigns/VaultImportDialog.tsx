@@ -163,16 +163,16 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
               </p>
               <VaultMapTree maps={report.maps} choices={mapChoices} onChange={setMapChoices} />
               <p className="dialog-hint">
-                Drag to move. If you're a real super major keyboard fan you can focus a map with <kbd>Tab</kbd> and
+                Drag to move. If you’re a real super major keyboard fan you can focus a map with <kbd>Tab</kbd> and
                 press <kbd>→</kbd> to put it under the map above or <kbd>←</kbd> to move it up a level. I personally
-                don't think you should though. <kbd>Esc</kbd> to cancel.
+                don’t think you should though. <kbd>Esc</kbd> to cancel.
               </p>
             </>
           ) : (
             <>
               <p className="muted">
                 You can drag notes to other columns, or drag folders by the name to move the whole thing at once. Notes
-                left in Blank are listed under “Needs a template” after the import. Use Lore if it doesn't fit in a
+                left in Blank are listed under “Needs a template” after the import. Use Lore if it doesn’t fit in a
                 different category. If you think a new category should exist feel free to tell the dev.
               </p>
 
@@ -249,7 +249,7 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
                 <li>
                   {hasImages
                     ? `${plural(report.maps.length, 'image')} can become maps on the next page. Other attachments won’t be imported.`
-                    : "The vault has no images, so you're mapless. Other attachments aren’t imported."}
+                    : 'The vault has no images, so you’re mapless. Other attachments aren’t imported.'}
                 </li>
               </ul>
               <p className="dialog-hint">

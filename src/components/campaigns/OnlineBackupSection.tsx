@@ -218,7 +218,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
     <section className="settings-section" aria-labelledby="online-backup-heading">
       <h2 id="online-backup-heading">Online backup</h2>
       <p>
-        Whoa wao we have cloud sync. The web server won't even look at your data unless you press buttons here.
+        Whoa wao we have cloud sync. The web server won’t even look at your data unless you press buttons here.
       </p>
       {!online && (
         <p className="storage-warning">You’re offline. Connect to backup or restore.</p>

@@ -16,7 +16,7 @@ export function detectTemplate(note: VaultNote, tags: readonly string[], candida
   for (const value of frontmatterValues(note.frontmatter, TYPE_KEYS)) {
     const template = templateForName(value);
     if (template) return { template, reason: `property "${value}"` };
-    if (template === null) return { template: 'blank', reason: `property "${value}" isn't a template` };
+    if (template === null) return { template: 'blank', reason: `property "${value}" isn’t a template` };
   }
 
   for (const tag of tags) {
@@ -29,7 +29,7 @@ export function detectTemplate(note: VaultNote, tags: readonly string[], candida
   for (const folder of [...note.folders].reverse()) {
     const template = templateForName(folder);
     if (template) return { template, reason: `folder "${folder}"` };
-    if (template === null) return { template: 'blank', reason: `folder "${folder}" isn't a template` };
+    if (template === null) return { template: 'blank', reason: `folder "${folder}" isn’t a template` };
   }
 
   if (SESSION_FILE_NAME.test(note.title)) return { template: 'session', reason: 'file name' };

@@ -57,7 +57,7 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     hint: 'Click a shape to select it and drag to move it, delete removes it. Double-click a label to change it.',
   },
   { id: 'rect', label: 'Rectangle', code: 'KeyR', key: 'R', hint: 'Drag to draw. Should be simple' },
-  { id: 'area', label: 'Area', code: 'KeyA', key: 'A', hint: "Drag to encircle an area to fill in. It's lovely when you get used to it, I promise." },
+  { id: 'area', label: 'Area', code: 'KeyA', key: 'A', hint: 'Drag to encircle an area to fill in. It’s lovely when you get used to it, I promise.' },
   {
     id: 'line',
     label: 'Line',

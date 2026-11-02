@@ -133,7 +133,7 @@ describe('importVault: templates', () => {
     const { report } = run({ 'NPCs/Bestiary/Goblin.md': '', 'Bestiary/Villains/Strahd.md': '' });
     expect(report.notes.map((n) => [n.title, n.template, n.reason])).toEqual([
       ['Strahd', 'npc', 'folder "Villains"'],
-      ['Goblin', 'blank', 'folder "Bestiary" isn\'t a template'],
+      ['Goblin', 'blank', 'folder "Bestiary" isn’t a template'],
     ]);
   });
 

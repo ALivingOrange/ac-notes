@@ -130,7 +130,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
 
   app.post('/api/owners', async (c) => {
     if (!tryMakeKey()) {
-      return errorResponse(c, 429, "Sorry, server's busy. If this keeps happening the dev will get a thicker server. Try again later.");
+      return errorResponse(c, 429, 'Sorry, server’s busy. If this keeps happening the dev will get a thicker server. Try again later.');
     }
     const { key } = await createOwner(pool);
     return c.json({ key }, 201);
@@ -173,7 +173,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
         throw error;
       }
       const id = c.req.param('id');
-      if (backup.campaign.id !== id) return errorResponse(c, 400, "This backup is of a different campaign. If this happened on accident, it's kind of a big deal, please let the dev know.");
+      if (backup.campaign.id !== id) return errorResponse(c, 400, 'This backup is of a different campaign. If this happened on accident, it’s kind of a big deal, please let the dev know.');
 
       try {
         await saveCampaignBackup(pool, c.var.ownerId, backup, bytes.byteLength, limits);

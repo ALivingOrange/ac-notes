@@ -160,7 +160,7 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
     const pinCount = pins?.length ?? 0;
     const name = title.trim() || 'Untitled';
     const pinWarning =
-      pinCount > 0 ? "\n\nDon't worry, the notes pinned on it will continue to exist." : '';
+      pinCount > 0 ? '\n\nDon’t worry, the notes pinned on it will continue to exist.' : '';
     const linkWarning = brokenLinksWarning(await countLinkingRecords('map', map.id));
     if (!window.confirm(`Delete the map “${name}”?${pinWarning}${linkWarning}`)) return;
 

@@ -60,7 +60,7 @@ export function BackupKeyPage({ linkKey }: { linkKey: string }) {
       </FinishedPage>;
   }
   if (key === undefined) {
-    return <FinishedPage>This link doesn’t contain a valid backup key. Check that it's correct.</FinishedPage>;
+    return <FinishedPage>This link doesn’t contain a valid backup key. Check that it’s correct.</FinishedPage>;
   }
   if (key === currentKey) {
     return <FinishedPage>This browser already uses this backup key.</FinishedPage>;
