@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupKeyHref, CAMPAIGN_HREF, mapHref, noteHref, parseRoute, SETTINGS_HREF } from './routes';
+import { backupKeyHref, CAMPAIGN_HREF, mapHref, noteHref, parseRoute, SETTINGS_HREF, TUTORIAL_HREF } from './routes';
 
 describe('routes', () => {
   it('round-trips note and map links', () => {
@@ -7,9 +7,10 @@ describe('routes', () => {
     expect(parseRoute(mapHref('a b/c'))).toEqual({ page: 'map', mapId: 'a b/c' });
   });
 
-  it('parses the campaign and settings pages', () => {
+  it('parses the campaign, settings, and tutorial pages', () => {
     expect(parseRoute(CAMPAIGN_HREF)).toEqual({ page: 'campaign' });
     expect(parseRoute(SETTINGS_HREF)).toEqual({ page: 'settings' });
+    expect(parseRoute(TUTORIAL_HREF)).toEqual({ page: 'tutorial' });
   });
 
   it('round-trips backup key links, keeping the key as written', () => {
@@ -21,7 +22,7 @@ describe('routes', () => {
   });
 
   it('treats anything else as home', () => {
-    for (const hash of ['', '#/', '#/note/', '#/map', '#/maps/x', '#/map/x/y', '#/campaign/x', '#/settings/x', '#/backup-key/']) {
+    for (const hash of ['', '#/', '#/note/', '#/map', '#/maps/x', '#/map/x/y', '#/campaign/x', '#/settings/x', '#/tutorial/x', '#/backup-key/']) {
       expect(parseRoute(hash)).toEqual({ page: 'home' });
     }
   });

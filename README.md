@@ -78,6 +78,10 @@ works offline.
 - See how much storage the campaign uses. The app asks the browser to keep its data; if the browser refuses, the
   sidebar warns you to export backups.
 
+### Tutorial
+
+- **Tutorial** in the sidebar footer walks through the main features, one short clip each.
+
 ### Settings
 
 - Change the keyboard shortcuts for New note, Search notes, and Close current note.

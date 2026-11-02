@@ -11,6 +11,7 @@ import { MapPage } from './components/maps/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/maps/NewMapDialog';
 import { NotePage } from './components/notes/NotePage';
 import { SettingsPage } from './components/settings/SettingsPage';
+import { TutorialPage } from './components/tutorial/TutorialPage';
 import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
 import { createNote } from './db/notes';
@@ -25,7 +26,7 @@ import { activeSession } from './lib/automation';
 import { isTyping } from './lib/isTyping';
 import type { TitleLookup } from './lib/noteSummary';
 import { loadPreference, savePreference } from './lib/preferences';
-import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF } from './lib/routes';
+import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF, TUTORIAL_HREF } from './lib/routes';
 import { matchesShortcut, type ShortcutSettings } from './lib/shortcuts';
 
 /** An open new-map dialog, and what to do with the map once it's created (default: open it). */
@@ -174,6 +175,8 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
           <BackupKeyPage key={route.key} linkKey={route.key} />
         ) : route.page === 'settings' ? (
           <SettingsPage />
+        ) : route.page === 'tutorial' ? (
+          <TutorialPage />
         ) : route.page === 'campaign' ? (
           <CampaignPage
             campaign={campaign}
@@ -235,6 +238,9 @@ function HomePage({ campaignName, noteCount, shortcuts }: HomePageProps) {
       {noteCount === 0 ? (
         <>
           <p>No notes yet. To create your first one, {newNote}.</p>
+          <p>
+            New here? The <a href={TUTORIAL_HREF}>tutorial</a> shows the main features in a few short clips.
+          </p>
           <p>
             Or add the sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> to see how things fit
             together.

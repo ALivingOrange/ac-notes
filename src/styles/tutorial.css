@@ -1,0 +1,20 @@
+/* ---------------------------------------------------------------------------
+   Tutorial page (laid out like the settings page)
+   --------------------------------------------------------------------------- */
+
+.tutorial-clip {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.tutorial-clip-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}

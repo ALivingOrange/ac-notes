@@ -4,12 +4,14 @@
 //   #/map/<id>    a map
 //   #/campaign    campaign settings: switch campaigns, backups, storage
 //   #/settings    user settings, such as keyboard shortcuts
+//   #/tutorial    a short tour with video clips
 //   #/backup-key/<key>   asks whether to use an online backup key in this browser
 
 export type Route =
   | { page: 'home' }
   | { page: 'campaign' }
   | { page: 'settings' }
+  | { page: 'tutorial' }
   | { page: 'note'; noteId: string }
   | { page: 'map'; mapId: string }
   /** `key` is as it appears in the link, so it may not be a valid key. */
@@ -17,6 +19,7 @@ export type Route =
 
 export const CAMPAIGN_HREF = '#/campaign';
 export const SETTINGS_HREF = '#/settings';
+export const TUTORIAL_HREF = '#/tutorial';
 
 const BACKUP_KEY_PREFIX = '#/backup-key/';
 
@@ -32,6 +35,7 @@ function decode(text: string): string {
 export function parseRoute(hash: string): Route {
   if (hash === CAMPAIGN_HREF) return { page: 'campaign' };
   if (hash === SETTINGS_HREF) return { page: 'settings' };
+  if (hash === TUTORIAL_HREF) return { page: 'tutorial' };
   if (hash.startsWith(BACKUP_KEY_PREFIX) && hash.length > BACKUP_KEY_PREFIX.length) {
     return { page: 'backupKey', key: decode(hash.slice(BACKUP_KEY_PREFIX.length)) };
   }

@@ -12,7 +12,7 @@ import {
   type GroupBy,
 } from '../../lib/groups';
 import { setLinkDragData } from '../../lib/linkDrag';
-import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF } from '../../lib/routes';
+import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF, TUTORIAL_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
@@ -140,6 +140,7 @@ export function Sidebar({
       <footer className="sidebar-footer">
         <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a>
         <a href={SETTINGS_HREF}>Settings</a>
+        <a href={TUTORIAL_HREF}>Tutorial</a>
         {storage.usage && <span>{formatBytes(storage.usage.usage)} stored</span>}
         {persistenceDenied && (
           <span className="sidebar-footer-warning" title="The browser didn’t grant persistent storage.">

@@ -104,6 +104,12 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
   (see Map navigation). Off, scrolling only zooms.
 
+## Tutorial
+- `#/tutorial` (`src/components/tutorial/TutorialPage.tsx`), linked from the sidebar footer and the empty home page:
+  six steps (notes, finding, sessions, maps, drawing, backups), each a sentence or two and a muted looping clip from
+  `public/tutorial/<step>.mp4` that the user records. Shortcuts shown are the current bindings. Clips are not
+  precached; a clip that fails to load shows a placeholder.
+
 ## Obsidian import
 - `src/lib/obsidianImport/` (`index.ts` runs the steps; one file per step) turns a vault's files and images into a
   `CampaignBackup` (new ids, a new campaign). The "Import Obsidian folder…" button on `#/campaign` reads a folder
