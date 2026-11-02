@@ -5,6 +5,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { ConfigError, readConfig, type Config } from './config.js';
 import { createPool } from './db.js';
+import { brevoMailer, consoleMailer } from './mailer.js';
 import { migrate } from './migrate.js';
 
 /** The settings, or exits with a message saying which one is wrong. */
@@ -22,7 +23,16 @@ const config = loadConfig();
 const pool = createPool(config.databaseUrl);
 await migrate(pool);
 
-const app = createApp({ pool, clientOrigins: config.clientOrigins, limits: config.limits });
+if (!config.email) console.warn('BREVO_API_KEY is not set: emails are printed here instead of sent.');
+const mailer = config.email ? brevoMailer(config.email.brevoApiKey, config.email.from) : consoleMailer;
+
+const app = createApp({
+  pool,
+  clientOrigins: config.clientOrigins,
+  mailer,
+  appUrl: config.appUrl,
+  limits: config.limits,
+});
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}`);
 });

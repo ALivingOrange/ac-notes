@@ -5,29 +5,28 @@ import { unzipSync, zipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES } from '../src/app.js';
 import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, type CampaignBackup } from '../src/backupFormat.js';
-import { formatBackupKey, generateBackupKey, hashBackupKey, normalizeBackupKey } from '../src/backupKey.js';
 import { QuotaExceededError } from '../src/db.js';
 import { migrate, SCHEMA_VERSION } from '../src/migrate.js';
 import { makeBackup, ORIGIN, sampleCampaignZip, unpack, useTestApp } from './helpers.js';
 
-const { app, pool, clock, makeApp, newKey, requestWith } = useTestApp();
+const { app, pool, makeApp, newAccount, requestWith } = useTestApp();
 
-/** The backup key most tests use: a new one for each test. */
-let key: string;
+/** The session token of the account most tests use: a new one for each test. */
+let token: string;
 beforeEach(async () => {
-  key = await newKey();
+  token = await newAccount();
 });
 
 function request(path: string, init: RequestInit = {}) {
-  return requestWith(key, path, init);
+  return requestWith(token, path, init);
 }
 
-function put(id: string, zip: Uint8Array, as = key, target = app) {
+function put(id: string, zip: Uint8Array, as = token, target = app) {
   const init = { method: 'PUT', body: zip, headers: { 'Content-Type': 'application/zip' } };
   return requestWith(as, `/api/campaigns/${id}`, init, target);
 }
 
-async function download(id: string, as = key): Promise<Uint8Array> {
+async function download(id: string, as = token): Promise<Uint8Array> {
   const response = await requestWith(as, `/api/campaigns/${id}`);
   expect(response.status).toBe(200);
   expect(response.headers.get('Content-Type')).toBe('application/zip');
@@ -56,91 +55,6 @@ describe('health check', () => {
     const response = await app.request('/api/health');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
-  });
-});
-
-describe('backup keys', () => {
-  it('are made on request, and work right away', async () => {
-    const response = await app.request('/api/owners', { method: 'POST' });
-    expect(response.status).toBe(201);
-    const { key: made } = (await response.json()) as { key: string };
-    expect(made).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
-
-    const me = await requestWith(made, '/api/owners/me');
-    expect(me.status).toBe(200);
-    expect(await me.json()).toEqual({
-      createdAt: expect.any(String),
-      usedBytes: 0,
-      quotaBytes: DEFAULT_LIMITS.ownerQuotaBytes,
-      campaignCount: 0,
-    });
-    expect((await requestWith(made, '/api/campaigns')).status).toBe(200);
-  });
-
-  it('are stored only as a hash', async () => {
-    const normalized = normalizeBackupKey(key) ?? '';
-    const owners = await pool.query<{ key_hash: Buffer }>('SELECT * FROM owners');
-    expect(owners.rows).toHaveLength(1);
-    expect(owners.rows[0]?.key_hash.equals(hashBackupKey(normalized))).toBe(true);
-    const everything = JSON.stringify(owners.rows);
-    expect(everything).not.toContain(normalized);
-    expect(everything).not.toContain(key);
-  });
-
-  it('may be sent typed loosely', async () => {
-    const loose = key.toLowerCase().replace(/-/g, ' ');
-    expect((await requestWith(loose, '/api/owners/me')).status).toBe(200);
-  });
-
-  it('are required: missing, malformed, and unknown keys get 401 everywhere', async () => {
-    await put(sampleId, sampleCampaignZip());
-    const routes: [string, string][] = [
-      ['GET', '/api/owners/me'],
-      ['DELETE', '/api/owners/me'],
-      ['GET', '/api/campaigns'],
-      ['GET', `/api/campaigns/${sampleId}`],
-      ['PUT', `/api/campaigns/${sampleId}`],
-      ['DELETE', `/api/campaigns/${sampleId}`],
-    ];
-    const unknownKey = formatBackupKey(generateBackupKey());
-    for (const authorization of [undefined, 'Bearer not-a-key', `Bearer ${unknownKey}`, `Basic ${key}`]) {
-      for (const [method, path] of routes) {
-        const headers: Record<string, string> = authorization ? { Authorization: authorization } : {};
-        const body = method === 'PUT' ? sampleCampaignZip() : undefined;
-        const response = await app.request(path, { method, headers, body });
-        expect(response.status, `${method} ${path} with ${authorization}`).toBe(401);
-        expect(await errorOf(response)).toBe('This backup key isn’t recognized. Check it and try again.');
-      }
-    }
-    expect(await countRows()).toMatchObject({ campaigns: 1 });
-  });
-
-  it('are made at most keysPerHour times an hour, for everyone together', async () => {
-    const limited = makeApp({ keysPerHour: 3 });
-    for (let index = 0; index < 3; index++) await newKey(limited);
-
-    const refused = await limited.request('/api/owners', { method: 'POST' });
-    expect(refused.status).toBe(429);
-    expect(await errorOf(refused)).toContain('Try again later');
-
-    clock.now += 30 * 60 * 1000; // half an hour later: the three keys still count
-    expect((await limited.request('/api/owners', { method: 'POST' })).status).toBe(429);
-
-    clock.now += 30 * 60 * 1000 + 1; // more than an hour after the first three
-    expect((await limited.request('/api/owners', { method: 'POST' })).status).toBe(201);
-  });
-
-  it('can be deleted with all of their backups', async () => {
-    const other = await newKey();
-    await put(sampleId, sampleCampaignZip());
-    await put(sampleId, sampleCampaignZip(), other);
-
-    expect((await request('/api/owners/me', { method: 'DELETE' })).status).toBe(204);
-
-    expect((await request('/api/campaigns')).status).toBe(401);
-    // The other key's copy is still there.
-    expect(await countRows()).toEqual({ campaigns: 1, notes: 14, maps: 3, pins: 9, images: 3 });
-    expect((await requestWith(other, `/api/campaigns/${sampleId}`)).status).toBe(200);
   });
 });
 
@@ -337,9 +251,9 @@ describe('database connections', () => {
   });
 });
 
-describe('isolation between backup keys', () => {
-  it('keeps one key’s campaigns away from another key', async () => {
-    const other = await newKey();
+describe('isolation between accounts', () => {
+  it('keeps one account’s campaigns away from another account', async () => {
+    const other = await newAccount();
     await put(sampleId, sampleCampaignZip());
 
     expect(await (await requestWith(other, '/api/campaigns')).json()).toEqual([]);
@@ -347,7 +261,7 @@ describe('isolation between backup keys', () => {
     expect((await requestWith(other, `/api/campaigns/${sampleId}`, { method: 'DELETE' })).status).toBe(404);
     expect(await countRows()).toMatchObject({ campaigns: 1 });
 
-    // Uploading the same campaign id makes the other key's own copy, and leaves this one alone.
+    // Uploading the same campaign id makes the other account's own copy, and leaves this one alone.
     const before = await download(sampleId);
     const renamed = backupFromZip(sampleCampaignZip());
     renamed.campaign.name = 'Someone else’s copy';
@@ -357,8 +271,8 @@ describe('isolation between backup keys', () => {
     expect(await countRows()).toEqual({ campaigns: 2, notes: 28, maps: 6, pins: 18, images: 6 });
   });
 
-  it('lets two keys store the same backup', async () => {
-    const other = await newKey();
+  it('lets two accounts store the same backup', async () => {
+    const other = await newAccount();
     expect((await put(sampleId, sampleCampaignZip())).status).toBe(200);
     expect((await put(sampleId, sampleCampaignZip(), other)).status).toBe(200);
     expect(unpack(await download(sampleId, other))).toEqual(unpack(sampleCampaignZip()));
@@ -368,7 +282,7 @@ describe('isolation between backup keys', () => {
     expect(unpack(await download(sampleId, other))).toEqual(unpack(sampleCampaignZip()));
   });
 
-  it('records when each key last uploaded', async () => {
+  it('records when each account last uploaded', async () => {
     await pool.query("UPDATE owners SET last_used_at = '2026-01-01'");
     await put(sampleId, sampleCampaignZip());
     const result = await pool.query<{ last_used_at: Date }>('SELECT last_used_at FROM owners');
@@ -381,44 +295,47 @@ describe('storage quotas', () => {
   const small = makeBackup();
   const smallZip = backupToZip(small);
 
-  it('keep each key under its quota, without counting a replaced copy twice', async () => {
+  it('keep each account under its quota, without counting a replaced copy twice', async () => {
     const limited = makeApp({ ownerQuotaBytes: sampleSize + smallZip.byteLength - 1 });
-    expect((await put(sampleId, sampleCampaignZip(), key, limited)).status).toBe(200);
+    expect((await put(sampleId, sampleCampaignZip(), token, limited)).status).toBe(200);
 
-    const refused = await put(small.campaign.id, smallZip, key, limited);
+    const refused = await put(small.campaign.id, smallZip, token, limited);
     expect(refused.status).toBe(413);
     expect(await errorOf(refused)).toMatch(/^Your online backups are full \(.+\)\. Delete some backups to make room/);
     expect(await countRows()).toMatchObject({ campaigns: 1 });
 
     // Replacing the stored copy fits: its old size doesn't count.
-    expect((await put(sampleId, sampleCampaignZip(), key, limited)).status).toBe(200);
-    // Another key has its own quota.
-    expect((await put(small.campaign.id, smallZip, await newKey(), limited)).status).toBe(200);
+    expect((await put(sampleId, sampleCampaignZip(), token, limited)).status).toBe(200);
+    // Another account has its own quota.
+    expect((await put(small.campaign.id, smallZip, await newAccount(), limited)).status).toBe(200);
   });
 
   it('say how big the quota is', () => {
     expect(new QuotaExceededError(DEFAULT_LIMITS.ownerQuotaBytes).message).toBe(
-      'Your online backups are full (100 MB). Delete some backups to make room.',
+      'Your online backups are full (20 MB). Delete some backups to make room.',
     );
   });
 
   it('keep the whole server under its cap', async () => {
     const limited = makeApp({ totalQuotaBytes: sampleSize + smallZip.byteLength - 1 });
-    expect((await put(sampleId, sampleCampaignZip(), key, limited)).status).toBe(200);
+    expect((await put(sampleId, sampleCampaignZip(), token, limited)).status).toBe(200);
 
-    const refused = await put(small.campaign.id, smallZip, await newKey(), limited);
+    const refused = await put(small.campaign.id, smallZip, await newAccount(), limited);
     expect(refused.status).toBe(507);
     expect(await errorOf(refused)).toBe(
       'The backup server is full right now. Your browser’s storage is unaffected. Consider backing it up yourself.',
     );
-    expect((await put(sampleId, sampleCampaignZip(), key, limited)).status).toBe(200);
+    expect((await put(sampleId, sampleCampaignZip(), token, limited)).status).toBe(200);
   });
 
-  it('are reported with the key’s usage', async () => {
+  it('are reported with the account', async () => {
     await put(sampleId, sampleCampaignZip());
     await put(small.campaign.id, smallZip);
-    await put(sampleId, sampleCampaignZip(), await newKey()); // another key's backups don't count
-    expect(await (await request('/api/owners/me')).json()).toEqual({
+    await put(sampleId, sampleCampaignZip(), await newAccount()); // another account's backups don't count
+    expect(await (await request('/api/accounts/me')).json()).toEqual({
+      username: expect.any(String),
+      email: expect.any(String),
+      emailVerified: true,
       createdAt: expect.any(String),
       usedBytes: sampleSize + smallZip.byteLength,
       quotaBytes: DEFAULT_LIMITS.ownerQuotaBytes,
@@ -435,7 +352,9 @@ describe('migrations', () => {
 
   it('replace the tables from before versioned migrations', async () => {
     // A database as the first version of the server left it (abridged): no owners, no schema_version.
-    await pool.query('DROP TABLE IF EXISTS schema_version, owners, campaigns, notes, maps, pins, images CASCADE');
+    await pool.query(
+      'DROP TABLE IF EXISTS schema_version, sessions, email_tokens, owners, campaigns, notes, maps, pins, images CASCADE',
+    );
     await pool.query(`
       CREATE TABLE campaigns (id uuid PRIMARY KEY, name text NOT NULL, favorite_note_ids uuid[] NOT NULL,
         recent_note_ids uuid[] NOT NULL, active_session_id uuid, exported_at timestamptz,
@@ -448,29 +367,61 @@ describe('migrations', () => {
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(3);
+    expect(SCHEMA_VERSION).toBe(4);
     expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
     const columns = await pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'notes' AND column_name = 'owner_id'",
     );
     expect(columns.rowCount).toBe(1);
     // The new tables work.
-    const fresh = await newKey();
+    const fresh = await newAccount();
     expect((await put(sampleId, sampleCampaignZip(), fresh)).status).toBe(200);
   });
 
+  /** Empties the database and migrates it to `version`, as an older server would have left it. */
+  async function resetTo(version: number) {
+    await pool.query(
+      'DROP TABLE IF EXISTS schema_version, sessions, email_tokens, owners, campaigns, notes, maps, pins, images CASCADE',
+    );
+    await migrate(pool, version);
+    expect(await schemaVersion()).toBe(version);
+  }
+
+  /** An owner with a backup key and a campaign with one pin, in the tables of migration 1 to 3. */
+  async function insertKeyOwner() {
+    const owner = randomUUID();
+    const map = randomUUID();
+    await pool.query(`
+      INSERT INTO owners (id, key_hash) VALUES ('${owner}', '\\x00');
+      INSERT INTO campaigns VALUES ('${owner}', '${sampleId}', 'Old', '{}', '{}', NULL, NULL, 10, now());
+      INSERT INTO maps VALUES ('${owner}', '${map}', '${sampleId}', 'Map', '${randomUUID()}', NULL, now(), now());
+      INSERT INTO pins (owner_id, id, map_id, x, y, target_kind, target_url)
+        VALUES ('${owner}', '${randomUUID()}', '${map}', 1, 2, 'url', 'https://example.com/');`);
+  }
+
   it('adds the ignore scroll zoom flag to pins stored before it', async () => {
-    await put(sampleId, sampleCampaignZip());
-    // Back to version 2, which had no such column.
-    await pool.query('ALTER TABLE pins DROP COLUMN ignore_scroll_zoom');
-    await pool.query('UPDATE schema_version SET version = 2');
+    await resetTo(2);
+    await insertKeyOwner();
+
+    await migrate(pool, 3);
+
+    const flags = await pool.query('SELECT DISTINCT ignore_scroll_zoom FROM pins');
+    expect(flags.rows).toEqual([{ ignore_scroll_zoom: false }]);
+    await migrate(pool);
+  });
+
+  it('replace backup keys with accounts, deleting the backups made with keys', async () => {
+    await resetTo(3);
+    await insertKeyOwner();
 
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    const flags = await pool.query('SELECT DISTINCT ignore_scroll_zoom FROM pins');
-    expect(flags.rows).toEqual([{ ignore_scroll_zoom: false }]);
-    expect(await countRows()).toMatchObject({ pins: 9 });
+    expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
+    const owners = await pool.query('SELECT count(*)::int AS count FROM owners');
+    expect(owners.rows).toEqual([{ count: 0 }]);
+    // Accounts work.
+    expect((await put(sampleId, sampleCampaignZip(), await newAccount())).status).toBe(200);
   });
 
   it('can run again without changing stored data', async () => {
@@ -478,6 +429,6 @@ describe('migrations', () => {
     await migrate(pool);
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
     expect(await countRows()).toEqual({ campaigns: 1, notes: 14, maps: 3, pins: 9, images: 3 });
-    expect((await request('/api/owners/me')).status).toBe(200);
+    expect((await request('/api/accounts/me')).status).toBe(200);
   });
 });

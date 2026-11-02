@@ -15,6 +15,8 @@ describe('readConfig', () => {
       port: 8787,
       databaseUrl: 'postgres://localhost/ac_notes',
       clientOrigins: ['https://ac-notes.example'],
+      appUrl: 'https://ac-notes.example',
+      email: undefined,
       limits: DEFAULT_LIMITS,
     });
     expect(readConfig({ ...valid, PORT: '10000' }).port).toBe(10000);
@@ -23,6 +25,22 @@ describe('readConfig', () => {
   it('accepts several origins and drops trailing slashes', () => {
     const config = readConfig({ ...valid, CLIENT_ORIGIN: 'https://ac-notes.example/, http://localhost:5173' });
     expect(config.clientOrigins).toEqual(['https://ac-notes.example', 'http://localhost:5173']);
+  });
+
+  it('links emails to APP_URL, else to the first origin', () => {
+    expect(readConfig({ ...valid, CLIENT_ORIGIN: 'https://a.example/, http://localhost:5173' }).appUrl).toBe(
+      'https://a.example',
+    );
+    expect(readConfig({ ...valid, APP_URL: 'https://notes.example/' }).appUrl).toBe('https://notes.example');
+  });
+
+  it('sends email through Brevo only when it has a key and a sender', () => {
+    expect(readConfig({ ...valid, BREVO_API_KEY: 'xkeysib-1', EMAIL_FROM: 'dm@example.com' }).email).toEqual({
+      brevoApiKey: 'xkeysib-1',
+      from: 'dm@example.com',
+    });
+    expect(() => readConfig({ ...valid, BREVO_API_KEY: 'xkeysib-1' })).toThrow('Set EMAIL_FROM');
+    expect(readConfig({ ...valid, EMAIL_FROM: 'dm@example.com' }).email).toBeUndefined();
   });
 
   it('names every missing setting', () => {
@@ -35,16 +53,27 @@ describe('readConfig', () => {
   });
 
   it('reads optional limits', () => {
-    const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', KEYS_PER_HOUR: '5' });
-    expect(config.limits).toEqual({ ownerQuotaBytes: 20 * MB, totalQuotaBytes: 0.5 * MB, keysPerHour: 5 });
+    const config = readConfig({
+      ...valid,
+      OWNER_QUOTA_MB: '50',
+      TOTAL_QUOTA_MB: '0.5',
+      SIGNUPS_PER_HOUR: '5',
+      EMAILS_PER_DAY: '100',
+    });
+    expect(config.limits).toEqual({
+      ownerQuotaBytes: 50 * MB,
+      totalQuotaBytes: 0.5 * MB,
+      signupsPerHour: 5,
+      emailsPerDay: 100,
+    });
   });
 
   it('refuses bad ports and limits', () => {
     expect(() => readConfig({ ...valid, PORT: 'eighty' })).toThrow('PORT is not a port');
     expect(() => readConfig({ ...valid, OWNER_QUOTA_MB: '-1' })).toThrow('OWNER_QUOTA_MB must be a positive number');
     expect(() => readConfig({ ...valid, TOTAL_QUOTA_MB: 'lots' })).toThrow('TOTAL_QUOTA_MB');
-    expect(() => readConfig({ ...valid, KEYS_PER_HOUR: '2.5' })).toThrow(
-      'KEYS_PER_HOUR must be a positive whole number',
+    expect(() => readConfig({ ...valid, SIGNUPS_PER_HOUR: '2.5' })).toThrow(
+      'SIGNUPS_PER_HOUR must be a positive whole number',
     );
   });
 });

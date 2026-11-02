@@ -7,6 +7,10 @@ export interface Config {
   port: number;
   databaseUrl: string;
   clientOrigins: string[];
+  /** Where the app is, for the links in emails. */
+  appUrl: string;
+  /** How to send email: through Brevo, or printed to the console if BREVO_API_KEY is unset. */
+  email: { brevoApiKey: string; from: string } | undefined;
   limits: Limits;
 }
 
@@ -43,11 +47,20 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter((origin) => origin !== '');
 
+  // The links in emails point at APP_URL, else at the first origin the app is served from.
+  const appUrl = (env.APP_URL?.trim() || clientOrigins[0] || '').replace(/\/+$/, '');
+
+  const brevoApiKey = env.BREVO_API_KEY?.trim();
+  const from = env.EMAIL_FROM?.trim();
+  if (brevoApiKey && !from) throw new ConfigError('Set EMAIL_FROM to the sender address verified in Brevo.');
+  const email = brevoApiKey && from ? { brevoApiKey, from } : undefined;
+
   const limits: Limits = {
     ownerQuotaBytes: readPositive(env, 'OWNER_QUOTA_MB', DEFAULT_LIMITS.ownerQuotaBytes / MB) * MB,
     totalQuotaBytes: readPositive(env, 'TOTAL_QUOTA_MB', DEFAULT_LIMITS.totalQuotaBytes / MB) * MB,
-    keysPerHour: readPositive(env, 'KEYS_PER_HOUR', DEFAULT_LIMITS.keysPerHour, true),
+    signupsPerHour: readPositive(env, 'SIGNUPS_PER_HOUR', DEFAULT_LIMITS.signupsPerHour, true),
+    emailsPerDay: readPositive(env, 'EMAILS_PER_DAY', DEFAULT_LIMITS.emailsPerDay, true),
   };
 
-  return { port, databaseUrl: env.DATABASE_URL?.trim() ?? '', clientOrigins, limits };
+  return { port, databaseUrl: env.DATABASE_URL?.trim() ?? '', clientOrigins, appUrl, email, limits };
 }

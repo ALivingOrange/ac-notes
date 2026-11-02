@@ -1,12 +1,12 @@
 // The server's repository layer: every database query is in this file, except
 // for the schema changes in migrate.ts. The routes in app.ts only call these
-// functions. Every campaign belongs to an owner (a backup key), and every
+// functions. Every campaign belongs to an owner (an account), and every
 // campaign query is limited to one owner.
 
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateType } from './backupFormat.js';
-import { formatBackupKey, generateBackupKey, hashBackupKey } from './backupKey.js';
+import { generateToken, hashToken } from './tokens.js';
 
 export function createPool(connectionString: string): pg.Pool {
   const pool = new pg.Pool({ connectionString });
@@ -105,40 +105,107 @@ export async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClien
 }
 
 // ---------------------------------------------------------------------------
-// Owners (backup keys)
+// Accounts (owners)
 // ---------------------------------------------------------------------------
 
-/**
- * Makes a new owner with a new backup key, and returns the key (formatted).
- * This is the only time the server has the key: it stores only its hash.
- */
-export async function createOwner(pool: pg.Pool): Promise<{ ownerId: string; key: string }> {
+/** Thrown when another account already has the username or email. */
+export class AccountTakenError extends Error {
+  name = 'AccountTakenError';
+  readonly field: 'username' | 'email';
+  constructor(field: 'username' | 'email') {
+    super(
+      field === 'username'
+        ? 'That username is taken. Try another one.'
+        : 'An account already uses this email. Log in, or reset your password if you forgot it.',
+    );
+    this.field = field;
+  }
+}
+
+/** Makes a new account, and returns its id. Throws an AccountTakenError if the username or email is taken. */
+export async function createAccount(
+  pool: pg.Pool,
+  account: { username: string; email: string; passwordHash: string },
+): Promise<string> {
   const ownerId = randomUUID();
-  const key = generateBackupKey();
-  await pool.query('INSERT INTO owners (id, key_hash) VALUES ($1, $2)', [ownerId, hashBackupKey(key)]);
-  return { ownerId, key: formatBackupKey(key) };
+  try {
+    await pool.query('INSERT INTO owners (id, username, email, password_hash) VALUES ($1, $2, $3, $4)', [
+      ownerId,
+      account.username,
+      account.email,
+      account.passwordHash,
+    ]);
+  } catch (error) {
+    if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) {
+      throw new AccountTakenError(error.constraint === 'owners_username' ? 'username' : 'email');
+    }
+    throw error;
+  }
+  return ownerId;
 }
 
-/** The owner of a normalized backup key, or undefined if no owner has it. */
-export async function findOwner(pool: pg.Pool, normalizedKey: string): Promise<string | undefined> {
-  const result = await pool.query<{ id: string }>('SELECT id FROM owners WHERE key_hash = $1', [
-    hashBackupKey(normalizedKey),
+export interface LoginCandidate {
+  ownerId: string;
+  username: string;
+  email: string;
+  passwordHash: string;
+}
+
+/**
+ * The account a login form names: by email if `login` has an @ (usernames
+ * can't), else by username. Undefined if there is none.
+ */
+export async function findAccountForLogin(pool: pg.Pool, login: string): Promise<LoginCandidate | undefined> {
+  const column = login.includes('@') ? 'email' : 'username';
+  const result = await pool.query<{ id: string; username: string; email: string; password_hash: string }>(
+    `SELECT id, username, email, password_hash FROM owners WHERE lower(${column}) = lower($1)`,
+    [login],
+  );
+  const [row] = result.rows;
+  return row && { ownerId: row.id, username: row.username, email: row.email, passwordHash: row.password_hash };
+}
+
+/** The account's stored password hash, or undefined if the account is gone. */
+export async function getPasswordHash(pool: pg.Pool, ownerId: string): Promise<string | undefined> {
+  const result = await pool.query<{ password_hash: string }>('SELECT password_hash FROM owners WHERE id = $1', [
+    ownerId,
   ]);
-  return result.rows[0]?.id;
+  return result.rows[0]?.password_hash;
 }
 
-export interface OwnerUsage {
-  /** When the key was made (ISO 8601). */
+export async function setPasswordHash(pool: pg.Pool, ownerId: string, passwordHash: string): Promise<void> {
+  await pool.query('UPDATE owners SET password_hash = $2 WHERE id = $1', [ownerId, passwordHash]);
+}
+
+export async function markEmailVerified(pool: pg.Pool, ownerId: string): Promise<void> {
+  await pool.query('UPDATE owners SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [
+    ownerId,
+  ]);
+}
+
+/** What the app shows about the logged-in account. */
+export interface Account {
+  username: string;
+  email: string;
+  emailVerified: boolean;
+  /** When the account was made (ISO 8601). */
   createdAt: string;
-  /** Bytes the owner's backups take up together. */
+  /** Bytes the account's backups take up together. */
   usedBytes: number;
   campaignCount: number;
 }
 
-export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<OwnerUsage | undefined> {
-  const result = await pool.query<{ created_at: Date; used_bytes: number; campaign_count: number }>(
-    `SELECT o.created_at, coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
-            count(c.id)::int AS campaign_count
+export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Account | undefined> {
+  const result = await pool.query<{
+    username: string;
+    email: string;
+    email_verified_at: Date | null;
+    created_at: Date;
+    used_bytes: number;
+    campaign_count: number;
+  }>(
+    `SELECT o.username, o.email, o.email_verified_at, o.created_at,
+            coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes, count(c.id)::int AS campaign_count
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
      GROUP BY o.id`,
@@ -146,13 +213,122 @@ export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<Own
   );
   const [row] = result.rows;
   return (
-    row && { createdAt: row.created_at.toISOString(), usedBytes: row.used_bytes, campaignCount: row.campaign_count }
+    row && {
+      username: row.username,
+      email: row.email,
+      emailVerified: row.email_verified_at !== null,
+      createdAt: row.created_at.toISOString(),
+      usedBytes: row.used_bytes,
+      campaignCount: row.campaign_count,
+    }
   );
 }
 
-/** Deletes an owner with all of their backups, so their key stops working. */
+/** Deletes an account with all of their backups and sessions. */
 export async function deleteOwner(pool: pg.Pool, ownerId: string): Promise<void> {
   await pool.query('DELETE FROM owners WHERE id = $1', [ownerId]);
+}
+
+// ---------------------------------------------------------------------------
+// Sessions
+// ---------------------------------------------------------------------------
+
+/** A session ends after this long without being used. */
+export const SESSION_IDLE_DAYS = 90;
+
+/** Logs the account in: makes a session, and returns its token. */
+export async function createSession(pool: pg.Pool, ownerId: string): Promise<string> {
+  const token = generateToken();
+  // A good moment to forget this account's sessions that ran out.
+  await pool.query(
+    `DELETE FROM sessions WHERE owner_id = $1 AND last_used_at < now() - interval '${SESSION_IDLE_DAYS} days'`,
+    [ownerId],
+  );
+  await pool.query('INSERT INTO sessions (token_hash, owner_id) VALUES ($1, $2)', [hashToken(token), ownerId]);
+  return token;
+}
+
+export interface Session {
+  ownerId: string;
+  emailVerified: boolean;
+}
+
+/** The session a token belongs to, unless it ran out. Using it counts as using it (it lasts longer). */
+export async function findSession(pool: pg.Pool, token: string): Promise<Session | undefined> {
+  const result = await pool.query<{ owner_id: string; email_verified_at: Date | null }>(
+    `UPDATE sessions s SET last_used_at = now()
+     FROM owners o
+     WHERE s.token_hash = $1 AND o.id = s.owner_id AND s.last_used_at >= now() - interval '${SESSION_IDLE_DAYS} days'
+     RETURNING s.owner_id, o.email_verified_at`,
+    [hashToken(token)],
+  );
+  const [row] = result.rows;
+  return row && { ownerId: row.owner_id, emailVerified: row.email_verified_at !== null };
+}
+
+/** Logs out the browser that has `token`. */
+export async function deleteSession(pool: pg.Pool, token: string): Promise<void> {
+  await pool.query('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
+}
+
+/** Logs the account out everywhere, except the browser with `keepToken` if given. */
+export async function deleteOtherSessions(pool: pg.Pool, ownerId: string, keepToken?: string): Promise<void> {
+  await pool.query('DELETE FROM sessions WHERE owner_id = $1 AND token_hash IS DISTINCT FROM $2', [
+    ownerId,
+    keepToken === undefined ? null : hashToken(keepToken),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Email tokens (the links in confirmation and password reset emails)
+// ---------------------------------------------------------------------------
+
+export type EmailPurpose = 'verify' | 'reset';
+
+/** Makes a token for a link that works once, for `lifetimeMinutes`. */
+export async function createEmailToken(
+  pool: pg.Pool,
+  ownerId: string,
+  purpose: EmailPurpose,
+  lifetimeMinutes: number,
+): Promise<string> {
+  const token = generateToken();
+  await pool.query('DELETE FROM email_tokens WHERE owner_id = $1 AND expires_at < now()', [ownerId]);
+  await pool.query(
+    `INSERT INTO email_tokens (token_hash, owner_id, purpose, expires_at)
+     VALUES ($1, $2, $3, now() + $4 * interval '1 minute')`,
+    [hashToken(token), ownerId, purpose, lifetimeMinutes],
+  );
+  return token;
+}
+
+/** How many emails the account was sent in the last hour (each one made a token). */
+export async function countRecentEmails(pool: pg.Pool, ownerId: string): Promise<number> {
+  const result = await pool.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM email_tokens WHERE owner_id = $1 AND created_at > now() - interval '1 hour'",
+    [ownerId],
+  );
+  return result.rows[0]?.count ?? 0;
+}
+
+/**
+ * Uses up a token from an emailed link: it stops working, and the account it
+ * was for is returned. Undefined if it is unknown, used, expired, or for
+ * another purpose.
+ */
+export async function useEmailToken(pool: pg.Pool, token: string, purpose: EmailPurpose): Promise<string | undefined> {
+  const result = await pool.query<{ owner_id: string; valid: boolean }>(
+    `DELETE FROM email_tokens WHERE token_hash = $1 AND purpose = $2
+     RETURNING owner_id, expires_at > now() AS valid`,
+    [hashToken(token), purpose],
+  );
+  const [row] = result.rows;
+  return row?.valid ? row.owner_id : undefined;
+}
+
+/** Forgets the account's unused password reset links, so none works after the password changed. */
+export async function deleteResetTokens(pool: pg.Pool, ownerId: string): Promise<void> {
+  await pool.query("DELETE FROM email_tokens WHERE owner_id = $1 AND purpose = 'reset'", [ownerId]);
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 // a migration that has been deployed: add a new one that ALTERs the tables.
 //
 // The tables mirror the app's data model (see "Data model" in CLAUDE.md), and
-// every record belongs to an owner: the backup key it was uploaded with.
+// every record belongs to an owner: the account it was uploaded with.
 // Records are keyed by (owner_id, id), so two owners can store the same
 // records (say, after both imported the same backup file), while ids stay
 // unique within one owner, as they are within one browser. Deleting an owner
@@ -124,6 +124,41 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pins ADD COLUMN ignore_scroll_zoom boolean NOT NULL DEFAULT false;
   `,
+
+  // 4: accounts instead of backup keys. An owner is now an account with a
+  // username, email, and password. Backups made with keys have no account to
+  // go to, so they are deleted (approved: everyone still has their campaigns
+  // in their browser, and backs up again after signing up).
+  `
+  DELETE FROM owners;
+  ALTER TABLE owners
+    DROP COLUMN key_hash,
+    ADD COLUMN username          text NOT NULL,   -- as typed; unique ignoring case
+    ADD COLUMN email             text NOT NULL,   -- as typed; unique ignoring case
+    ADD COLUMN password_hash     text NOT NULL,   -- scrypt; see passwords.ts
+    ADD COLUMN email_verified_at timestamptz;     -- null until the confirmation link is opened
+  CREATE UNIQUE INDEX owners_username ON owners (lower(username));
+  CREATE UNIQUE INDEX owners_email ON owners (lower(email));
+
+  -- One row per logged-in browser. Only the token's SHA-256 is stored.
+  CREATE TABLE sessions (
+    token_hash   bytea PRIMARY KEY,
+    owner_id     uuid NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX sessions_owner ON sessions (owner_id);
+
+  -- The tokens in emailed links. Each works once, until it expires.
+  CREATE TABLE email_tokens (
+    token_hash bytea PRIMARY KEY,
+    owner_id   uuid NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+    purpose    text NOT NULL CHECK (purpose IN ('verify', 'reset')),
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX email_tokens_owner ON email_tokens (owner_id);
+  `,
 ];
 
 /** How many migrations have run on this database. */
@@ -132,9 +167,12 @@ async function schemaVersion(client: pg.PoolClient): Promise<number> {
   return result.rows[0]?.version ?? 0;
 }
 
-/** Runs the migrations this database hasn't had yet. */
-export async function migrate(pool: pg.Pool): Promise<void> {
-  for (const [index, sql] of MIGRATIONS.entries()) {
+/**
+ * Runs the migrations this database hasn't had yet, up to `targetVersion`
+ * (all of them unless a test wants an older database).
+ */
+export async function migrate(pool: pg.Pool, targetVersion = MIGRATIONS.length): Promise<void> {
+  for (const [index, sql] of MIGRATIONS.slice(0, targetVersion).entries()) {
     const version = index + 1;
     await inTransaction(pool, async (client) => {
       await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK]);
