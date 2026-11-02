@@ -1,5 +1,6 @@
 /* ---------------------------------------------------------------------------
-   Tutorial pop-ups: a big red circle and arrow pointing at a button, and a card
+   Tutorial pop-ups: a big red circle round a button, a card, and more circles and
+   arrows drawn round it over time
    --------------------------------------------------------------------------- */
 
 .tutorial-marks {
@@ -12,6 +13,25 @@
   overflow: visible;
 }
 
+/* Each stroke is drawn in like a marker: the circle, then the arrow's shaft, then its head. Times count from
+   when the mark appears; later marks appear later (see `extraMarkTime`). */
+.tutorial-draw {
+  stroke-dasharray: 1 1;
+  animation: tutorial-draw 0.45s ease-in-out both;
+}
+
+@keyframes tutorial-draw {
+  from {
+    stroke-dashoffset: 1;
+    /* Hidden only while waiting, so the round end of an undrawn line doesn't show as a dot. */
+    visibility: hidden;
+  }
+  to {
+    stroke-dashoffset: 0;
+    visibility: visible;
+  }
+}
+
 .tutorial-circle ellipse {
   fill: none;
   stroke: var(--tutorial-red);
@@ -21,44 +41,37 @@
 .tutorial-circle .tutorial-circle-second {
   stroke-width: 3;
   opacity: 0.6;
+  animation-delay: 0.3s;
 }
 
-.tutorial-arrow {
-  animation: tutorial-bounce 0.7s ease-in-out infinite alternate;
-}
-
-.tutorial-arrow line {
-  stroke-linecap: round;
-}
-
-.tutorial-arrow-outline {
-  stroke: var(--tutorial-red-dark);
-  stroke-width: 30;
-}
-
-.tutorial-arrow-shaft {
+.tutorial-arrow path {
+  fill: none;
   stroke: var(--tutorial-red);
-  stroke-width: 22;
+  stroke-width: 6;
+  stroke-linecap: round;
+  animation-delay: 0.45s;
+  animation-duration: 0.35s;
 }
 
-.tutorial-arrow-head {
+.tutorial-arrow polygon {
   fill: var(--tutorial-red);
-  stroke: var(--tutorial-red-dark);
-  stroke-width: 4;
-  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: tutorial-pop 0.15s ease-out 0.8s both;
 }
 
-@keyframes tutorial-bounce {
+@keyframes tutorial-pop {
   from {
-    transform: translateX(-16px);
+    transform: scale(0);
   }
   to {
-    transform: translateX(0);
+    transform: scale(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tutorial-arrow {
+  .tutorial-draw,
+  .tutorial-arrow polygon {
     animation: none;
   }
 }

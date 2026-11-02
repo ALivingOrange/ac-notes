@@ -1,7 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ShortcutSettings } from '../../lib/shortcuts';
-import { calloutLayout, INTRO_STEPS, nextTip, type Box, type TutorialState } from '../../lib/tutorial';
+import {
+  ARROW_HEAD,
+  arrowShape,
+  calloutLayout,
+  extraMarks,
+  extraMarkTime,
+  INTRO_STEPS,
+  MAX_EXTRA_MARKS,
+  nextTip,
+  type ArrowPlace,
+  type Box,
+  type Ellipse,
+  type TutorialState,
+} from '../../lib/tutorial';
 
 interface TutorialProps {
   state: TutorialState;
@@ -106,11 +119,15 @@ interface CalloutProps {
 /** Until the card has been measured. */
 const DEFAULT_CARD_SIZE = { width: 300, height: 160 };
 
-/** A big red circle around the target, a big red arrow pointing at it, and the card. */
+/**
+ * A big red circle around the target and the card next to it. The circle is drawn in like a marker, and more
+ * circles and arrows keep being drawn around the target, each after a longer wait.
+ */
 function Callout({ target, viewport, title, text, buttons }: CalloutProps) {
   const titleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardSize, setCardSize] = useState(DEFAULT_CARD_SIZE);
+  const extraCount = useExtraMarkCount();
 
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -125,12 +142,21 @@ function Callout({ target, viewport, title, text, buttons }: CalloutProps) {
     ? { left: layout.card.left, top: layout.card.top }
     : { left: (viewport.width - cardSize.width) / 2, top: (viewport.height - cardSize.height) / 2 };
 
+  const extras = layout
+    ? extraMarks(layout, extraCount, viewport).map((mark, index) => (
+        <g key={index}>
+          <Circle {...mark.circle} tilt={mark.tilt} />
+          {mark.arrow && <Arrow {...mark.arrow} />}
+        </g>
+      ))
+    : [];
+
   return (
     <div className="tutorial">
       {layout && (
         <svg className="tutorial-marks" aria-hidden="true">
-          <Circle {...layout.circle} />
-          <Arrow {...layout.arrow} />
+          {extras}
+          <Circle {...layout.circle} tilt={-4} />
         </svg>
       )}
       <div ref={cardRef} className="tutorial-card" style={cardStyle} role="dialog" aria-labelledby={titleId}>
@@ -142,35 +168,51 @@ function Callout({ target, viewport, title, text, buttons }: CalloutProps) {
   );
 }
 
+/** How many extra marks to draw: one more at each `extraMarkTime`, counted from when the callout appeared. */
+function useExtraMarkCount(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (count >= MAX_EXTRA_MARKS) return;
+    const wait = extraMarkTime(count + 1) - extraMarkTime(count);
+    const timer = setTimeout(() => setCount(count + 1), wait);
+    return () => clearTimeout(timer);
+  }, [count]);
+  return count;
+}
+
 /** Two slightly crooked ellipses, like a circle drawn with a marker. */
-function Circle({ cx, cy, rx, ry }: { cx: number; cy: number; rx: number; ry: number }) {
+function Circle({ cx, cy, rx, ry, tilt }: Ellipse & { tilt: number }) {
   return (
     <g className="tutorial-circle">
-      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} transform={`rotate(-4 ${cx} ${cy})`} />
       <ellipse
-        className="tutorial-circle-second"
+        className="tutorial-draw"
+        pathLength={1}
+        cx={cx}
+        cy={cy}
+        rx={rx}
+        ry={ry}
+        transform={`rotate(${tilt} ${cx} ${cy})`}
+      />
+      <ellipse
+        className="tutorial-draw tutorial-circle-second"
+        pathLength={1}
         cx={cx + 2}
         cy={cy - 1}
         rx={rx + 5}
         ry={ry + 3}
-        transform={`rotate(3 ${cx} ${cy})`}
+        transform={`rotate(${tilt + 7} ${cx} ${cy})`}
       />
     </g>
   );
 }
 
 /** Drawn pointing along +x with its tip at the origin, then turned into place. */
-function Arrow({ tailX, tailY, headX, headY }: { tailX: number; tailY: number; headX: number; headY: number }) {
-  const length = Math.hypot(headX - tailX, headY - tailY);
-  const angle = (Math.atan2(headY - tailY, headX - tailX) * 180) / Math.PI;
+function Arrow(place: ArrowPlace) {
+  const { headX, headY, angle, shaft } = arrowShape(place);
   return (
-    <g transform={`translate(${headX} ${headY}) rotate(${angle})`}>
-      {/* The inner group bounces along the arrow's own direction. */}
-      <g className="tutorial-arrow">
-        <line className="tutorial-arrow-outline" x1={-length} y1={0} x2={-50} y2={0} />
-        <line className="tutorial-arrow-shaft" x1={-length} y1={0} x2={-50} y2={0} />
-        <polygon className="tutorial-arrow-head" points="0,0 -64,-44 -52,0 -64,44" />
-      </g>
+    <g className="tutorial-arrow" transform={`translate(${headX} ${headY}) rotate(${angle})`}>
+      <path className="tutorial-draw" pathLength={1} d={shaft} />
+      <polygon points={ARROW_HEAD} />
     </g>
   );
 }

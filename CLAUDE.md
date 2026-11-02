@@ -105,9 +105,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (see Map navigation). Off, scrolling only zooms.
 
 ## Tutorial
-- Pop-ups that point at real buttons with a big red circle and arrow (`src/components/tutorial/Tutorial.tsx`;
-  steps, order, and layout in `src/lib/tutorial.ts`). First visit: three intro pages (New note, Search, New map) with
-  Skip. After that, a tip shows the first time its element is on screen, one at a time in `TIPS` order; "Got it"
+- Pop-ups that point at real buttons with a big red circle (`src/components/tutorial/Tutorial.tsx`; steps, order,
+  and layout in `src/lib/tutorial.ts`). Marks are drawn in like a marker, and more circles and small arcing arrows
+  (each shaft part of a circle) keep being drawn round the target, each wait 1.5× the last (`extraMarks`, placed
+  without randomness, never two arrows from one direction). First visit: three intro pages (New note, Search, New
+  map) with Skip. After that, a tip shows the first time its element is on screen, one at a time in `TIPS` order; "Got it"
   marks it seen, "No more tips" turns them off. Elements are marked `data-tour="<target>"`; one that is off screen or
   covered doesn't count. While a dialog is open only elements inside it count, and the tip is rendered inside the
   dialog (modal dialogs are in the top layer). The drawing tools get a "Quick drafts only" tip: drafting is for
