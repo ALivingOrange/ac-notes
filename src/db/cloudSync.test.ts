@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lastBackupTime, loadSession, saveBackupTime, saveSession } from '../lib/cloudSettings';
-import { preferenceStorageKey } from '../lib/preferences';
 import { backupFromZip, exportCampaign, readCampaignBackup } from './backup';
 import { createCampaign, deleteCampaign, getCampaign, renameCampaign } from './campaigns';
 import {
@@ -266,16 +265,6 @@ describe('backup times', () => {
 
     saveBackupTime('a', '2026-10-14T09:30:00.000Z');
     saveSession(undefined);
-    expect(lastBackupTime('a')).toBeUndefined();
-  });
-
-  it('are cleared with a backup key from before accounts', () => {
-    localStorage.setItem(preferenceStorageKey('backupKey'), '7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
-    localStorage.setItem(preferenceStorageKey('backupKeySaved'), 'true');
-    saveBackupTime('a', '2026-10-14T09:30:00.000Z');
-    expect(loadSession()).toBeUndefined();
-    expect(localStorage.getItem(preferenceStorageKey('backupKey'))).toBeNull();
-    expect(localStorage.getItem(preferenceStorageKey('backupKeySaved'))).toBeNull();
     expect(lastBackupTime('a')).toBeUndefined();
   });
 });

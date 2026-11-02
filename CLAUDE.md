@@ -163,8 +163,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (1 h) and always answers 202. Links work once; reset also confirms the email and logs out other sessions, as does
   changing the password (except the current one). The link pages (`EmailLinkPages.tsx`) send nothing until a button.
 - The app keeps the session `{ token, username, emailVerified }` in localStorage (`src/lib/cloudSettings.ts`, with
-  per-campaign last backup times, cleared on logout or another account); a 401 forgets it. Old key preferences are
-  removed on load.
+  per-campaign last backup times, cleared on logout or another account); a 401 forgets it.
 - Tables (`server/src/migrate.ts`): owners (the accounts), sessions, email_tokens, campaigns, notes, maps, pins,
   images. Record columns mirror the data model plus `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an

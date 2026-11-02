@@ -10,8 +10,6 @@ import { loadPreference, savePreference } from './preferences';
 
 const SESSION_PREFERENCE = 'backupSession';
 const TIMES_PREFERENCE = 'backupTimes';
-/** Left by versions of the app that used backup keys, which no longer work. */
-const OLD_PREFERENCES = ['backupKey', 'backupKeySaved'];
 
 /** This browser's login to the backup server. */
 export interface CloudSession {
@@ -34,11 +32,6 @@ export function syncServerUrl(): string | undefined {
 
 /** This browser's login, or undefined if it isn't logged in. */
 export function loadSession(): CloudSession | undefined {
-  if (OLD_PREFERENCES.some((key) => loadPreference(key) !== undefined)) {
-    // A backup key from before accounts: its backups were deleted, so it and its times go.
-    for (const key of OLD_PREFERENCES) savePreference(key, undefined);
-    savePreference(TIMES_PREFERENCE, undefined);
-  }
   try {
     const session: unknown = JSON.parse(loadPreference(SESSION_PREFERENCE) ?? 'null');
     if (
