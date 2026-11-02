@@ -4,7 +4,8 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { ConfigError, readConfig, type Config } from './config.js';
-import { createPool } from './db.js';
+import { createPool, sweepOrphans } from './db.js';
+import { createR2Store } from './imageStore.js';
 import { migrate } from './migrate.js';
 
 /** The settings, or exits with a message saying which one is wrong. */
@@ -21,10 +22,21 @@ function loadConfig(): Config {
 const config = loadConfig();
 const pool = createPool(config.databaseUrl);
 await migrate(pool);
+const imageStore = config.r2 && createR2Store(config.r2);
 
-const app = createApp({ pool, clientOrigins: config.clientOrigins, limits: config.limits });
+if (imageStore) {
+  // Render's free plan restarts the server often, so a sweep on each start is enough. Not awaited: the
+  // server can answer requests meanwhile.
+  void sweepOrphans(pool, imageStore).then(
+    (count) => count > 0 && console.log(`Deleted ${count} unused images from R2.`),
+    (error: unknown) => console.error('Could not sweep unused images from R2:', error),
+  );
+}
+
+const app = createApp({ pool, imageStore, clientOrigins: config.clientOrigins, limits: config.limits });
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
-  console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}`);
+  const images = imageStore ? `R2 bucket ${config.r2?.bucket}` : 'Postgres';
+  console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}; images in ${images}`);
 });
 
 // Render sends SIGTERM before it stops or replaces the server.

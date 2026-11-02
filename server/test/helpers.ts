@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { createApp, type Limits } from '../src/app.js';
 import type { CampaignBackup } from '../src/backupFormat.js';
 import { createPool } from '../src/db.js';
+import type { ImageStore } from '../src/imageStore.js';
 import { migrate } from '../src/migrate.js';
 
 export const ORIGIN = 'http://app.test';
@@ -138,8 +139,8 @@ export function useTestApp() {
   const clock = { now: 0 };
 
   /** An app on the test database; `limits` makes some of them small enough to test. */
-  function makeApp(limits?: Partial<Limits>) {
-    return createApp({ pool, clientOrigins: [ORIGIN], limits, now: () => clock.now });
+  function makeApp(limits?: Partial<Limits>, imageStore?: ImageStore) {
+    return createApp({ pool, imageStore, clientOrigins: [ORIGIN], limits, now: () => clock.now });
   }
   const app = makeApp();
 

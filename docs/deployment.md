@@ -1,6 +1,7 @@
 # Deployment
 
-The app is static files on Vercel; the online backup server runs on Render, with its Postgres database on Neon.
+The app is static files on Vercel; the online backup server runs on Render, with its Postgres database on Neon
+and, optionally, its map images in a Cloudflare R2 bucket.
 See [development.md](development.md) for the environment variables.
 
 ## Continuous integration and deployment
@@ -31,6 +32,22 @@ All three services have free plans; choose the free one at every step (for Rende
 5. **Smoke test.** Add the sample campaign and press **Back up “…” online**. Copy the link for another computer,
    open it in another browser, use the key, press **Show my online backups**, and restore. Check that the maps, pins,
    and links came back. Also check that the app still installs and works offline.
+
+## Keeping images in R2 (optional)
+
+Neon's free plan holds 0.5 GB, and map images take up most of a backup. With an R2 bucket (free up to 10 GB), the
+images go there and Postgres keeps only the records; the server-wide cap rises from 400 MB to 8000 MB.
+
+1. In the Cloudflare dashboard, open **R2**, and create a bucket (e.g. `ac-notes-images`). Leave public access off:
+   only the server reads it.
+2. Under **R2 → Manage API tokens**, create a token with **Object Read & Write**, limited to that bucket. Note the
+   access key id, the secret, and the account id (shown on the R2 overview page).
+3. In Render, set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET`, and redeploy. The log
+   line on start says `images in R2 bucket …`.
+
+Backups made before keep their images in Postgres until they are backed up again. Once images are in R2, keep the
+settings: a server without them can't read those backups. On each start the server deletes objects in the bucket that
+no backup uses (left by an upload that was cut off), if they are more than an hour old.
 
 Render's free server sleeps after about 15 minutes without requests, so the first request after that takes up to a
 minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them

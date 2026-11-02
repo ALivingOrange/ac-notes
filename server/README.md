@@ -1,6 +1,6 @@
 # AC Notes online backup server
 
-Keeps copies of whole campaigns in Postgres, so a campaign can be restored in another browser or after a browser's
+Keeps copies of whole campaigns in Postgres (with the map images optionally in a Cloudflare R2 bucket), so a campaign can be restored in another browser or after a browser's
 data is cleared. The app stays offline-first: it only talks to this server when the user presses a button in the
 Online backup section of the Campaigns & backups page, such as **Back up online** or **Restore**.
 
@@ -15,7 +15,8 @@ How to run it locally, the environment variables, and how it's deployed are in [
 | `src/config.ts` | Reads and checks the environment variables. |
 | `src/app.ts` | The routes (Hono), backup key checks, CORS, the key rate limit, and the upload size limit. |
 | `src/backupKey.ts` | Makes, normalizes, formats, and hashes backup keys. |
-| `src/db.ts` | Every database query (the repository layer), including the storage quotas. |
+| `src/db.ts` | Every database query (the repository layer), including the storage quotas, and the order of image store steps. |
+| `src/imageStore.ts` | Where images go when R2 is set up: the R2 store (S3 API, signed with `aws4fetch`), and an in-memory one for tests. |
 | `src/migrate.ts` | The tables, as numbered migrations. Safe to run again; runs on every start. |
 | `src/backupFormat.ts` | Reads, checks, and writes the backup zip, compatibly with the app's `src/db/backup.ts`. |
 | `test/` | Vitest tests. `api.test.ts` runs against a real Postgres (`TEST_DATABASE_URL`). |
@@ -34,7 +35,8 @@ and sends it as `Authorization: Bearer <key>`.
 - Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another key's
   campaign is simply "not found".
 - Anyone can make a key, so the server limits how much they can store: 100 MB per key, 400 MB for the whole server
-  (under Neon's free 0.5 GB), and 60 new keys per hour for everyone together. See `.env.example` to change them.
+  (under Neon's free 0.5 GB; 8000 MB with images in R2), and 60 new keys per hour for everyone together. See
+  `.env.example` to change them.
 
 ## API
 
@@ -67,6 +69,24 @@ A PUT replaces everything the key stored for that campaign, in one transaction. 
 server runs the newer entries of `MIGRATIONS` in order, each in its own transaction under an advisory lock (so two
 servers starting at once take turns). Migration 1 dropped the tables of the shared-token version, which had no
 owners. **Later migrations must `ALTER` tables, never drop them, and a deployed migration is never edited.**
+
+## Images in R2
+
+With the `R2_*` settings, map images go to an R2 bucket and each `images` row holds the object's name (`object_key`)
+instead of its bytes (migration 4; a CHECK says exactly one of the two is set). Without them, nothing changes. R2
+can't be part of a Postgres transaction, so the steps are ordered so that a failure leaves at worst unused objects,
+never a backup with missing images:
+
+- **PUT**: check the quota, upload the images as `<owner>/<campaign>/<upload id>/<image id>` (a fresh upload id each
+  time, so nothing is overwritten), then run the usual transaction. After it commits, the replaced copy's objects are
+  deleted; if anything failed, the new ones are deleted instead.
+- **GET**: read the rows in one snapshot, then fetch the objects. If an upload replaced the campaign in between (an
+  object is gone), read again.
+- **DELETE** (campaign or key): under the owner's lock, note the objects, delete the rows, then the objects.
+- A failed object delete is only logged. `sweepOrphans` runs on each start and deletes objects that no row names and
+  that are over an hour old.
+
+Rows from before keep their bytes, and are read as before, until their campaign is backed up again.
 
 ## The backup zip
 

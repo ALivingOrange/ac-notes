@@ -448,7 +448,7 @@ describe('migrations', () => {
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(3);
+    expect(SCHEMA_VERSION).toBe(4);
     expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
     const columns = await pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'notes' AND column_name = 'owner_id'",
@@ -461,8 +461,10 @@ describe('migrations', () => {
 
   it('adds the ignore scroll zoom flag to pins stored before it', async () => {
     await put(sampleId, sampleCampaignZip());
-    // Back to version 2, which had no such column.
+    // Back to version 2, which had no such column (and no R2 images).
     await pool.query('ALTER TABLE pins DROP COLUMN ignore_scroll_zoom');
+    await pool.query(`ALTER TABLE images DROP CONSTRAINT images_bytes_or_object_key, DROP COLUMN object_key,
+      ALTER COLUMN bytes SET NOT NULL`);
     await pool.query('UPDATE schema_version SET version = 2');
 
     await migrate(pool);

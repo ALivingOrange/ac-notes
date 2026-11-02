@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LIMITS } from '../src/app.js';
-import { readConfig } from '../src/config.js';
+import { R2_TOTAL_QUOTA_BYTES, readConfig } from '../src/config.js';
 
 const valid = {
   DATABASE_URL: 'postgres://localhost/ac_notes',
@@ -37,6 +37,26 @@ describe('readConfig', () => {
   it('reads optional limits', () => {
     const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', KEYS_PER_HOUR: '5' });
     expect(config.limits).toEqual({ ownerQuotaBytes: 20 * MB, totalQuotaBytes: 0.5 * MB, keysPerHour: 5 });
+  });
+
+  it('reads the R2 settings, which raise the server-wide cap', () => {
+    const r2 = {
+      R2_ACCOUNT_ID: 'acct',
+      R2_ACCESS_KEY_ID: 'AKID',
+      R2_SECRET_ACCESS_KEY: ' secret ',
+      R2_BUCKET: 'ac-notes-images',
+    };
+    const config = readConfig({ ...valid, ...r2 });
+    expect(config.r2).toEqual({ accountId: 'acct', accessKeyId: 'AKID', secretAccessKey: 'secret', bucket: 'ac-notes-images' });
+    expect(config.limits.totalQuotaBytes).toBe(R2_TOTAL_QUOTA_BYTES);
+    expect(readConfig({ ...valid, ...r2, TOTAL_QUOTA_MB: '50' }).limits.totalQuotaBytes).toBe(50 * MB);
+    expect(readConfig(valid)).not.toHaveProperty('r2');
+  });
+
+  it('refuses some R2 settings without the others', () => {
+    expect(() => readConfig({ ...valid, R2_BUCKET: 'images', R2_ACCOUNT_ID: 'acct' })).toThrow(
+      'To keep images in R2, also set R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (or unset all R2_ settings).',
+    );
   });
 
   it('refuses bad ports and limits', () => {

@@ -124,6 +124,16 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pins ADD COLUMN ignore_scroll_zoom boolean NOT NULL DEFAULT false;
   `,
+
+  // 4: images kept in R2 (imageStore.ts) instead of here. Each image row then
+  // holds the object's name instead of the bytes; rows from before keep their
+  // bytes until their campaign is backed up again.
+  `
+  ALTER TABLE images
+    ALTER COLUMN bytes DROP NOT NULL,
+    ADD COLUMN object_key text UNIQUE,
+    ADD CONSTRAINT images_bytes_or_object_key CHECK ((bytes IS NULL) <> (object_key IS NULL));
+  `,
 ];
 
 /** How many migrations have run on this database. */

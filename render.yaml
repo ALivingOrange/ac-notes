@@ -24,3 +24,12 @@ services:
         sync: false
       - key: CLIENT_ORIGIN # The app's URL on Vercel, e.g. https://ac-notes.vercel.app
         sync: false
+      # Optional: keep map images in Cloudflare R2 (all four, or leave all empty). See docs/deployment.md.
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false

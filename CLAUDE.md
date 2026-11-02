@@ -156,23 +156,30 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   stores only its SHA-256 hash (`owners.key_hash`). Lost keys can't be recovered. Another computer uses a key by
   pasting it or opening `#/backup-key/<key>` (`BackupKeyPage`). `normalizeBackupKey`/`formatBackupKey` exist in
   `server/src/backupKey.ts` and `src/lib/backupKey.ts`; keep them identical (a test compares them).
+- Images in R2 (optional; `server/src/imageStore.ts`, S3 API signed with `aws4fetch`): with the `R2_*` settings,
+  an `images` row holds `object_key` instead of `bytes` (exactly one is set). Objects are
+  `<owner>/<campaign>/<upload id>/<image id>`, a fresh upload id per PUT. Order, since R2 isn't transactional:
+  upload objects → transaction → delete the replaced ones (on failure, delete the new ones). Deletes note the objects
+  under the owner's lock and remove them after commit. Failed object deletes are logged; `sweepOrphans` (on start)
+  removes objects no row names that are over an hour old. Rows with `bytes` still read; they move on the next PUT.
 - Tables (`server/src/migrate.ts`): owners, campaigns, notes, maps, pins, images. Columns mirror the data model plus
   `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
   owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
   transaction under an advisory lock, run on startup. Later migrations ALTER, never drop; never edit a deployed one.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
-- Quotas: 100 MB per owner (413) and 400 MB for the server (507), checked under a per-owner advisory lock; at most
+- Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), checked under a per-owner advisory lock; at most
   60 new keys per hour, one global in-memory sliding window (not per IP).
 - API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
   `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known key (else 401).
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
   is unzipped (`MAX_UNZIPPED_BYTES`).
-- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`;
+- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`,
+  `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).
 - Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
-  Neon. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
+  Neon, images optionally on Cloudflare R2. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
   (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: `docs/deployment.md`.
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
 

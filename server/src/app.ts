@@ -37,6 +37,7 @@ import {
   ServerFullError,
   type StorageLimits,
 } from './db.js';
+import type { ImageStore } from './imageStore.js';
 
 /** Largest backup the server accepts. Map images make up most of a backup. */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -60,6 +61,8 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export interface AppOptions {
   pool: pg.Pool;
+  /** Where map images are kept (R2). Without one, they are kept in Postgres. */
+  imageStore?: ImageStore;
   /** Origins the app is served from, e.g. "https://ac-notes.vercel.app". Browsers block the rest. */
   clientOrigins: string[];
   /** Defaults to DEFAULT_LIMITS. */
@@ -97,7 +100,13 @@ function slidingWindow(limit: number, windowMs: number, now: () => number): () =
   };
 }
 
-export function createApp({ pool, clientOrigins, limits: limitOptions, now = Date.now }: AppOptions): Hono<Env> {
+export function createApp({
+  pool,
+  imageStore,
+  clientOrigins,
+  limits: limitOptions,
+  now = Date.now,
+}: AppOptions): Hono<Env> {
   const limits: Limits = { ...DEFAULT_LIMITS, ...limitOptions };
   const tryMakeKey = slidingWindow(limits.keysPerHour, HOUR_MS, now);
   const app = new Hono<Env>();
@@ -143,7 +152,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
   });
 
   app.delete('/api/owners/me', async (c) => {
-    await deleteOwner(pool, c.var.ownerId);
+    await deleteOwner(pool, c.var.ownerId, imageStore);
     return c.body(null, 204);
   });
 
@@ -151,7 +160,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
 
   app.get('/api/campaigns/:id', async (c) => {
     const id = c.req.param('id');
-    const backup = isUuid(id) ? await getCampaignBackup(pool, c.var.ownerId, id) : undefined;
+    const backup = isUuid(id) ? await getCampaignBackup(pool, c.var.ownerId, id, imageStore) : undefined;
     if (!backup) return errorResponse(c, 404, NO_BACKUP);
     return c.body(new Uint8Array(backupToZip(backup)), 200, { 'Content-Type': 'application/zip' });
   });
@@ -176,7 +185,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
       if (backup.campaign.id !== id) return errorResponse(c, 400, 'This backup is of a different campaign. If this happened on accident, it’s kind of a big deal, please let the dev know.');
 
       try {
-        await saveCampaignBackup(pool, c.var.ownerId, backup, bytes.byteLength, limits);
+        await saveCampaignBackup(pool, c.var.ownerId, backup, bytes.byteLength, limits, imageStore);
       } catch (error) {
         if (error instanceof QuotaExceededError) return errorResponse(c, 413, error.message);
         if (error instanceof ServerFullError) return errorResponse(c, 507, error.message);
@@ -189,7 +198,7 @@ export function createApp({ pool, clientOrigins, limits: limitOptions, now = Dat
 
   app.delete('/api/campaigns/:id', async (c) => {
     const id = c.req.param('id');
-    const deleted = isUuid(id) && (await deleteCampaign(pool, c.var.ownerId, id));
+    const deleted = isUuid(id) && (await deleteCampaign(pool, c.var.ownerId, id, imageStore));
     if (!deleted) return errorResponse(c, 404, NO_BACKUP);
     return c.body(null, 204);
   });

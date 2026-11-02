@@ -2,11 +2,18 @@
 // for the schema changes in migrate.ts. The routes in app.ts only call these
 // functions. Every campaign belongs to an owner (a backup key), and every
 // campaign query is limited to one owner.
+//
+// Image bytes are kept in the images table, or, when the functions are given an
+// ImageStore (R2, see imageStore.ts), in the store, with the object's name in
+// the table. The store can't take part in a transaction, so the steps are
+// ordered so that a failure leaves at worst unused objects (which
+// sweepOrphans deletes), never a stored campaign with missing images.
 
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateType } from './backupFormat.js';
 import { formatBackupKey, generateBackupKey, hashBackupKey } from './backupKey.js';
+import { forEachLimited, imageObjectKey, MissingImageError, type ImageStore } from './imageStore.js';
 
 export function createPool(connectionString: string): pg.Pool {
   const pool = new pg.Pool({ connectionString });
@@ -151,8 +158,14 @@ export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<Own
 }
 
 /** Deletes an owner with all of their backups, so their key stops working. */
-export async function deleteOwner(pool: pg.Pool, ownerId: string): Promise<void> {
-  await pool.query('DELETE FROM owners WHERE id = $1', [ownerId]);
+export async function deleteOwner(pool: pg.Pool, ownerId: string, store?: ImageStore): Promise<void> {
+  const objectKeys = await inTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    const keys = await objectKeysWhere(client, 'owner_id = $1', [ownerId]);
+    await client.query('DELETE FROM owners WHERE id = $1', [ownerId]);
+    return keys;
+  });
+  if (store) await deleteQuietly(store, objectKeys);
 }
 
 // ---------------------------------------------------------------------------
@@ -254,7 +267,9 @@ interface PinRow {
 interface ImageRow {
   id: string;
   mime: string;
-  bytes: Buffer;
+  /** Null when the bytes are in the image store. */
+  bytes: Buffer | null;
+  object_key: string | null;
 }
 
 // Optional properties are left out when the column is null, as the app does.
@@ -313,8 +328,14 @@ function toPin(row: PinRow): Pin {
   return pin;
 }
 
-function toImage(row: ImageRow): Image {
-  return { id: row.id, type: row.mime, bytes: row.bytes };
+/** The image's bytes, from its row or from the store. */
+async function readImage(row: ImageRow, store: ImageStore | undefined): Promise<Image> {
+  if (row.bytes !== null) return { id: row.id, type: row.mime, bytes: row.bytes };
+  if (row.object_key === null) throw new Error(`The image ${row.id} has neither bytes nor an object.`);
+  if (!store) {
+    throw new Error('This backup’s images are in R2, but the server has no R2 settings (see R2_* in .env.example).');
+  }
+  return { id: row.id, type: row.mime, bytes: await store.get(row.object_key) };
 }
 
 /**
@@ -326,9 +347,26 @@ export async function getCampaignBackup(
   pool: pg.Pool,
   ownerId: string,
   id: string,
+  store?: ImageStore,
+): Promise<CampaignBackup | undefined> {
+  try {
+    return await readCampaignBackup(pool, ownerId, id, store);
+  } catch (error) {
+    // An upload that replaced this campaign after its rows were read deletes the images they name. Reading
+    // again finds the new copy.
+    if (!(error instanceof MissingImageError)) throw error;
+    return readCampaignBackup(pool, ownerId, id, store);
+  }
+}
+
+async function readCampaignBackup(
+  pool: pg.Pool,
+  ownerId: string,
+  id: string,
+  store: ImageStore | undefined,
 ): Promise<CampaignBackup | undefined> {
   // One snapshot for all five queries, so an upload that happens meanwhile can't mix old and new rows.
-  return inTransaction(
+  const stored = await inTransaction(
     pool,
     async (client) => {
       const params = [ownerId, id];
@@ -353,7 +391,7 @@ export async function getCampaignBackup(
         params,
       );
       const images = await client.query<ImageRow>(
-        'SELECT id, mime, bytes FROM images WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id',
+        'SELECT id, mime, bytes, object_key FROM images WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id',
         params,
       );
       return {
@@ -362,11 +400,20 @@ export async function getCampaignBackup(
         notes: notes.rows.map(toNote),
         maps: maps.rows.map(toMap),
         pins: pins.rows.map(toPin),
-        images: images.rows.map(toImage),
+        imageRows: images.rows,
       };
     },
     'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',
   );
+  if (!stored) return undefined;
+
+  // The images are fetched after the transaction, so it isn't held open while the store answers.
+  const { imageRows, ...records } = stored;
+  const images: Image[] = new Array(imageRows.length);
+  await forEachLimited([...imageRows.entries()], async ([index, row]) => {
+    images[index] = await readImage(row, store);
+  });
+  return { ...records, images };
 }
 
 // ---------------------------------------------------------------------------
@@ -396,12 +443,66 @@ function parseDate(iso: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Makes the owner's uploads and deletes take turns, until the transaction ends. */
+async function lockOwner(client: pg.PoolClient, ownerId: string): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [ownerId]);
+}
+
+/**
+ * Throws a QuotaExceededError or a ServerFullError unless there is room for a
+ * backup of `sizeBytes`, not counting the copy of the campaign it replaces.
+ */
+async function checkRoom(
+  db: pg.Pool | pg.PoolClient,
+  ownerId: string,
+  campaignId: string,
+  sizeBytes: number,
+  limits: StorageLimits,
+): Promise<void> {
+  const usage = await db.query<{ owner_bytes: number; total_bytes: number }>(
+    `SELECT coalesce(sum(size_bytes) FILTER (WHERE owner_id = $1), 0)::double precision AS owner_bytes,
+            coalesce(sum(size_bytes), 0)::double precision AS total_bytes
+     FROM campaigns
+     WHERE NOT (owner_id = $1 AND id = $2)`,
+    [ownerId, campaignId],
+  );
+  const { owner_bytes: ownerBytes = 0, total_bytes: totalBytes = 0 } = usage.rows[0] ?? {};
+  if (ownerBytes + sizeBytes > limits.ownerQuotaBytes) throw new QuotaExceededError(limits.ownerQuotaBytes);
+  if (totalBytes + sizeBytes > limits.totalQuotaBytes) throw new ServerFullError();
+}
+
+/** The store objects named by the image rows that match `where` (in the images table's columns). */
+async function objectKeysWhere(client: pg.PoolClient, where: string, params: unknown[]): Promise<string[]> {
+  const result = await client.query<{ object_key: string }>(
+    `SELECT object_key FROM images WHERE ${where} AND object_key IS NOT NULL`,
+    params,
+  );
+  return result.rows.map((row) => row.object_key);
+}
+
+/**
+ * Deletes objects that nothing uses any more. If that fails, the backup is
+ * still fine, so the error is only logged: sweepOrphans deletes them later.
+ */
+async function deleteQuietly(store: ImageStore, keys: string[]): Promise<void> {
+  try {
+    await store.delete(keys);
+  } catch (error) {
+    console.error('Could not delete unused images from storage (the next sweep will):', error);
+  }
+}
+
 /**
  * Stores a backup for its owner, replacing everything they stored for that
  * campaign before. All or nothing: if any part fails, the old copy stays as it
  * was. Throws a QuotaExceededError or a ServerFullError if there is no room
  * for it, and a RecordsTakenError if a record's id belongs to another of the
  * owner's campaigns.
+ *
+ * With a store, the images are uploaded first, under names no row uses yet;
+ * the transaction then points the rows at them, and after it commits the old
+ * copy's objects are deleted. If anything fails, the new objects are deleted
+ * instead.
  */
 export async function saveCampaignBackup(
   pool: pg.Pool,
@@ -409,26 +510,35 @@ export async function saveCampaignBackup(
   backup: CampaignBackup,
   sizeBytes: number,
   limits: StorageLimits,
+  store?: ImageStore,
 ): Promise<void> {
   const { campaign } = backup;
+  const uploadId = randomUUID();
+  /** Each image with the name of its object, or null if its bytes go in the table. */
+  const images = backup.images.map((image) => ({
+    image,
+    objectKey: store ? imageObjectKey(ownerId, campaign.id, uploadId, image.id) : null,
+  }));
+  const newKeys = images.flatMap(({ objectKey }) => (objectKey === null ? [] : [objectKey]));
+
+  let replacedKeys: string[];
   try {
-    await inTransaction(pool, async (client) => {
+    if (store) {
+      // Checked again in the transaction; this only saves uploading images that won't fit.
+      await checkRoom(pool, ownerId, campaign.id, sizeBytes, limits);
+      await forEachLimited(images, async ({ image, objectKey }) => {
+        if (objectKey !== null) await store.put(objectKey, image.bytes, image.type);
+      });
+    }
+    replacedKeys = await inTransaction(pool, async (client) => {
       // One owner's uploads take turns, so two of them can't both pass the quota check below. (Two
       // owners uploading at once could together go a little over the server-wide cap; it leaves room
       // under the database's real limit for that.)
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [ownerId]);
+      await lockOwner(client, ownerId);
+      await checkRoom(client, ownerId, campaign.id, sizeBytes, limits);
 
-      // What is stored already, not counting the copy of this campaign that is being replaced.
-      const usage = await client.query<{ owner_bytes: number; total_bytes: number }>(
-        `SELECT coalesce(sum(size_bytes) FILTER (WHERE owner_id = $1), 0)::double precision AS owner_bytes,
-                coalesce(sum(size_bytes), 0)::double precision AS total_bytes
-         FROM campaigns
-         WHERE NOT (owner_id = $1 AND id = $2)`,
-        [ownerId, campaign.id],
-      );
-      const { owner_bytes: ownerBytes = 0, total_bytes: totalBytes = 0 } = usage.rows[0] ?? {};
-      if (ownerBytes + sizeBytes > limits.ownerQuotaBytes) throw new QuotaExceededError(limits.ownerQuotaBytes);
-      if (totalBytes + sizeBytes > limits.totalQuotaBytes) throw new ServerFullError();
+      // The objects of the copy being replaced, to delete once this commits.
+      const oldKeys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, campaign.id]);
 
       // Its notes, maps, pins, and images go with it (ON DELETE CASCADE).
       await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, campaign.id]);
@@ -498,22 +608,56 @@ export async function saveCampaignBackup(
         ]),
       );
       // Images can be large, so each one gets its own query.
-      for (const image of backup.images) {
+      for (const { image, objectKey } of images) {
         await client.query(
-          'INSERT INTO images (owner_id, id, campaign_id, mime, bytes) VALUES ($1, $2, $3, $4, $5)',
-          [ownerId, image.id, campaign.id, image.type, image.bytes],
+          'INSERT INTO images (owner_id, id, campaign_id, mime, bytes, object_key) VALUES ($1, $2, $3, $4, $5, $6)',
+          [ownerId, image.id, campaign.id, image.type, objectKey === null ? image.bytes : null, objectKey],
         );
       }
       await client.query('UPDATE owners SET last_used_at = now() WHERE id = $1', [ownerId]);
+      return oldKeys;
     });
   } catch (error) {
+    if (store) await deleteQuietly(store, newKeys);
     if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) throw new RecordsTakenError();
     throw error;
   }
+  if (store) await deleteQuietly(store, replacedKeys);
 }
 
 /** Deletes one of the owner's campaigns and everything stored with it. False if they had no such campaign. */
-export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string): Promise<boolean> {
-  const result = await pool.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);
-  return (result.rowCount ?? 0) > 0;
+export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string, store?: ImageStore): Promise<boolean> {
+  const objectKeys = await inTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    const keys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, id]);
+    const result = await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);
+    return (result.rowCount ?? 0) > 0 ? keys : undefined;
+  });
+  if (objectKeys === undefined) return false;
+  if (store) await deleteQuietly(store, objectKeys);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Cleaning up the image store
+// ---------------------------------------------------------------------------
+
+/** Objects younger than this are never swept, so an upload in progress keeps its images. */
+export const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * Deletes the store's objects that no image row names, such as those left by
+ * a server that stopped in the middle of an upload. Returns how many it deleted.
+ */
+export async function sweepOrphans(pool: pg.Pool, store: ImageStore, now = new Date()): Promise<number> {
+  // The listing comes first, so any object in it whose row isn't in the query below yet belongs to an
+  // upload still in progress, and is too young to sweep.
+  const objects = await store.list();
+  const result = await pool.query<{ object_key: string }>('SELECT object_key FROM images WHERE object_key IS NOT NULL');
+  const used = new Set(result.rows.map((row) => row.object_key));
+  const orphans = objects
+    .filter(({ key, uploadedAt }) => !used.has(key) && now.getTime() - uploadedAt.getTime() >= ORPHAN_MIN_AGE_MS)
+    .map(({ key }) => key);
+  await store.delete(orphans);
+  return orphans.length;
 }
