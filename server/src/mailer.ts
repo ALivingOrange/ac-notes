@@ -1,7 +1,9 @@
 // Sends the server's emails: confirming an address and resetting a password.
-// In production they go through Brevo (brevo.com), whose free plan sends 300
-// a day from one address you have verified with them. Without an API key,
-// emails are printed to the console instead, which is enough to develop with.
+// In production they go through the email relay (server/email-relay/Code.gs),
+// a Google Apps Script web app that sends them from a Gmail account. (Render's
+// free plan blocks SMTP, so the server can't talk to Gmail's mail servers
+// directly.) Without a relay, emails are printed to the console instead, which
+// is enough to develop with.
 
 export interface Email {
   to: string;
@@ -15,24 +17,23 @@ export interface Mailer {
   send(email: Email): Promise<void>;
 }
 
-const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
-
-/** Sends through Brevo's API, from `from` (an address verified in Brevo). */
-export function brevoMailer(apiKey: string, from: string): Mailer {
+/** Sends through the Apps Script relay at `url`, which checks `secret`. */
+export function relayMailer(url: string, secret: string): Mailer {
   return {
     async send({ to, subject, text }) {
-      const response = await fetch(BREVO_URL, {
+      // Apps Script answers through a redirect, which fetch follows.
+      const response = await fetch(url, {
         method: 'POST',
-        headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          sender: { name: 'AC Notes', email: from },
-          to: [{ email: to }],
-          subject,
-          textContent: text,
-        }),
-        signal: AbortSignal.timeout(15_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret, to, subject, text }),
+        signal: AbortSignal.timeout(30_000),
       });
-      if (!response.ok) throw new Error(`Brevo answered ${response.status}: ${await response.text()}`);
+      const body: unknown = await response.json().catch(() => undefined);
+      // Apps Script answers 200 even when the script fails, so the body says whether it worked.
+      if (typeof body !== 'object' || body === null || !('ok' in body) || body.ok !== true) {
+        const reason = typeof body === 'object' && body !== null && 'error' in body ? String(body.error) : '';
+        throw new Error(`The email relay answered ${response.status}: ${reason || 'no answer it could read'}`);
+      }
     },
   };
 }

@@ -1,7 +1,7 @@
 # Deployment
 
 The app is static files on Vercel; the online backup server runs on Render, with its Postgres database on Neon, and
-sends its emails through Brevo.
+sends its emails through a Google Apps Script in a Gmail account.
 See [development.md](development.md) for the environment variables.
 
 ## Continuous integration and deployment
@@ -23,16 +23,26 @@ All four services have free plans; choose the free one at every step (for Render
 2. **Vercel (app).** Import the GitHub repository at [vercel.com](https://vercel.com). Vercel detects Vite; keep the
    root directory `/`, build command `npm run build`, and output directory `dist`. Deploy, then note the URL
    (e.g. `https://ac-notes.vercel.app`). The app works already, without its Online backup section.
-3. **Brevo (email).** Sign up at [brevo.com](https://www.brevo.com) (the free plan sends 300 emails a day). Under
-   **Senders, domains & dedicated IPs → Senders**, add the address the emails come from (e.g. a Gmail address made
-   for the project) and confirm it from its inbox. Under **SMTP & API → API keys**, create a key. Without a domain
-   of our own, some mail lands in spam; the app tells people to look there.
+3. **Email relay (Google Apps Script).** Render's free plan blocks SMTP, so emails go through a small script in a
+   Gmail account, which the server calls over HTTPS. Use a Gmail account made for the project: emails come from it.
+   1. Signed in to that account, open [script.google.com](https://script.google.com) and make a **New project**.
+      Replace its code with [server/email-relay/Code.gs](../server/email-relay/Code.gs).
+   2. Make a secret, e.g. `openssl rand -base64 32`. In **Project Settings → Script properties**, add `SECRET` with
+      that value.
+   3. **Deploy → New deployment**, type **Web app**, execute as **Me**, access **Anyone**. Allow the permissions it
+      asks for (Google warns that the app isn't verified: choose **Advanced → Go to … (unsafe)**; it is your own
+      script). Copy the web app URL (`https://script.google.com/macros/s/…/exec`).
+   4. After editing the script later, use **Deploy → Manage deployments → Edit → New version**, so the URL stays.
+
+   A free Gmail account's scripts may send 100 emails a day. Mail from a plain Gmail address may land in spam; the
+   app tells people to look there.
 4. **Render (server).** At [render.com](https://render.com), choose **New → Blueprint** and pick the repository.
    Render reads `render.yaml` and asks for `DATABASE_URL` (from step 1), `CLIENT_ORIGIN` (the Vercel URL from
-   step 2, no trailing slash), `BREVO_API_KEY`, and `EMAIL_FROM` (from step 3). The links in emails point at
+   step 2, no trailing slash), `EMAIL_RELAY_URL`, and `EMAIL_RELAY_SECRET` (from step 3). The links in emails point at
    `CLIENT_ORIGIN` (the first one, if there are several); set `APP_URL` to change that. When the deploy finishes,
    open `https://<service>.onrender.com/api/health`; it should say `{"ok":true}`. If the server's log says
-   "emails are printed here instead of sent", `BREVO_API_KEY` is missing.
+   "emails are printed here instead of sent", `EMAIL_RELAY_URL` is missing; if it says "The email relay answered
+   200: wrong secret", the two secrets differ.
 5. **Connect them.** In Vercel, add the environment variable `VITE_SYNC_URL` = the Render URL, then redeploy (Vite
    reads it at build time).
 6. **Smoke test.** On **Campaigns & backups**, create an account with an address you can read, and check that the

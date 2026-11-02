@@ -9,8 +9,8 @@ export interface Config {
   clientOrigins: string[];
   /** Where the app is, for the links in emails. */
   appUrl: string;
-  /** How to send email: through Brevo, or printed to the console if BREVO_API_KEY is unset. */
-  email: { brevoApiKey: string; from: string } | undefined;
+  /** How to send email: through the Apps Script relay, or printed to the console if EMAIL_RELAY_URL is unset. */
+  email: { relayUrl: string; relaySecret: string } | undefined;
   limits: Limits;
 }
 
@@ -50,10 +50,10 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   // The links in emails point at APP_URL, else at the first origin the app is served from.
   const appUrl = (env.APP_URL?.trim() || clientOrigins[0] || '').replace(/\/+$/, '');
 
-  const brevoApiKey = env.BREVO_API_KEY?.trim();
-  const from = env.EMAIL_FROM?.trim();
-  if (brevoApiKey && !from) throw new ConfigError('Set EMAIL_FROM to the sender address verified in Brevo.');
-  const email = brevoApiKey && from ? { brevoApiKey, from } : undefined;
+  const relayUrl = env.EMAIL_RELAY_URL?.trim();
+  const relaySecret = env.EMAIL_RELAY_SECRET?.trim();
+  if (relayUrl && !relaySecret) throw new ConfigError('Set EMAIL_RELAY_SECRET to the email relay’s SECRET.');
+  const email = relayUrl && relaySecret ? { relayUrl, relaySecret } : undefined;
 
   const limits: Limits = {
     ownerQuotaBytes: readPositive(env, 'OWNER_QUOTA_MB', DEFAULT_LIMITS.ownerQuotaBytes / MB) * MB,

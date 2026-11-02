@@ -123,7 +123,7 @@ describe('signing up', () => {
 
   it('still makes the account when the email can’t be sent', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const broken = makeApp(undefined, { mailer: { send: () => Promise.reject(new Error('Brevo is down')) } });
+    const broken = makeApp(undefined, { mailer: { send: () => Promise.reject(new Error('the relay is down')) } });
     const response = await signUp('Volo', 'volo@example.com', PASSWORD, broken);
     expect(response.status).toBe(201);
 

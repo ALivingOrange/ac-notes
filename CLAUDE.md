@@ -9,7 +9,7 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - PWA via vite-plugin-pwa (works fully offline after first load)
 - Vitest for unit tests
 - Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres, with username/password
-  accounts and email through Brevo.
+  accounts; email goes through a Google Apps Script relay (Gmail).
 - Network calls only on explicit button presses (the Online backup section of `#/campaign`, and the pages the
   emailed links open); the app works fully offline otherwise, and without the server at all
 - Desktop browser only for MVP (no touch/tablet work yet)
@@ -157,8 +157,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   stored string). Login returns a random session token sent as `Authorization: Bearer <token>` (no cookies: app and
   server are cross-site); the server stores only SHA-256 of tokens (`server/src/tokens.ts`); sessions expire after 90
   days unused. Wrong password and unknown user give the same answer and timing (dummy hash).
-- **Email** (`server/src/mailer.ts`): Brevo HTTP API via `fetch` (`BREVO_API_KEY`, `EMAIL_FROM`); without a key it
-  prints emails to the console. Sign-up emails a confirmation link (`#/verify-email/<token>`, 24 h); **uploading
+- **Email** (`server/src/mailer.ts`): Render's free plan blocks SMTP, so the server `fetch`es `{ secret, to, subject,
+  text }` to an Apps Script web app (`server/email-relay/Code.gs`, `EMAIL_RELAY_URL` + `EMAIL_RELAY_SECRET`) that
+  sends with Gmail's `MailApp` (100/day); it answers 200 always, so check `{ ok }`. Without a URL it prints emails
+  to the console. Sign-up emails a confirmation link (`#/verify-email/<token>`, 24 h); **uploading
   (PUT) needs a confirmed email** (403), logging in and restoring don't. "Forgot password" emails `#/reset-password/<token>`
   (1 h) and always answers 202. Links work once; reset also confirms the email and logs out other sessions, as does
   changing the password (except the current one). The link pages (`EmailLinkPages.tsx`) send nothing until a button.
@@ -172,7 +174,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   ALTER, never drop; never edit a deployed one.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
 - Quotas: 20 MB per account (413) and 400 MB for the server (507), checked under a per-owner advisory lock. Rate
-  limits, in memory, not per IP: 60 sign-ups/hour and 250 emails/day globally (sliding windows), 10 wrong passwords
+  limits, in memory, not per IP: 60 sign-ups/hour and 90 emails/day globally (sliding windows), 10 wrong passwords
   per username or email per 15 min; plus 5 emails/hour per account (counted in `email_tokens`). No paid plans yet.
 - API: `GET /api/health`; `POST /api/accounts`; `POST /api/sessions`, `DELETE /api/sessions/current`;
   `GET|DELETE /api/accounts/me`, `POST /api/accounts/me/password`, `POST /api/accounts/me/verification`;
@@ -181,12 +183,12 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   a known session (else 401). JSON bodies on account routes are limited to 10 KB.
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
   is unzipped (`MAX_UNZIPPED_BYTES`).
-- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `BREVO_API_KEY` + `EMAIL_FROM`, optional `APP_URL` (email
+- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `EMAIL_RELAY_URL` + `EMAIL_RELAY_SECRET`, optional `APP_URL` (email
   links; default the first origin), `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `SIGNUPS_PER_HOUR`, `EMAILS_PER_DAY`;
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).
 - Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
-  Neon, email on Brevo (free, 300/day, one verified sender, no domain). Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
+  Neon, email through the Apps Script relay in a project Gmail account (free, 100/day). Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
   (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: `docs/deployment.md`.
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
 

@@ -15,7 +15,7 @@ flowchart LR
   end
   repo -- "HTTPS + session token<br/>backup zip" --> api["Hono API<br/>server/src/app.ts"]
   api --> db["Repository layer<br/>server/src/db.ts"]
-  api -- "confirmation and<br/>reset emails" --> brevo["Brevo<br/>(email API)"]
+  api -- "confirmation and<br/>reset emails (HTTPS)" --> relay["Email relay<br/>Apps Script → Gmail"]
   db --> pg[("Postgres<br/>owners, sessions, email_tokens,<br/>campaigns, notes, maps, pins, images")]
 ```
 
@@ -25,7 +25,7 @@ flowchart LR
 | Working copy of the data | IndexedDB (Dexie) | the user's browser | `src/db/` |
 | Backend | Node, Hono, TypeScript | Render (web service) | `server/` |
 | Database | PostgreSQL | Neon | `server/src/migrate.ts` |
-| Email | Brevo (HTTP API) | Brevo | `server/src/mailer.ts` |
+| Email | Google Apps Script web app, sending from Gmail | Google | `server/email-relay/Code.gs`, `server/src/mailer.ts` |
 | CI | GitHub Actions | GitHub | `.github/workflows/ci.yml` |
 
 Inside `src/`:
@@ -222,13 +222,16 @@ works everywhere and needs no CSRF protection.
 - **Email** must be confirmed (a link that works once, for 24 hours) before an account can upload, so storage
   can't be filled by accounts with made-up addresses. **Password reset** emails a link that works once, for an
   hour. Asking for one answers the same whether or not the email has an account, so it doesn't reveal who uses the
-  app. Emails go through Brevo's free plan (300 a day, no domain of our own needed).
+  app. Render's free plan blocks SMTP, so the server can't talk to a mail server; it POSTs each email over HTTPS to
+  a small Apps Script web app in the project's Gmail account, which sends it with `MailApp`. A shared secret keeps
+  others from sending through it. This needs no email provider account, domain, or postal address, but a free Gmail
+  account's scripts may send only 100 emails a day.
 - Logging in gives the same answer, and takes the same time (a dummy hash is checked), for a wrong password and an
   unknown user. Sign-up does say when a username or email is taken: that can't be hidden from someone signing up.
 - Every query is limited to the caller's owner. Another account's campaign is "not found" (404), so the server
   never reveals that it exists.
 - **Rate limits**, counted in memory (not per IP address: behind Render's proxy, the address a request claims can
-  be faked): 10 wrong passwords per username or email in 15 minutes, 60 sign-ups an hour and 250 emails a day for
+  be faked): 10 wrong passwords per username or email in 15 minutes, 60 sign-ups an hour and 90 emails a day for
   everyone together, and 5 emails an hour per account (counted in the database).
 - Because anyone can sign up, the server enforces **quotas**: 20 MB per account (413) and 400 MB for the whole
   server (507, under Neon's free 0.5 GB). Quota checks run under a per-owner advisory lock, so one owner's uploads
@@ -273,7 +276,8 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
 - Each account may store 20 MB, and the server 400 MB in all. There are no paid plans yet; a `plan` column with a
   quota per plan is the natural next step. Accounts that are never used again aren't cleaned up yet
   (`owners.last_used_at` is there for that).
-- The email address can't be changed yet, and Brevo's free plan sends 300 emails a day. Mail sent from an address
-  without our own domain may land in spam; the app says to check there.
+- The email address can't be changed yet, and the Gmail relay sends at most 100 emails a day (the server stops at
+  90). Past that, sign-ups still work and "Send the email again" can be used the next day. Mail from a plain Gmail
+  address may land in spam; the app says to check there.
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.

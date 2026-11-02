@@ -17,10 +17,11 @@ How to run it locally, the environment variables, and how it's deployed are in [
 | `src/accounts.ts` | The rules for usernames and email addresses. |
 | `src/passwords.ts` | Password rules, and scrypt hashing and checking. |
 | `src/tokens.ts` | Makes and hashes session tokens and the tokens in emailed links. |
-| `src/mailer.ts` | Sends email through Brevo, or prints it to the console without a key. |
+| `src/mailer.ts` | Sends email through the email relay, or prints it to the console without one. |
 | `src/db.ts` | Every database query (the repository layer), including the storage quotas. |
 | `src/migrate.ts` | The tables, as numbered migrations. Safe to run again; runs on every start. |
 | `src/backupFormat.ts` | Reads, checks, and writes the backup zip, compatibly with the app's `src/db/backup.ts`. |
+| `email-relay/Code.gs` | The email relay: a Google Apps Script web app that sends the server's emails from Gmail. |
 | `test/` | Vitest tests. `api.test.ts` and `accounts.test.ts` run against a real Postgres (`TEST_DATABASE_URL`). |
 
 ## Accounts
@@ -39,8 +40,11 @@ session's token can see and change that account's backups, and nobody else's.
   `<APP_URL>/#/verify-email/<token>` and `#/reset-password/<token>`, which post the token back.
 - Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another account's
   campaign is simply "not found".
+- Emails are sent by the email relay (`email-relay/Code.gs`), an Apps Script web app in the project's Gmail
+  account: the server POSTs `{ secret, to, subject, text }` to `EMAIL_RELAY_URL` over HTTPS. Render's free plan
+  blocks SMTP, so this is how the server reaches Gmail.
 - Limits: 20 MB per account and 400 MB for the whole server (under Neon's free 0.5 GB); 60 sign-ups an hour and
-  250 emails a day for everyone together; 5 emails an hour per account; 10 wrong passwords per username or email in
+  90 emails a day for everyone together (a free Gmail account's scripts may send 100); 5 emails an hour per account; 10 wrong passwords per username or email in
   15 minutes. See `.env.example` to change the configurable ones.
 
 ## API

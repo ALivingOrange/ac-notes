@@ -75,7 +75,7 @@ const MB = 1024 * 1024;
 export interface Limits extends StorageLimits {
   /** Most accounts the server makes in any hour, for everyone together. */
   signupsPerHour: number;
-  /** Most emails the server sends in any day, for everyone together (Brevo's free plan allows 300). */
+  /** Most emails the server sends in any day, for everyone together (a free Gmail account's relay allows 100). */
   emailsPerDay: number;
 }
 
@@ -85,7 +85,7 @@ export const DEFAULT_LIMITS: Limits = {
   // Under the 0.5 GB that Neon's free plan allows, leaving room for indexes.
   totalQuotaBytes: 400 * MB,
   signupsPerHour: 60,
-  emailsPerDay: 250,
+  emailsPerDay: 90,
 };
 
 /** Wrong passwords allowed for one username or email in LOGIN_WINDOW_MS, before logging in is refused. */

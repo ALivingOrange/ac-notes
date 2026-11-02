@@ -34,13 +34,14 @@ describe('readConfig', () => {
     expect(readConfig({ ...valid, APP_URL: 'https://notes.example/' }).appUrl).toBe('https://notes.example');
   });
 
-  it('sends email through Brevo only when it has a key and a sender', () => {
-    expect(readConfig({ ...valid, BREVO_API_KEY: 'xkeysib-1', EMAIL_FROM: 'dm@example.com' }).email).toEqual({
-      brevoApiKey: 'xkeysib-1',
-      from: 'dm@example.com',
+  it('sends email through the relay only when it has a URL and a secret', () => {
+    const url = 'https://script.google.com/macros/s/abc/exec';
+    expect(readConfig({ ...valid, EMAIL_RELAY_URL: url, EMAIL_RELAY_SECRET: 's3cret' }).email).toEqual({
+      relayUrl: url,
+      relaySecret: 's3cret',
     });
-    expect(() => readConfig({ ...valid, BREVO_API_KEY: 'xkeysib-1' })).toThrow('Set EMAIL_FROM');
-    expect(readConfig({ ...valid, EMAIL_FROM: 'dm@example.com' }).email).toBeUndefined();
+    expect(() => readConfig({ ...valid, EMAIL_RELAY_URL: url })).toThrow('Set EMAIL_RELAY_SECRET');
+    expect(readConfig({ ...valid, EMAIL_RELAY_SECRET: 's3cret' }).email).toBeUndefined();
   });
 
   it('names every missing setting', () => {

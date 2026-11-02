@@ -24,7 +24,7 @@ services:
         sync: false
       - key: CLIENT_ORIGIN # The app's URL on Vercel, e.g. https://ac-notes.vercel.app
         sync: false
-      - key: BREVO_API_KEY # From Brevo: SMTP & API → API keys. Sends the confirmation and reset emails.
+      - key: EMAIL_RELAY_URL # The email relay's web app URL (server/email-relay/Code.gs; see docs/deployment.md)
         sync: false
-      - key: EMAIL_FROM # The sender address verified in Brevo
+      - key: EMAIL_RELAY_SECRET # The relay's SECRET script property
         sync: false

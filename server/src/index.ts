@@ -5,7 +5,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { ConfigError, readConfig, type Config } from './config.js';
 import { createPool } from './db.js';
-import { brevoMailer, consoleMailer } from './mailer.js';
+import { consoleMailer, relayMailer } from './mailer.js';
 import { migrate } from './migrate.js';
 
 /** The settings, or exits with a message saying which one is wrong. */
@@ -23,8 +23,8 @@ const config = loadConfig();
 const pool = createPool(config.databaseUrl);
 await migrate(pool);
 
-if (!config.email) console.warn('BREVO_API_KEY is not set: emails are printed here instead of sent.');
-const mailer = config.email ? brevoMailer(config.email.brevoApiKey, config.email.from) : consoleMailer;
+if (!config.email) console.warn('EMAIL_RELAY_URL is not set: emails are printed here instead of sent.');
+const mailer = config.email ? relayMailer(config.email.relayUrl, config.email.relaySecret) : consoleMailer;
 
 const app = createApp({
   pool,
