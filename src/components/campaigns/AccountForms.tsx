@@ -1,0 +1,170 @@
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import type { Message } from './MessageText';
+
+// Loaded when a button is pressed, like the backup code on the Campaigns page.
+const loadCloudSync = () => import('../../db/cloudSync');
+
+/** The server's rule (server/src/passwords.ts); it checks again. */
+const MIN_PASSWORD_LENGTH = 8;
+
+type Mode = 'logIn' | 'signUp' | 'forgot';
+
+interface LoggedOutFormsProps {
+  disabled: boolean;
+  /** Runs one action at a time (see CampaignPage), showing its result in the Online backup section. */
+  run: (action: () => Promise<Message | undefined>) => void;
+  /** Called after signing up or logging in, once this browser has the session. */
+  onLoggedIn: () => void;
+}
+
+/** A labelled input, one per line. */
+export function Field(props: {
+  label: string;
+  type?: 'text' | 'email' | 'password';
+  autoComplete: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: ReactNode;
+  autoFocus?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="account-field">
+      <label htmlFor={id}>{props.label}</label>
+      <input
+        id={id}
+        type={props.type ?? 'text'}
+        autoComplete={props.autoComplete}
+        spellCheck={false}
+        required
+        autoFocus={props.autoFocus}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+        aria-describedby={props.hint ? `${id}-hint` : undefined}
+      />
+      {props.hint && (
+        <span id={`${id}-hint`} className="field-hint">
+          {props.hint}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What the Online backup section shows when this browser isn't logged in:
+ * log in, create an account, or ask for a password reset link.
+ */
+export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProps) {
+  const [mode, setMode] = useState<Mode>('logIn');
+  const [login, setLogin] = useState('');
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  function switchTo(next: Mode) {
+    setMode(next);
+    setPassword('');
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (mode === 'logIn') {
+      run(async () => {
+        const { logIn } = await loadCloudSync();
+        const account = await logIn(login, password);
+        setPassword('');
+        onLoggedIn();
+        return { kind: 'info', text: `Logged in as ${account.username}.` };
+      });
+    } else if (mode === 'signUp') {
+      run(async () => {
+        const { signUp } = await loadCloudSync();
+        const account = await signUp({ username, email, password });
+        setPassword('');
+        onLoggedIn();
+        return {
+          kind: 'info',
+          text: `Welcome, ${account.username}! We emailed a link to ${account.email}. Open it to turn on online backup.`,
+        };
+      });
+    } else {
+      run(async () => {
+        const { requestPasswordReset } = await loadCloudSync();
+        await requestPasswordReset(email);
+        return {
+          kind: 'info',
+          text: `If an account uses ${email.trim()}, we emailed it a link to choose a new password. It works for an hour.`,
+        };
+      });
+    }
+  }
+
+  return (
+    <div className="account-panel">
+      <p>
+        {mode === 'signUp'
+          ? 'Make an account to keep copies of your campaigns online and get them back on any computer.'
+          : mode === 'forgot'
+            ? 'Enter your account’s email, and we’ll send you a link to choose a new password.'
+            : 'Log in to back up your campaigns online, or to restore them on this computer.'}
+      </p>
+      <form className="account-form" onSubmit={submit}>
+        {mode === 'logIn' && (
+          <Field label="Username or email" autoComplete="username" value={login} onChange={setLogin} />
+        )}
+        {mode === 'signUp' && (
+          <Field
+            label="Username"
+            autoComplete="username"
+            value={username}
+            onChange={setUsername}
+            hint="Letters, digits, _ and -."
+          />
+        )}
+        {mode !== 'logIn' && (
+          <Field
+            label="Email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={setEmail}
+            hint={mode === 'signUp' && 'Only for confirming it’s you and resetting your password.'}
+          />
+        )}
+        {mode !== 'forgot' && (
+          <Field
+            label="Password"
+            type="password"
+            autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={setPassword}
+            hint={mode === 'signUp' && `At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one.`}
+          />
+        )}
+        <div className="button-row">
+          <button type="submit" className="primary-button" disabled={disabled}>
+            {mode === 'logIn' ? 'Log in' : mode === 'signUp' ? 'Create account' : 'Email me a link'}
+          </button>
+        </div>
+      </form>
+      <p className="button-row">
+        {mode === 'logIn' ? (
+          <>
+            <button type="button" className="link-button" onClick={() => switchTo('signUp')}>
+              Create an account
+            </button>
+            <span className="muted">·</span>
+            <button type="button" className="link-button" onClick={() => switchTo('forgot')}>
+              Forgot your password?
+            </button>
+          </>
+        ) : (
+          <button type="button" className="link-button" onClick={() => switchTo('logIn')}>
+            {mode === 'signUp' ? 'Already have an account? Log in' : 'Back to logging in'}
+          </button>
+        )}
+      </p>
+    </div>
+  );
+}

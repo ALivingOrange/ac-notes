@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BackupKeyPage } from './components/campaigns/BackupKeyPage';
 import { CampaignPage } from './components/campaigns/CampaignPage';
+import { ResetPasswordPage, VerifyEmailPage } from './components/campaigns/EmailLinkPages';
 import { ActionErrorText } from './components/common/ActionErrorText';
 import { ShortcutKeys } from './components/common/ShortcutKeys';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -175,8 +175,10 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
             lookup={lookup}
             onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
           />
-        ) : route.page === 'backupKey' ? (
-          <BackupKeyPage key={route.key} linkKey={route.key} />
+        ) : route.page === 'verifyEmail' ? (
+          <VerifyEmailPage key={route.token} token={route.token} />
+        ) : route.page === 'resetPassword' ? (
+          <ResetPasswordPage key={route.token} token={route.token} />
         ) : route.page === 'settings' ? (
           <SettingsPage />
         ) : route.page === 'campaign' ? (

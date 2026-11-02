@@ -81,8 +81,8 @@
   color: var(--warning);
 }
 
-.backup-key-notice,
-.backup-key-panel {
+.account-notice,
+.account-panel {
   max-width: 40rem;
   margin: 1rem 0;
   padding: 0.75rem 1rem;
@@ -90,47 +90,53 @@
   border-radius: var(--radius);
 }
 
-.backup-key-notice {
+/* The "confirm your email" reminder. */
+.account-notice {
   border-color: var(--warning);
   background: var(--warning-soft);
 }
 
-.backup-key-notice > :first-child {
+.account-notice > :first-child,
+.account-panel > :first-child {
   margin-top: 0;
 }
 
-.backup-key-notice > :last-child {
+.account-notice > :last-child,
+.account-panel > :last-child {
   margin-bottom: 0;
 }
 
-.backup-key-panel h3 {
+.account-panel h3 {
   margin: 0 0 0.5rem;
   font-size: 0.9rem;
 }
 
-.backup-key {
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  font-size: 1rem;
-  letter-spacing: 0.03em;
-  user-select: all;
+/* Log in, sign up, and password forms: one labelled field per line. */
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 22rem;
+  margin: 0.75rem 0;
 }
 
-.backup-key-form input {
-  width: 26rem;
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.account-field label {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.account-field .field-hint {
+  margin: 0;
 }
 
 .danger-link {
   color: var(--danger);
-}
-
-.copy-fallback {
-  margin-top: 0.5rem;
-}
-
-.copy-fallback input {
-  width: 100%;
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 .cloud-list {

@@ -4,7 +4,8 @@
 //   #/map/<id>    a map
 //   #/campaign    campaign settings: switch campaigns, backups, storage
 //   #/settings    user settings, such as keyboard shortcuts
-//   #/backup-key/<key>   asks whether to use an online backup key in this browser
+//   #/verify-email/<token>     confirms an online backup account's email (the link in the email)
+//   #/reset-password/<token>   chooses a new password (the link in the email)
 
 export type Route =
   | { page: 'home' }
@@ -12,13 +13,16 @@ export type Route =
   | { page: 'settings' }
   | { page: 'note'; noteId: string }
   | { page: 'map'; mapId: string }
-  /** `key` is as it appears in the link, so it may not be a valid key. */
-  | { page: 'backupKey'; key: string };
+  /** `token` is as it appears in the link; only the server knows whether it is valid. */
+  | { page: 'verifyEmail'; token: string }
+  | { page: 'resetPassword'; token: string };
 
 export const CAMPAIGN_HREF = '#/campaign';
 export const SETTINGS_HREF = '#/settings';
 
-const BACKUP_KEY_PREFIX = '#/backup-key/';
+/** Must match the links the server emails (server/src/app.ts). */
+const VERIFY_EMAIL_PREFIX = '#/verify-email/';
+const RESET_PASSWORD_PREFIX = '#/reset-password/';
 
 /** Undoes encodeURIComponent; a hand-edited link with a broken % escape is kept as it is. */
 function decode(text: string): string {
@@ -32,8 +36,11 @@ function decode(text: string): string {
 export function parseRoute(hash: string): Route {
   if (hash === CAMPAIGN_HREF) return { page: 'campaign' };
   if (hash === SETTINGS_HREF) return { page: 'settings' };
-  if (hash.startsWith(BACKUP_KEY_PREFIX) && hash.length > BACKUP_KEY_PREFIX.length) {
-    return { page: 'backupKey', key: decode(hash.slice(BACKUP_KEY_PREFIX.length)) };
+  if (hash.startsWith(VERIFY_EMAIL_PREFIX) && hash.length > VERIFY_EMAIL_PREFIX.length) {
+    return { page: 'verifyEmail', token: decode(hash.slice(VERIFY_EMAIL_PREFIX.length)) };
+  }
+  if (hash.startsWith(RESET_PASSWORD_PREFIX) && hash.length > RESET_PASSWORD_PREFIX.length) {
+    return { page: 'resetPassword', token: decode(hash.slice(RESET_PASSWORD_PREFIX.length)) };
   }
   const match = /^#\/(note|map)\/([^/]+)$/.exec(hash);
   const id = match?.[2] ? decode(match[2]) : undefined;
@@ -47,10 +54,6 @@ export function noteHref(noteId: string): string {
 
 export function mapHref(mapId: string): string {
   return `#/map/${encodeURIComponent(mapId)}`;
-}
-
-export function backupKeyHref(key: string): string {
-  return BACKUP_KEY_PREFIX + encodeURIComponent(key);
 }
 
 export function openNote(noteId: string): void {

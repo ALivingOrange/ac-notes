@@ -1,23 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  lastBackupTime,
-  loadBackupKey,
-  loadBackupKeySaved,
-  saveBackupKey,
-  saveBackupKeySaved,
-} from '../lib/cloudSettings';
+import { lastBackupTime, loadSession, saveBackupTime, saveSession } from '../lib/cloudSettings';
+import { preferenceStorageKey } from '../lib/preferences';
 import { backupFromZip, exportCampaign, readCampaignBackup } from './backup';
 import { createCampaign, deleteCampaign, getCampaign, renameCampaign } from './campaigns';
 import {
+  changePassword,
   CloudSyncError,
-  deleteBackupAccount,
+  deleteAccount,
   deleteCloudCampaign,
-  enterBackupKey,
-  getBackupAccount,
+  getAccount,
   listCloudCampaigns,
+  logIn,
+  logOut,
   pullCampaign,
   pushCampaign,
-  type BackupAccount,
+  requestPasswordReset,
+  resendVerification,
+  resetPassword,
+  signUp,
+  verifyEmail,
+  type CloudAccount,
   type CloudCampaign,
 } from './cloudSync';
 import { db } from './database';
@@ -27,10 +29,10 @@ import { createNote } from './notes';
 import { createPin } from './pins';
 
 const SERVER = 'https://sync.example';
-const KEY = '7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ';
-const OTHER_KEY = 'ZZZZ-YYYY-XXXX-WWWW-VVVV-TTTT-SSSS-RRRR';
+const TOKEN = 'kQ2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-0';
+const SESSION = { token: TOKEN, username: 'Volo', emailVerified: true };
 
-/** localStorage for the backup key (Node has none). */
+/** localStorage for the session (Node has none). */
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
   const items = new Map<string, string>();
   return {
@@ -63,9 +65,22 @@ function sentRequest(fetchMock: ReturnType<typeof mockFetch>) {
   return nthRequest(fetchMock, 0);
 }
 
-function account(overrides: Partial<BackupAccount> = {}): BackupAccount {
-  const quotaBytes = 100 * 1024 * 1024;
-  return { createdAt: '2026-10-13T18:00:00.000Z', usedBytes: 0, quotaBytes, campaignCount: 0, ...overrides };
+function account(overrides: Partial<CloudAccount> = {}): CloudAccount {
+  return {
+    username: 'Volo',
+    email: 'volo@example.com',
+    emailVerified: true,
+    createdAt: '2026-10-13T18:00:00.000Z',
+    usedBytes: 0,
+    quotaBytes: 20 * 1024 * 1024,
+    campaignCount: 0,
+    ...overrides,
+  };
+}
+
+/** The JSON body of a request. */
+function bodyOf(request: ReturnType<typeof nthRequest>): unknown {
+  return JSON.parse(String(request.init.body));
 }
 
 async function buildCampaign() {
@@ -109,88 +124,125 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('backup keys', () => {
-  it('are made by the first backup, which then uploads with the new key', async () => {
-    const campaign = await buildCampaign();
-    const saved = summary({ id: campaign.id });
-    const fetchMock = mockFetch((url) => (url.endsWith('/api/owners') ? json({ key: KEY }, 201) : json(saved)));
+describe('accounts', () => {
+  it('sign up, and keep the session for later requests', async () => {
+    const fetchMock = mockFetch(() => json({ token: TOKEN, account: account({ emailVerified: false }) }, 201));
+    const form = { username: 'Volo', email: 'volo@example.com', password: 'correct horse battery' };
 
-    expect(await pushCampaign(campaign.id)).toEqual({ campaign: saved, newKey: KEY });
+    expect(await signUp(form)).toEqual(account({ emailVerified: false }));
+    expect(loadSession()).toEqual({ ...SESSION, emailVerified: false });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const create = nthRequest(fetchMock, 0);
-    expect(create.url).toBe(`${SERVER}/api/owners`);
-    expect(create.method).toBe('POST');
-    expect(create.headers.get('Authorization')).toBeNull();
-    const upload = nthRequest(fetchMock, 1);
-    expect(upload.method).toBe('PUT');
-    expect(upload.headers.get('Authorization')).toBe(`Bearer ${KEY}`);
-    expect(loadBackupKey()).toBe(KEY);
-    expect(loadBackupKeySaved()).toBe(false);
+    const request = sentRequest(fetchMock);
+    expect(request.url).toBe(`${SERVER}/api/accounts`);
+    expect(request.method).toBe('POST');
+    expect(request.headers.get('Content-Type')).toBe('application/json');
+    expect(request.headers.get('Authorization')).toBeNull();
+    expect(bodyOf(request)).toEqual(form);
   });
 
-  it('are not made again by later backups', async () => {
-    saveBackupKey(KEY);
-    const campaign = await buildCampaign();
-    const fetchMock = mockFetch(() => json(summary({ id: campaign.id })));
+  it('log in, and stay logged out when the server says no', async () => {
+    const fetchMock = mockFetch(() => json({ token: TOKEN, account: account() }));
+    expect(await logIn('volo@example.com', 'correct horse battery')).toEqual(account());
+    expect(bodyOf(sentRequest(fetchMock))).toEqual({ login: 'volo@example.com', password: 'correct horse battery' });
+    expect(loadSession()).toEqual(SESSION);
 
-    expect(await pushCampaign(campaign.id)).not.toHaveProperty('newKey');
-    expect(sentRequest(fetchMock).method).toBe('PUT');
-    expect(loadBackupKey()).toBe(KEY);
+    saveSession(undefined);
+    mockFetch(() => json({ error: 'Wrong username or password.' }, 401));
+    await expect(logIn('volo', 'wrong')).rejects.toThrow(new CloudSyncError('Wrong username or password.'));
+    expect(loadSession()).toBeUndefined();
+  });
+
+  it('log out, here even when the server can’t be reached', async () => {
+    saveSession(SESSION);
+    const fetchMock = mockFetch(() => new Response(null, { status: 204 }));
+    await logOut();
+    const request = sentRequest(fetchMock);
+    expect(request.url).toBe(`${SERVER}/api/sessions/current`);
+    expect(request.method).toBe('DELETE');
+    expect(request.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(loadSession()).toBeUndefined();
+
+    saveSession(SESSION);
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    await logOut();
+    expect(loadSession()).toBeUndefined();
   });
 
   it('are needed for the list and the account, which make no request without one', async () => {
     const fetchMock = mockFetch(() => json([]));
     expect(await listCloudCampaigns()).toEqual([]);
-    expect(await getBackupAccount()).toBeUndefined();
+    expect(await getAccount()).toBeUndefined();
+    await expect(pushCampaign((await buildCampaign()).id)).rejects.toThrow('Log in first.');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('can be entered: kept only once the server knows them', async () => {
-    const fetchMock = mockFetch(() => json(account({ campaignCount: 2 })));
-
-    expect(await enterBackupKey(` ${KEY.toLowerCase().replace(/-/g, '')} `)).toEqual(account({ campaignCount: 2 }));
-
-    const { url, headers } = sentRequest(fetchMock);
-    expect(url).toBe(`${SERVER}/api/owners/me`);
-    expect(headers.get('Authorization')).toBe(`Bearer ${KEY.replace(/-/g, '')}`);
-    expect(loadBackupKey()).toBe(KEY);
-    // The user had the key, so there is no need to ask them to save it.
-    expect(loadBackupKeySaved()).toBe(true);
+  it('are forgotten when the server no longer knows the session', async () => {
+    saveSession(SESSION);
+    mockFetch(() => json({ error: 'You’ve been logged out. Log in again.' }, 401));
+    await expect(listCloudCampaigns()).rejects.toThrow('You’ve been logged out. Log in again.');
+    expect(loadSession()).toBeUndefined();
   });
 
-  it('that the server doesn’t know are not kept', async () => {
-    saveBackupKey(KEY);
-    mockFetch(() => json({ error: 'This backup key isn’t recognized. Check it and try again.' }, 401));
-    await expect(enterBackupKey(OTHER_KEY)).rejects.toThrow(
-      new CloudSyncError('This backup key isn’t recognized. Check it and try again.'),
-    );
-    expect(loadBackupKey()).toBe(KEY);
+  it('change the password', async () => {
+    saveSession(SESSION);
+    const fetchMock = mockFetch(() => new Response(null, { status: 204 }));
+    await changePassword('old password', 'new password');
+    const request = sentRequest(fetchMock);
+    expect(request.url).toBe(`${SERVER}/api/accounts/me/password`);
+    expect(bodyOf(request)).toEqual({ currentPassword: 'old password', newPassword: 'new password' });
+    expect(loadSession()).toEqual(SESSION);
   });
 
-  it('that are malformed are refused without a request', async () => {
-    const fetchMock = mockFetch(() => json(account()));
-    await expect(enterBackupKey('my password')).rejects.toThrow('That doesn’t look like a backup key.');
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(loadBackupKey()).toBeUndefined();
+  it('send the confirmation email again, and confirm it without being logged in', async () => {
+    saveSession(SESSION);
+    let fetchMock = mockFetch(() => new Response(null, { status: 204 }));
+    await resendVerification();
+    expect(sentRequest(fetchMock).url).toBe(`${SERVER}/api/accounts/me/verification`);
+
+    saveSession(undefined);
+    fetchMock = mockFetch(() => new Response(null, { status: 204 }));
+    await verifyEmail('from-the-link');
+    const request = sentRequest(fetchMock);
+    expect(request.url).toBe(`${SERVER}/api/email-verifications`);
+    expect(request.headers.get('Authorization')).toBeNull();
+    expect(bodyOf(request)).toEqual({ token: 'from-the-link' });
+  });
+
+  it('reset a forgotten password, which logs in', async () => {
+    let fetchMock = mockFetch(() => new Response(null, { status: 202 }));
+    await requestPasswordReset('volo@example.com');
+    expect(bodyOf(sentRequest(fetchMock))).toEqual({ email: 'volo@example.com' });
+
+    fetchMock = mockFetch(() => json({ token: TOKEN, account: account() }));
+    expect(await resetPassword('from-the-link', 'a brand new password')).toEqual(account());
+    const request = sentRequest(fetchMock);
+    expect(request.url).toBe(`${SERVER}/api/password-resets/complete`);
+    expect(bodyOf(request)).toEqual({ token: 'from-the-link', newPassword: 'a brand new password' });
+    expect(loadSession()).toEqual(SESSION);
   });
 
   it('can be deleted with all of their backups', async () => {
-    saveBackupKey(KEY);
+    saveSession(SESSION);
     const fetchMock = mockFetch(() => new Response(null, { status: 204 }));
+    await deleteAccount('the password');
+    const request = sentRequest(fetchMock);
+    expect(request.url).toBe(`${SERVER}/api/accounts/me`);
+    expect(request.method).toBe('DELETE');
+    expect(bodyOf(request)).toEqual({ password: 'the password' });
+    expect(loadSession()).toBeUndefined();
+  });
 
-    await deleteBackupAccount();
-
-    const { url, method } = sentRequest(fetchMock);
-    expect(url).toBe(`${SERVER}/api/owners/me`);
-    expect(method).toBe('DELETE');
-    expect(loadBackupKey()).toBeUndefined();
+  it('stay logged in when deleting fails', async () => {
+    saveSession(SESSION);
+    mockFetch(() => json({ error: 'That password isn’t right.' }, 403));
+    await expect(deleteAccount('wrong')).rejects.toThrow('That password isn’t right.');
+    expect(loadSession()).toEqual(SESSION);
   });
 });
 
 describe('backup times', () => {
   it('are recorded when a campaign is backed up, and forgotten when its backup is deleted', async () => {
-    saveBackupKey(KEY);
+    saveSession(SESSION);
     const campaign = await buildCampaign();
     mockFetch(() => json(summary({ id: campaign.id, updatedAt: '2026-10-14T09:30:00.000Z' })));
     expect(lastBackupTime(campaign.id)).toBeUndefined();
@@ -203,27 +255,35 @@ describe('backup times', () => {
     expect(lastBackupTime(campaign.id)).toBeUndefined();
   });
 
-  it('are cleared, with the “saved it” flag, when the key changes', async () => {
-    saveBackupKey(KEY);
-    const campaign = await buildCampaign();
-    mockFetch(() => json(summary({ id: campaign.id })));
-    await pushCampaign(campaign.id);
-    saveBackupKeySaved(true);
+  it('are cleared when logging out or in as someone else', () => {
+    saveSession(SESSION);
+    saveBackupTime('a', '2026-10-14T09:30:00.000Z');
+    saveSession({ token: 'another token', username: 'VOLO', emailVerified: true }); // the same account, logged in again
+    expect(lastBackupTime('a')).toBeDefined();
 
-    saveBackupKey(KEY.toLowerCase()); // the same key, written differently: nothing changes
-    expect(lastBackupTime(campaign.id)).toBeDefined();
-    expect(loadBackupKeySaved()).toBe(true);
+    saveSession({ token: 'another token', username: 'Elminster', emailVerified: true });
+    expect(lastBackupTime('a')).toBeUndefined();
 
-    saveBackupKey(OTHER_KEY);
-    expect(lastBackupTime(campaign.id)).toBeUndefined();
-    expect(loadBackupKeySaved()).toBe(false);
+    saveBackupTime('a', '2026-10-14T09:30:00.000Z');
+    saveSession(undefined);
+    expect(lastBackupTime('a')).toBeUndefined();
+  });
+
+  it('are cleared with a backup key from before accounts', () => {
+    localStorage.setItem(preferenceStorageKey('backupKey'), '7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
+    localStorage.setItem(preferenceStorageKey('backupKeySaved'), 'true');
+    saveBackupTime('a', '2026-10-14T09:30:00.000Z');
+    expect(loadSession()).toBeUndefined();
+    expect(localStorage.getItem(preferenceStorageKey('backupKey'))).toBeNull();
+    expect(localStorage.getItem(preferenceStorageKey('backupKeySaved'))).toBeNull();
+    expect(lastBackupTime('a')).toBeUndefined();
   });
 });
 
 describe('online backup requests', () => {
-  beforeEach(() => saveBackupKey(KEY));
+  beforeEach(() => saveSession(SESSION));
 
-  it('list the key’s campaigns, sending the key', async () => {
+  it('list the account’s campaigns, sending the session token', async () => {
     const list = [summary()];
     const fetchMock = mockFetch(() => json(list));
 
@@ -232,13 +292,15 @@ describe('online backup requests', () => {
     const { url, method, headers } = sentRequest(fetchMock);
     expect(url).toBe(`${SERVER}/api/campaigns`);
     expect(method).toBe('GET');
-    expect(headers.get('Authorization')).toBe(`Bearer ${KEY}`);
+    expect(headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
   });
 
-  it('get the key’s usage', async () => {
+  it('get the account and its usage, remembering whether the email is confirmed', async () => {
+    saveSession({ ...SESSION, emailVerified: false });
     const fetchMock = mockFetch(() => json(account({ usedBytes: 14_000 })));
-    expect(await getBackupAccount()).toEqual(account({ usedBytes: 14_000 }));
-    expect(sentRequest(fetchMock).url).toBe(`${SERVER}/api/owners/me`);
+    expect(await getAccount()).toEqual(account({ usedBytes: 14_000 }));
+    expect(sentRequest(fetchMock).url).toBe(`${SERVER}/api/accounts/me`);
+    expect(loadSession()).toEqual(SESSION);
   });
 
   it('back up a campaign by uploading its backup zip', async () => {
@@ -246,7 +308,7 @@ describe('online backup requests', () => {
     const saved = summary({ id: campaign.id });
     const fetchMock = mockFetch(() => json(saved));
 
-    expect(await pushCampaign(campaign.id)).toEqual({ campaign: saved });
+    expect(await pushCampaign(campaign.id)).toEqual(saved);
 
     const { url, init, headers } = sentRequest(fetchMock);
     expect(url).toBe(`${SERVER}/api/campaigns/${campaign.id}`);
@@ -299,7 +361,7 @@ describe('online backup requests', () => {
 });
 
 describe('online backup errors', () => {
-  beforeEach(() => saveBackupKey(KEY));
+  beforeEach(() => saveSession(SESSION));
 
   it('make no request without a server', async () => {
     const fetchMock = mockFetch(() => json([]));
@@ -309,9 +371,9 @@ describe('online backup errors', () => {
   });
 
   it('show the server’s reason when it refuses', async () => {
-    mockFetch(() => json({ error: 'Your online backups are full (100 MB). Delete some backups to make room.' }, 413));
+    mockFetch(() => json({ error: 'Your online backups are full (20 MB). Delete some backups to make room.' }, 413));
     await expect(listCloudCampaigns()).rejects.toThrow(
-      new CloudSyncError('Your online backups are full (100 MB). Delete some backups to make room.'),
+      new CloudSyncError('Your online backups are full (20 MB). Delete some backups to make room.'),
     );
   });
 
@@ -319,7 +381,7 @@ describe('online backup errors', () => {
     mockFetch(() => new Response('<html>Bad gateway</html>', { status: 502 }));
     await expect(listCloudCampaigns()).rejects.toThrow('error 502');
     mockFetch(() => new Response('Unauthorized', { status: 401 }));
-    await expect(listCloudCampaigns()).rejects.toThrow('This backup key isn’t recognized.');
+    await expect(listCloudCampaigns()).rejects.toThrow('You’ve been logged out. Log in again.');
   });
 
   it('are explained when the server can’t be reached or takes too long', async () => {
@@ -330,14 +392,6 @@ describe('online backup errors', () => {
 
     vi.stubGlobal('fetch', () => Promise.reject(new DOMException('Timed out', 'TimeoutError')));
     await expect(listCloudCampaigns()).rejects.toThrow('didn’t answer in time');
-  });
-
-  it('keep no key when making one fails', async () => {
-    saveBackupKey(undefined);
-    const campaign = await buildCampaign();
-    mockFetch(() => json({ error: 'Too many people started online backups in the last hour. Try again later.' }, 429));
-    await expect(pushCampaign(campaign.id)).rejects.toThrow('Try again later');
-    expect(loadBackupKey()).toBeUndefined();
   });
 
   it('reject a download that isn’t a backup, and change nothing', async () => {
