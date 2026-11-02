@@ -160,7 +160,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (repository layer).
 - Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
   Neon. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
-  (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: README "Deploying".
+  (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: `docs/deployment.md`.
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
 
 ## Map navigation

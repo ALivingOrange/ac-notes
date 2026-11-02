@@ -86,7 +86,6 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
   like `ReplacePinsDialog` would match the rest of the app.
 - [ ] The browser tab always says "AC Notes", because nothing sets `document.title`. Using the note's or map's title
   would make tabs and the back-button history readable.
-- [ ] The README still says "CURRENT STATUS: VERY WIP", and its deployed URLs are placeholders.
 
 ## Notes and the editor
 

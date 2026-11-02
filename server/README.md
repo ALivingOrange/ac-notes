@@ -4,7 +4,8 @@ Keeps copies of whole campaigns in Postgres, so a campaign can be restored in an
 data is cleared. The app stays offline-first: it only talks to this server when the user presses a button in the
 Online backup section of the Campaigns & backups page, such as **Back up online** or **Restore**.
 
-How to run it locally, the environment variables, and how it's deployed are in the [main README](../README.md).
+How to run it locally, the environment variables, and how it's deployed are in [docs/development.md](../docs/development.md) and
+[docs/deployment.md](../docs/deployment.md).
 
 ## Files
 

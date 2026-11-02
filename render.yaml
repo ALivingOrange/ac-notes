@@ -1,7 +1,7 @@
 # Render Blueprint for the online backup server (server/). In the Render
 # dashboard: New → Blueprint → choose this repository. Render asks for the
 # values marked `sync: false`. The database is on Neon, not Render (Render's
-# free Postgres expires after 30 days); see the README. The storage limits
+# free Postgres expires after 30 days); see docs/deployment.md. The storage limits
 # have defaults; see server/.env.example to change them.
 services:
   - type: web

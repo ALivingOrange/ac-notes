@@ -1,154 +1,96 @@
 # AC Notes
 
-## Overview
+Approachable Campaign Notes, or AC Notes, is a notes app for game masters running tabletop RPG campaigns. It is
+built for finding things fast at the table: notes link to each other by name, maps zoom into other maps, and the
+app files things for you in predictable ways instead of making you sort them. Everything stays in your browser and
+works offline.
 
-Approachable Campaign Notes, or AC Notes, is software for managing your TTRPG campaign notes.
+## CURRENTLY IN ACTIVE DEVELOPMENT
 
-## CURRENT STATUS: VERY WIP
+[Deployed here](https://ac-notes.vercel.app)
 
-## Trying it out
+## What you can do
 
-Open **Campaigns & backups** (the link at the bottom of the sidebar) and choose **Add the sample campaign**. It has
-seven nested maps (world, continent, country, region, town, tavern, cellar) and linked NPCs, locations, factions, items, and sessions. From the same page you can export a
-campaign to a .zip file and import it again, or back it up online and restore it on another computer. The first
-online backup gives you a **backup key**: save it (or copy the link for another computer), because it's what gets
-your backups back, and nobody can recover it for you.
+### Notes
 
-The app works offline once it has loaded. Build it and serve it with `npm run build` and `npm run preview`, open it
-once, then stop the server and reload.
+- Create a note with **New note** (Ctrl+N or Alt+N) and pick a template: NPC, location, faction, item, session,
+  lore, or blank (number keys pick one).
+- Fill in the template's fields. Link fields (an NPC's location and faction, a location's parent location and
+  region map, a faction's headquarters and leader, an item's owner and location) use a search picker, which can
+  also create the note you typed.
+- Write the body in Markdown, and switch between **Write** and **Preview**.
+- Link to a note or map by typing `[[`, which suggests matches, or by writing `[[Title]]` or
+  `[[Title|other text]]`. Links match titles and aliases, ignoring case.
+- Give a note **aliases** (other names) so links and search find it under those too.
+- Rename anything freely: links follow the note, and their text updates everywhere.
+- Click a link to a note that doesn't exist yet to create it as a blank stub.
+- Hover a link to see a preview of the note or map.
+- See every note and map that links to the current note in its backlinks panel.
+- See a note's location (its fields, maps, and text) in a side panel beside it.
+- Change a note's template at any time, star it as a favorite, or delete it. Links to a deleted note show as
+  broken; nothing else is deleted with it.
+- Everything saves automatically as you type. There is no save button.
 
-**Deployed:** app at _(Vercel URL, added after deploying)_, online backup server at _(Render URL)_.
+### Finding things
 
-## Architecture
+- Search notes by title, alias, or field value (Ctrl+K); press Enter on a new title to create that note.
+- The sidebar lists favorites, recently opened notes, and all notes, grouped by template, by location, or (for
+  NPCs) by faction, or not grouped at all.
+- Notes still waiting for a template are collected under **Needs a template**.
+- Hide or show the sidebar and side panels.
 
-```mermaid
-flowchart LR
-  subgraph browser["Browser (works offline)"]
-    ui["React UI"] --> repo["Repository layer<br/>src/db/"]
-    repo --> idb[("IndexedDB<br/>(Dexie)")]
-  end
-  repo -- "backup zip over HTTPS,<br/>only on Back up / Restore" --> api["Online backup server<br/>server/ (Hono, Node)<br/>on Render"]
-  api --> pg[("Postgres on Neon<br/>owners, campaigns, notes,<br/>maps, pins, images")]
-  vercel["Vercel<br/>(static hosting)"] -. "serves the app<br/>(a PWA)" .-> browser
-```
+### Sessions
 
-- **Frontend** (repo root): Vite + React + TypeScript. All notes, maps, and pins live in the browser's IndexedDB, so
-  the app is fast and works without a connection. A service worker caches the app for offline use.
-- **Backend** (`server/`): a small Node server (Hono) that keeps a copy of whole campaigns in **Postgres**. The user
-  pushes a campaign with **Back up online** and pulls it with **Restore**; nothing syncs in the background. The
-  data sent is the same .zip the Export button makes, and the server stores it in tables that mirror the data model.
-- **Access control**: there are no accounts or passwords. The first backup asks the server for a random **backup
-  key**, which the browser keeps and sends with every request. The server stores only a hash of it, and each key
-  sees only its own backups. Using the same key on another computer (by pasting it or opening its link) brings the
-  backups there. Storage quotas and a limit on new keys per hour keep the free database from filling up.
+- Press **Start session** on a session note while you play. Every note you create until **End session** ends with
+  "Introduced in [[that session]]", so you can see later what came up when.
+- The sidebar shows which session is running and can end it.
 
-See [docs/architecture.md](docs/architecture.md) for the data flow, the database schema, and why it's built this way.
+### Maps
 
-## Development
+- Make a map from an image: drop it, paste it, or choose a file.
+- Or draft one in the app (**Draft one**): rectangles, freehand areas, and lines (hold Shift for straight ones) and
+  text labels, in fixed styles such as grass, forest, water, building, road, river, and wall. Optional grid to snap
+  rectangles to, select and move, undo and redo. Edit the drawing later with **Edit drawing**; pins stay put.
+- Pan by dragging and zoom with the scroll wheel.
+- Add a pin by clicking the map and searching for a note or map, or by dragging a note or map from the sidebar
+  onto the map.
+- Drag pins to move them. Right-click a pin to give it a label, change what it points to, delete it, or stop
+  scrolling from opening it.
+- Hover a pin to preview its note; a pin to another map opens a round preview of that map.
+- Click a pin to open its note over the map; close it (Esc) to go back to the map.
+- Nest maps: zoom into a pinned map by scrolling in past the closest zoom (or scrolling on its preview), and zoom
+  back out by scrolling out, pressing Esc, clicking the blurred parent map around the edge, or using the
+  breadcrumbs. Choose which map a map zooms out to, or leave it automatic.
+- Create a note from a pin, and its location is filled in from the map's location.
+- When a location gets a region map while it's pinned on other maps, the app asks whether those pins should open
+  the new map instead.
+- A broken pin (its note or map was deleted) shows as broken; click it to fix it.
 
-Requires Node.js 22.12 or newer.
+### Campaigns and backups
 
-### The app
+- Keep several campaigns, switch between them, rename them, and delete them.
+- Export a campaign to a .zip file and import it again, here or in another browser.
+- **Back up online** and **Restore** on another computer. The first online backup gives you a **backup key**:
+  save it (or copy the link for another computer), because it's what gets your backups back, and nobody can
+  recover it for you. You can also use a different key, forget the key, or delete all your online backups.
+- Import an Obsidian vault folder as a new campaign. Before importing, drag notes (or whole folders) to other
+  templates, and arrange the imported maps into a tree.
+- See how much storage the campaign uses. The app asks the browser to keep its data; if the browser refuses, the
+  sidebar warns you to export backups.
 
-```sh
-npm install
-npm run dev        # start the dev server (http://localhost:5173)
-npm run typecheck  # TypeScript, strict mode
-npm test           # run the Vitest suite once (npm run test:watch to keep it running)
-npm run build      # type-check, then build the offline-ready PWA into dist/
-npm run preview    # serve the production build locally
-```
+### Settings
 
-Online backup is off (its section is hidden) unless the app is built with `VITE_SYNC_URL`. To use a local server,
-copy `.env.example` to `.env.local` (it points at `http://localhost:8787`) and restart `npm run dev`.
+- Change the keyboard shortcuts for New note, Search notes, and Close current note.
+- Turn scroll-to-navigate on maps off, so scrolling only zooms.
 
-### Importing an Obsidian vault
+### Offline
 
-In the app, **Campaigns & backups → Import Obsidian folder…** makes a new campaign from a vault folder. First it
-shows every note in a column for the template it picked; drag notes (or a whole folder) to another column to change
-their template before importing. The same importer runs from the command line, which also prints what it did
-with every note:
+- After the first visit the app works with no connection, and it can be installed as an app. It only goes online
+  when you press an online backup button.
 
-```sh
-npm run import-obsidian -- <vault folder> [--name "Campaign name"] [--out file.zip]
-```
+## How it's built
 
-That writes a campaign backup .zip; import it with **Import from .zip…**. Templates come from a note's `type:` property, tags,
-folder names (`NPCs/`, `Locations/`, `History/`, ...), session-like file names, or telling field names, and anything else
-becomes a blank note. `[[wikilinks]]` and `[text](Note.md)` links become real links, and fields like `location:`
-or `**Leader:** [[Someone]]` fill the template's fields. Maps and images aren't imported. The script runs the
-TypeScript directly, so it needs Node 22.18 or newer.
-
-### The online backup server
-
-The server needs Postgres. The easiest local one is a container (Docker works the same as Podman):
-
-```sh
-podman run -d --name ac-notes-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=ac_notes \
-  -p 127.0.0.1:55432:5432 docker.io/library/postgres:16
-podman exec ac-notes-pg createdb -U postgres ac_notes_test   # a second database, for the tests
-```
-
-Then:
-
-```sh
-cd server
-npm install
-cp .env.example .env
-npm run dev            # http://localhost:8787 (creates or updates its tables on start)
-npm run typecheck
-TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/ac_notes_test npm test
-```
-
-The tests empty the database in `TEST_DATABASE_URL`, so never point it at real data. See [server/README.md](server/README.md)
-for the API.
-
-### Environment variables
-
-| Where | Name | What it is |
-|---|---|---|
-| App (build time) | `VITE_SYNC_URL` | The server's URL, e.g. `https://ac-notes-server.onrender.com`. Unset: no online backup. |
-| Server | `DATABASE_URL` | Postgres connection string (Neon's, with `sslmode=require`). |
-| Server | `CLIENT_ORIGIN` | The app's URL, e.g. `https://ac-notes.vercel.app` (comma-separated for several). |
-| Server | `PORT` | Port to listen on. Render sets it; 8787 by default. |
-| Server (optional) | `OWNER_QUOTA_MB` | Storage per backup key. 100 by default. |
-| Server (optional) | `TOTAL_QUOTA_MB` | Storage for all keys together; keep it under the database's limit. 400 by default. |
-| Server (optional) | `KEYS_PER_HOUR` | New backup keys per hour, for everyone together. 60 by default. |
-| Server tests | `TEST_DATABASE_URL` | A Postgres database the tests may empty. |
-
-## Continuous integration and deployment
-
-- **CI**: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request. The `client` job
-  type-checks, tests, and builds the app. The `server` job starts a Postgres 16 container and runs the server's
-  type-check, tests (against that real database), and build.
-- **CD**: Vercel deploys the app, and Render deploys the server, from `main` through their GitHub integrations.
-  Render waits for CI to pass first (`autoDeployTrigger: checksPass` in [render.yaml](render.yaml)).
-
-### Deploying (one-time setup)
-
-All three services have free plans; choose the free one at every step (for Render, `render.yaml` already says
-`plan: free`).
-
-1. **Neon (database).** Create a project at [neon.tech](https://neon.tech) in **AWS US West 2 (Oregon)**, next to the
-   server. On the dashboard, choose **Connect** and copy the connection string (`postgresql://…?sslmode=require…`).
-   The server creates its tables the first time it starts.
-2. **Vercel (app).** Import the GitHub repository at [vercel.com](https://vercel.com). Vercel detects Vite; keep the
-   root directory `/`, build command `npm run build`, and output directory `dist`. Deploy, then note the URL
-   (e.g. `https://ac-notes.vercel.app`). The app works already, without its Online backup section.
-3. **Render (server).** At [render.com](https://render.com), choose **New → Blueprint** and pick the repository.
-   Render reads `render.yaml` and asks for `DATABASE_URL` (from step 1) and `CLIENT_ORIGIN` (the Vercel URL from
-   step 2, no trailing slash). When the deploy finishes, open `https://<service>.onrender.com/api/health`; it should
-   say `{"ok":true}`.
-4. **Connect them.** In Vercel, add the environment variable `VITE_SYNC_URL` = the Render URL, then redeploy (Vite
-   reads it at build time). There is nothing to paste into the app: the first backup makes a backup key.
-5. **Smoke test.** Add the sample campaign and press **Back up “…” online**. Copy the link for another computer,
-   open it in another browser, use the key, press **Show my online backups**, and restore. Check that the maps, pins,
-   and links came back. Also check that the app still installs and works offline.
-
-Render's free server sleeps after about 15 minutes without requests, so the first request after that takes up to a
-minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them
-unless they're added to `CLIENT_ORIGIN`.
-
-**Upgrading from the shared-token version.** The first deploy with backup keys runs database migration 1, which
-deletes the backups stored by the earlier version (they had no owners). Back up again from the app afterwards. The
-server no longer reads `SYNC_TOKEN`; you can delete it from the Render dashboard (leaving it is harmless).
+A Vite + React + TypeScript app that keeps everything in the browser's IndexedDB, plus an optional small server
+(Node, Hono, Postgres) that stores online backups. See [docs/architecture.md](docs/architecture.md) for the design,
+[docs/development.md](docs/development.md) to run and test it, and [docs/deployment.md](docs/deployment.md) for
+hosting, CI, and CD.
