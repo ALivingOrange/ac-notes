@@ -13,7 +13,7 @@ flowchart LR
     repo --> idb[("IndexedDB via Dexie<br/>campaigns, notes, maps,<br/>pins, images, linkIndex")]
     sw["Service worker<br/>(caches the app)"]
   end
-  repo -- "HTTPS + backup key<br/>backup zip" --> api["Hono API<br/>server/src/app.ts"]
+  repo -- "HTTPS + login token<br/>encrypted backup zip" --> api["Hono API<br/>server/src/app.ts"]
   api --> db["Repository layer<br/>server/src/db.ts"]
   db --> pg[("Postgres<br/>owners, campaigns, notes,<br/>maps, pins, images")]
 ```
@@ -68,28 +68,30 @@ sequenceDiagram
   participant PG as Postgres
 
   DM->>App: Back up online
-  App->>App: exportCampaign() → zip
   opt the first time: no backup key yet
-    App->>API: POST /api/owners
-    API->>PG: insert owner (SHA-256 of the new key)
-    API-->>App: { key } (kept in localStorage; the user is asked to save it)
+    App->>App: make a backup key and a data key; derive the login token and wrap key
+    App->>API: POST /api/owners { loginToken, wrappedDataKey }
+    API->>PG: insert owner (SHA-256 of the token, the wrapped data key)
+    API-->>App: 201 (the key is kept in localStorage; the user is asked to save it)
   end
-  App->>API: PUT /api/campaigns/:id (zip, Bearer key)
-  API->>PG: find the owner by the key's hash
-  API->>API: backupFromZip(): unzip and check every record
+  App->>App: readCampaignBackup() → encryptBackup() → zip
+  App->>API: PUT /api/campaigns/:id (zip, Bearer login token)
+  API->>PG: find the owner by the token's hash
+  API->>API: backupFromZip() and checkEncrypted(): unzip, check every record, refuse plain text
   API->>PG: one transaction: check the quotas, delete the owner's old copy, insert campaign, notes, maps, pins, images
   API-->>App: summary (notes, maps, size)
 
   DM->>App: Restore
-  App->>API: GET /api/campaigns/:id (Bearer key)
+  App->>API: GET /api/campaigns/:id (Bearer login token)
   API->>PG: read the owner's rows for the campaign (one snapshot)
   API->>API: backupToZip()
   API-->>App: zip
-  App->>App: backupFromZip() → ask before replacing → importCampaign() (rebuilds the link index)
+  App->>App: backupFromZip() → decryptBackup() → ask before replacing → importCampaign() (rebuilds the link index)
 ```
 
 Reusing the format meant the backup code the app already had tests for became the client half of the API. The
 server checks uploads as strictly as the app checks imported files, so bad data never reaches the database.
+Encryption (below) kept the format: the same records, with what the user wrote replaced by ciphertext.
 
 ## Database schema
 
@@ -110,7 +112,8 @@ erDiagram
 
   owners {
     uuid id PK
-    bytea key_hash UK "SHA-256 of the backup key"
+    bytea key_hash UK "SHA-256 of the login token"
+    text wrapped_data_key "data key, encrypted by the app"
     timestamptz created_at
     timestamptz last_used_at
   }
@@ -178,7 +181,8 @@ Rules the database enforces:
 
 The schema is created by numbered migrations (`server/src/migrate.ts`), and the database records how many have run
 (`schema_version`). Migration 1 replaced the tables of the earlier shared-token version, dropping their data (that
-was approved). Later migrations must `ALTER` tables, never drop them.
+was approved). Migration 5 deleted the owners and backups stored before end-to-end encryption, since plain text
+can't be encrypted afterwards (also approved). Later migrations must `ALTER` tables, never drop them.
 
 References that may point at deleted records in the app (favorites, the active session, a map's parent, pin
 targets, a map's image) have no foreign key, so they can dangle here too. The app shows them as broken links.
@@ -186,16 +190,16 @@ targets, a map's image) have no foreign key, so they can dangle here too. The ap
 ## Access control
 
 There are no accounts, emails, or passwords: online backup has to work for someone who knows nothing about servers.
-Instead, the first backup asks the server for a **backup key** (`POST /api/owners`), a random secret like
-`7KQ2-M9XD-…` (160 bits in Crockford base32, which avoids look-alike letters). The browser keeps it in localStorage
-and sends it as `Authorization: Bearer <key>`; the app then asks the user to save it, because it's the only way back
-to those backups on another computer. The user can copy the key, or a link (`<app>/#/backup-key/<key>`) that opens
+Instead, the first backup makes a **backup key** in the browser, a random secret like `7KQ2-M9XD-…` (160 bits in
+Crockford base32, which avoids look-alike letters). The browser keeps it in localStorage and never sends it: it
+sends a **login token** derived from it (next section) as `Authorization: Bearer <token>`. The app asks the user to
+save the key, because it's the only way back to those backups on another computer. The user can copy the key, or a link (`<app>/#/backup-key/<key>`) that opens
 the app and asks whether to use it. The key is in the URL fragment, which browsers never send to the server the app
 is loaded from, and the page leaves itself out of the browser history.
 
-- The server stores only the key's **SHA-256 hash**. There is no salt and no slow hash on purpose: those protect
-  passwords people choose, which can be guessed. A 160-bit random key can't be, and a deterministic hash lets the
-  server find the owner with an index lookup.
+- The server stores only the token's **SHA-256 hash**. There is no salt and no slow hash on purpose: those protect
+  passwords people choose, which can be guessed. A token from a 160-bit random key can't be, and a deterministic
+  hash lets the server find the owner with an index lookup.
 - Every query is limited to the caller's owner. Another key's campaign is "not found" (404), so the server never
   reveals that it exists.
 - Because anyone can make a key, the server enforces **quotas**: 100 MB per key (413) and 400 MB for the whole
@@ -208,17 +212,54 @@ is loaded from, and the page leaves itself out of the browser history.
   backup doesn't have without unpacking them.
 - CORS only lets the app's own origin call the server from a browser.
 
+## End-to-end encryption
+
+Whoever runs the server (or gets `DATABASE_URL` or the R2 credentials) can't read anyone's campaigns: the server
+stores only ciphertext for what users write, and never sees anything that decrypts it. It uses the browser's Web
+Crypto, with no extra libraries.
+
+```mermaid
+flowchart LR
+  key["Backup key<br/>(only in the browser)"] -- "HKDF 'login'" --> token["Login token"]
+  key -- "HKDF 'key wrap'" --> wrap["Wrap key"]
+  token -- "sent; server stores SHA-256" --> server[("Server")]
+  wrap -- "AES-GCM" --> wrapped["Wrapped data key"]
+  wrapped -- "stored" --> server
+  data["Data key<br/>(random, 256 bits)"] -- "wrapped by" --> wrapped
+  data -- "AES-GCM, per value" --> cipher["Encrypted backup"]
+  cipher -- "PUT" --> server
+```
+
+- **Two values from one key.** HKDF-SHA256 turns the backup key into a login token (for the server) and a wrap key
+  (never sent). The token can't be turned back into the key or the wrap key.
+- **A separate data key** encrypts the backups. It's random, made with the backup key, and kept on the server only
+  in wrapped (encrypted) form. Keeping it separate means another secret can unlock it later without re-encrypting
+  any backup (see Limits).
+- **Per-value encryption** (`src/db/backupEncryption.ts`): AES-256-GCM with a fresh random IV for each value. Each
+  value is bound to its place (`note:<id>:body`, `map:<id>:title`, `image:<id>`, …) as "additional data", so the
+  server can't move a note's text into another note, or swap two images: the restore fails and imports nothing.
+- **Encrypted**: the campaign name; note titles, aliases, bodies, and field values (links too); map titles; pin
+  labels and web links; image bytes. **Not encrypted**: ids, timestamps, templates, field names, pin positions and
+  what they point to, the favorites, recent notes, and active session, image types, sizes, and counts. The app lists
+  these under "What the server can see". This kept the tables, the zip format, and the server's checks as they were.
+- **The server refuses plain text.** It can't decrypt, but it checks that every encrypted value looks like the
+  app's ciphertext (`e1:` + base64), so a stale or broken copy of the app can never get plain text stored.
+- Exporting a campaign to a file stays plain text: that is the user's own copy, on their own computer.
+
 ## Testing
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,
   backups, and `cloudSync.ts` with a mocked `fetch`.
-- **Server** (Vitest, real Postgres): every route, including backup keys (only their hash is stored; 401 for
-  missing or unknown keys), isolation between keys, quotas, the key rate limit (with a fake clock), migrating from
+- **App, encryption**: round trips, a wrong key or a moved ciphertext fails, the same text encrypts differently each
+  time, and a fixed test vector for the login token (if it changed, every key would stop working).
+- **Server** (Vitest, real Postgres): every route, including login tokens (only their hash is stored; 401 for
+  missing or unknown tokens), refusing plain-text uploads, isolation between keys, quotas, the key rate limit (with a fake clock), migrating from
   the old unversioned tables, CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
 - **The seam between them**: an app test fails if a record gains a property the server doesn't store, so the two
-  formats can't drift apart unnoticed. Another compares the app's copy of the key helpers with the server's.
+  formats can't drift apart unnoticed. Another runs the server's ciphertext check on a really encrypted app
+  export.
 
 ## Continuous integration and deployment
 
@@ -239,7 +280,10 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
 
 - Last backup wins; there is no merging of edits made in two browsers.
 - A lost backup key can't be recovered, and anyone who has the key can see and change its backups. The app says
-  both plainly.
+  both plainly. Encryption makes the first one absolute: not even the server's operator can help.
+- Planned: email accounts. An account would keep a second copy of the data key, wrapped with a key from the
+  password, and the backup key would become the recovery code: a password reset by email keeps the account, and the
+  recovery code keeps the data. Nothing in the encryption has to be redone for that.
 - Each key may store 100 MB, and the server 400 MB in all. Keys that are never used again aren't cleaned up yet
   (`owners.last_used_at` is there for that).
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).

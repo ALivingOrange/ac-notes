@@ -72,7 +72,9 @@ works offline.
 - Export a campaign to a .zip file and import it again, here or in another browser.
 - **Back up online** and **Restore** on another computer. The first online backup gives you a **backup key**:
   save it (or copy the link for another computer), because it's what gets your backups back, and nobody can
-  recover it for you. You can also use a different key, forget the key, or delete all your online backups.
+  recover it for you. Online backups are encrypted in your browser with that key before they're sent, so nobody
+  else can read them, not even whoever runs the server. You can also use a different key, forget the key, or
+  delete all your online backups.
 - Import an Obsidian vault folder as a new campaign. Before importing, drag notes (or whole folders) to other
   templates, and arrange the imported maps into a tree.
 - See how much storage the campaign uses. The app asks the browser to keep its data; if the browser refuses, the

@@ -28,10 +28,12 @@ All three services have free plans; choose the free one at every step (for Rende
    step 2, no trailing slash). When the deploy finishes, open `https://<service>.onrender.com/api/health`; it should
    say `{"ok":true}`.
 4. **Connect them.** In Vercel, add the environment variable `VITE_SYNC_URL` = the Render URL, then redeploy (Vite
-   reads it at build time). There is nothing to paste into the app: the first backup makes a backup key.
+   reads it at build time). There is nothing to paste into the app: the first backup makes a backup key, in the
+   browser.
 5. **Smoke test.** Add the sample campaign and press **Back up “…” online**. Copy the link for another computer,
    open it in another browser, use the key, press **Show my online backups**, and restore. Check that the maps, pins,
-   and links came back. Also check that the app still installs and works offline.
+   and links came back. Also check that the app still installs and works offline. To see that the backup is
+   encrypted, run `SELECT title, body FROM notes LIMIT 3;` in Neon's SQL editor: every value starts with `e1:`.
 
 ## Keeping images in R2 (optional)
 
@@ -52,6 +54,14 @@ no backup uses (left by an upload that was cut off), if they are more than an ho
 Render's free server sleeps after about 15 minutes without requests, so the first request after that takes up to a
 minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them
 unless they're added to `CLIENT_ORIGIN`.
+
+## Upgrading to end-to-end encrypted backups
+
+The first deploy with encryption runs database migration 5, which **deletes every backup key and online backup**
+stored before: they were plain text, under keys the server had seen, so they can't be encrypted afterwards (this
+was approved). Images of those backups in R2 are deleted by the server's cleanup on its next start. Tell users to
+press **Back up online** again; the app makes a new key. Deploy the server and the app together: an older app
+sends its key in a way the new server refuses, and the new server refuses plain-text uploads.
 
 ## Upgrading from the shared-token version
 

@@ -143,19 +143,21 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up
   online") or pulls ("Restore") with a button; nothing syncs in the background. The UI calls it "online backup" and avoids
   jargon (no tokens or env var names); code names (`cloudSync`) stay.
-- **The wire format is the backup zip** above. PUT unpacks it into tables; GET rebuilds a zip, which the client
-  reads with `backupFromZip` → `importCampaign` (same confirm-before-replace as importing a file).
+- **The wire format is the backup zip** above, with what the user wrote encrypted (see "End-to-end encryption").
+  Push: `readCampaignBackup` → `encryptBackup` → `backupToZip` → PUT. PUT unpacks it into tables; GET rebuilds a zip,
+  which the client reads with `backupFromZip` → `decryptBackup` → `importCampaign` (same confirm-before-replace as
+  importing a file). Exporting to a file stays plain text: it is the user's own copy.
 - Stack: Node 22+, TypeScript (strict), `hono` + `@hono/node-server`, `pg`, `fflate`; Vitest tests run against a
   real Postgres (`TEST_DATABASE_URL`). Own `package.json`; never imports from `../src` (the client needs Dexie and
   the DOM), so it duplicates the manifest types and checks it needs. The client's `backupFromZip` applies the same
   checks (lowercase UUID ids, whole-millisecond timestamps, no duplicate ids), and `src/db/backup.test.ts` runs the
-  server's reader on a client export to catch drift.
-- **Backup keys**: the first "Back up online" asks the server for a key (`POST /api/owners`): 160 random bits in
-  Crockford base32, shown as 8 groups of 4. The app keeps it in localStorage (`src/lib/cloudSettings.ts`, with the
-  per-campaign last backup times and the "I've saved it" flag) and sends `Authorization: Bearer <key>`. The server
-  stores only its SHA-256 hash (`owners.key_hash`). Lost keys can't be recovered. Another computer uses a key by
-  pasting it or opening `#/backup-key/<key>` (`BackupKeyPage`). `normalizeBackupKey`/`formatBackupKey` exist in
-  `server/src/backupKey.ts` and `src/lib/backupKey.ts`; keep them identical (a test compares them).
+  server's reader and ciphertext check on an encrypted client export to catch drift.
+- **Backup keys**: the browser makes the key on the first "Back up online" (`generateBackupKey` in
+  `src/lib/backupKey.ts`): 160 random bits in Crockford base32, shown as 8 groups of 4. The key never leaves the
+  browser. The app keeps it in localStorage (`src/lib/cloudSettings.ts`, with the wrapped data key, the per-campaign
+  last backup times, and the "I've saved it" flag; all cleared when the key changes). Lost keys can't be recovered.
+  Another computer uses a key by pasting it or opening `#/backup-key/<key>` (`BackupKeyPage`). Key normalizing and
+  formatting live only in the client; the server only sees login tokens (`server/src/loginToken.ts`).
 - Images in R2 (optional; `server/src/imageStore.ts`, S3 API signed with `aws4fetch`): with the `R2_*` settings,
   an `images` row holds `object_key` instead of `bytes` (exactly one is set). Objects are
   `<owner>/<campaign>/<upload id>/<image id>`, a fresh upload id per PUT. Order, since R2 isn't transactional:
@@ -171,7 +173,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), checked under a per-owner advisory lock; at most
   60 new keys per hour, one global in-memory sliding window (not per IP).
 - API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
-  `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known key (else 401).
+  `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known login token (else 401).
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
   is unzipped (`MAX_UNZIPPED_BYTES`).
 - Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`,
@@ -182,6 +184,34 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   Neon, images optionally on Cloudflare R2. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
   (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: `docs/deployment.md`.
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
+
+## End-to-end encryption (online backups)
+The server holds only ciphertext for what users write, and nothing that can decrypt it. Web Crypto only, no
+dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup in `src/db/backupEncryption.ts`.
+- **Two values from the backup key** (`deriveBackupKeySecrets`, HKDF-SHA256 over the normalized key, fixed salt):
+  the **login token** (256 bits as 64 lowercase hex) is sent as `Authorization: Bearer <token>`, and the server stores
+  only its SHA-256 (`owners.key_hash`); the **wrap key** (AES-GCM-256) never leaves the browser. The login token has
+  a fixed test vector, so it can't change by accident (that would lock everyone out).
+- **Data key**: 256 random bits made with the key (`createDataKey`), encrypted with the wrap key, and stored on the
+  server as `owners.wrapped_data_key` (sent with `POST /api/owners`, returned by `GET /api/owners/me`, cached in
+  localStorage). Imported as a non-extractable key. It encrypts the backups, so other secrets can unlock it later
+  without re-encrypting anything.
+- **Format**: AES-256-GCM, a fresh 96-bit IV per value. Text is `e1:` + base64(IV ‖ ciphertext+tag); image bytes
+  are IV ‖ ciphertext. Each value's additional data names its place (`note:<id>:title`, `note:<id>:alias:<i>`,
+  `note:<id>:field:<key>`, `note:<id>:body`, `map:<id>:title`, `pin:<id>:label`, `pin:<id>:url`,
+  `campaign:<id>:name`, `image:<id>`), so a ciphertext moved elsewhere fails to decrypt. Any failure aborts the
+  restore with one message and imports nothing; an unreadable campaign name in the list shows `UNREADABLE_NAME`.
+- **Encrypted**: campaign name; note titles, each alias, bodies, every field value (JSON-encoded first, so a link
+  field is a string too); map titles; pin labels and web links; image bytes.
+  **Visible to the server** (and listed in the UI under "What the server can see"): ids, timestamps, templates,
+  field names, pin positions and the notes/maps they point to, favorite/recent/active-session ids, image types,
+  sizes, counts.
+- **The server refuses plain text**: PUT runs `checkEncrypted` (`server/src/backupFormat.ts`), so every encrypted
+  text must be `e1:` + base64, else 400. Image bytes can't be checked.
+- Migration 5 deleted every owner and backup from before encryption (approved); users back up again with a new key.
+- **Planned: email accounts.** An account would store a second copy of the data key, wrapped with a key from the
+  password; the backup key becomes the "recovery code". An email reset keeps the account, the recovery code keeps
+  the data. Nothing above has to change for that.
 
 ## Map navigation
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.
