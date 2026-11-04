@@ -68,8 +68,11 @@ The tests empty the database in `TEST_DATABASE_URL`, so never point it at real d
 | Server | `DATABASE_URL` | Postgres connection string (Neon's, with `sslmode=require`). |
 | Server | `CLIENT_ORIGIN` | The app's URL, e.g. `https://ac-notes.vercel.app` (comma-separated for several). |
 | Server | `PORT` | Port to listen on. Render sets it; 8787 by default. |
-| Server (optional) | `OWNER_QUOTA_MB` | Storage per backup key. 100 by default. |
-| Server (optional) | `TOTAL_QUOTA_MB` | Storage for all keys together; keep it under the database's (or bucket's) limit. 400 by default, 8000 with R2. |
+| Server (production) | `EMAIL_RELAY_URL`, `EMAIL_RELAY_SECRET` | The email relay (`server/email-relay/Code.gs`). Unset: emails print to the console, which is enough locally. With `NODE_ENV=production`, the server won't start without them. |
+| Server (optional) | `APP_URL` | Where the links in emails point. The first `CLIENT_ORIGIN` by default. |
+| Server (optional) | `OWNER_QUOTA_MB` | Storage per account. 100 by default. |
+| Server (optional) | `TOTAL_QUOTA_MB` | Storage for all accounts together; keep it under the database's (or bucket's) limit. 400 by default, 8000 with R2. |
 | Server (optional) | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Keep map images in a Cloudflare R2 bucket instead of Postgres. All four or none. |
-| Server (optional) | `KEYS_PER_HOUR` | New backup keys per hour, for everyone together. 60 by default. |
+| Server (optional) | `SIGNUPS_PER_HOUR` | New accounts per hour, for everyone together. 60 by default. |
+| Server (optional) | `EMAILS_PER_DAY` | Emails per day, for everyone together. 90 by default. |
 | Server tests | `TEST_DATABASE_URL` | A Postgres database the tests may empty. |

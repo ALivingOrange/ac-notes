@@ -8,15 +8,16 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Dexie.js over IndexedDB for all persistence; images stored as Blobs
 - PWA via vite-plugin-pwa (works fully offline after first load)
 - Vitest for unit tests
-- Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres. No user accounts;
-  access is by backup key.
+- Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres. Access is by account
+  (username, email, password).
 - Network calls only on explicit Back up/Restore (the Online backup section of `#/campaign`); the app works fully
   offline otherwise, and without the server at all
 - Desktop browser only for MVP (no touch/tablet work yet)
 
 ## Data model (source of truth — keep `src/db/schema.ts` in sync)
 `schema.ts` holds the plain types and constants; the Dexie tables and their indexes are in `src/db/database.ts`,
-which only `src/db/` and tests import.
+which only `src/db/` and tests import. One table isn't campaign data and is never exported: `dataKeys` holds the key
+that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
   fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
@@ -114,7 +115,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (anywhere that logs with `console.error` also calls `recordError`). Logging one changes nothing on screen.
 - Reports (`#/report-bug`, the sidebar footer, the crash screen, "Couldn't open your notes"; text built in
   `src/lib/bugReport.ts`) hold the description, build id, browser, time, and those errors with the page's *type*.
-  Never the URL hash, which can hold a backup key; `redactSecrets` also scrubs keys, login tokens, and ids from the
+  Never the URL hash, which can hold an emailed link's token; `redactSecrets` also scrubs recovery codes, tokens, and ids from the
   whole text. The user sees all of it first and sends it themselves: **Email report** (a `mailto:` link, cut to fit)
   or **Copy report**. The app makes no network call for this.
 - Client env `VITE_BUG_REPORT_EMAIL` is the address (visible to everyone using the app; unset → Copy only). The build id
@@ -168,12 +169,26 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   the DOM), so it duplicates the manifest types and checks it needs. The client's `backupFromZip` applies the same
   checks (lowercase UUID ids, whole-millisecond timestamps, no duplicate ids), and `src/db/backup.test.ts` runs the
   server's reader and ciphertext check on an encrypted client export to catch drift.
-- **Backup keys**: the browser makes the key on the first "Back up online" (`generateBackupKey` in
-  `src/lib/backupKey.ts`): 160 random bits in Crockford base32, shown as 8 groups of 4. The key never leaves the
-  browser. The app keeps it in localStorage (`src/lib/cloudSettings.ts`, with the wrapped data key, the per-campaign
-  last backup times, and the "I've saved it" flag; all cleared when the key changes). Lost keys can't be recovered.
-  Another computer uses a key by pasting it or opening `#/backup-key/<key>` (`BackupKeyPage`). Key normalizing and
-  formatting live only in the client; the server only sees login tokens (`server/src/loginToken.ts`).
+- **Accounts**: username + email + password. An owner is an account. Email must be confirmed (emailed link) before
+  backing up; logging in takes the username or the email. A session token (random, sent as a Bearer token, kept in
+  localStorage; the server stores its SHA-256) lasts until 90 days unused. Password rules live only in the app
+  (`src/lib/accountRules.ts`), since the server never sees the password. Rate limits: 10 wrong passwords per login in
+  15 minutes, 5 emails per account per hour, `EMAILS_PER_DAY` overall. Emails go through a Google Apps Script relay
+  (`server/email-relay/Code.gs`, `server/src/mailer.ts`), since Render's free plan blocks SMTP. Without a relay they
+  print to the console, and with `NODE_ENV=production` the server refuses to start, so reset links never reach its logs.
+- **Recovery code**: 160 random bits in Crockford base32, shown as 8 groups of 4 (`src/lib/recoveryCode.ts`). Shown once,
+  at sign-up or when a new one is made; stored nowhere, in the browser or on the server. A lost one can be replaced
+  while logged in, with the password.
+- **Forgotten password**: an emailed link alone never opens backups. With the recovery code, the data key is wrapped
+  again for the new password and everything carries on. Without it, an account with backups is **locked** for 30 days
+  (`BACKUP_DELETE_DELAY_DAYS`): `backups_delete_at` is set (another no-code reset never moves it), the password's copy of
+  the key is cleared, and a notice is emailed. While locked, the server refuses (423, checked under the owner's lock)
+  anything that replaces or deletes backups, including account deletion, so a break-in to someone's email can't destroy
+  them. There is deliberately no "delete now". The recovery code and password cancel it any time before the date
+  (`POST /api/accounts/me/recover`), as does a later reset link with the code. At the date the backups and the recovery
+  copy are deleted (`purgeDueBackups`: on start, and when that owner logs in, loads their account, or uses a link), and
+  the app makes a new data key and recovery code from the password (state `none`). An account with no backups goes
+  straight to `none`. `backupState` is `ready`, `locked`, or `none`. When payments are added, paid accounts must be able to back up right away during the wait.
 - Images in R2 (optional; `server/src/imageStore.ts`, S3 API signed with `aws4fetch`): with the `R2_*` settings,
   an `images` row holds `object_key` instead of `bytes` (exactly one is set). Objects are
   `<owner>/<campaign>/<upload id>/<image id>`, a fresh upload id per PUT. Order, since R2 isn't transactional:
@@ -190,18 +205,21 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   encrypted values, forward only.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
 - Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), counting bytes as stored (`storedBytes`), not the zip, and checked under a per-owner advisory lock; at most
-  60 new keys per hour, one global in-memory sliding window (not per IP).
-- API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
-  `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known login token (else 401).
+  60 new accounts per hour, one global in-memory sliding window (not per IP).
+- API: `GET /api/health`; `POST /api/accounts`; `POST /api/sessions/salt`, `POST /api/sessions`,
+  `DELETE /api/sessions/current`; `GET|DELETE /api/accounts/me`; `POST /api/accounts/me/` + `password`, `data-key`,
+  `recovery-key`, `recover`, `recovery-code`, `verification`; `POST /api/email-verifications`; `POST /api/password-resets`
+  and its `/recovery-key` and `/complete`; `GET /api/campaigns`; `GET|PUT|DELETE /api/campaigns/:id`. `/me`,
+  `/sessions/current`, and campaign routes need a known session (else 401). Details in `server/README.md`.
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
   is unzipped (`MAX_UNZIPPED_BYTES`). A backup may hold at most 1000 images and 40,000 notes, maps, and pins (413), and
   each image needs its own file, so a file can't be stored many times over. `campaign.json` may unzip to at most
   8 MB (413, `MAX_MANIFEST_BYTES`), since parsing it takes up to 22 times that in memory.
-- Requests at once: one change per key, and one upload or restore on the whole server (429, checked before the body is
+- Requests at once: one change per account, and one upload or restore on the whole server (429, checked before the body is
   read, since the largest upload peaks near Render's 512 MB). Request transactions set time limits with `SET LOCAL`
   (`inRequestTransaction`), not connection settings, which Neon's pooled connections refuse; migrations don't use them.
   Image bytes are read from Postgres 1 MB at a time (`readImageBytes`), never with a plain `SELECT bytes`.
-- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`,
+- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `EMAIL_RELAY_URL` and `EMAIL_RELAY_SECRET` (needed in production), optional `APP_URL`, `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `SIGNUPS_PER_HOUR`, `EMAILS_PER_DAY`,
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).
@@ -213,14 +231,22 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 ## End-to-end encryption (online backups)
 The server holds only ciphertext for what users write, and nothing that can decrypt it. Web Crypto only, no
 dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup in `src/db/backupEncryption.ts`.
-- **Two values from the backup key** (`deriveBackupKeySecrets`, HKDF-SHA256 over the normalized key, fixed salt):
-  the **login token** (256 bits as 64 lowercase hex) is sent as `Authorization: Bearer <token>`, and the server stores
-  only its SHA-256 (`owners.key_hash`); the **wrap key** (AES-GCM-256) never leaves the browser. The login token has
-  a fixed test vector, so it can't change by accident (that would lock everyone out).
-- **Data key**: 256 random bits made with the key (`createDataKey`), encrypted with the wrap key, and stored on the
-  server as `owners.wrapped_data_key` (sent with `POST /api/owners`, returned by `GET /api/owners/me`, cached in
-  localStorage). Imported as a non-extractable key. It encrypts the backups, so other secrets can unlock it later
-  without re-encrypting anything.
+- **Two secrets, each giving two values** (HKDF-SHA256, fixed salts): the password, first stretched with PBKDF2-SHA256
+  (600,000 rounds, random per-account salt; `deriveAccountSecrets`), gives the **login secret** and a wrap key. The
+  recovery code gives the **recovery proof** and a wrap key (`deriveRecoverySecrets`). The login secret and proof (256 bits as
+  64 lowercase hex) are sent, and the server stores only their SHA-256 (`server/src/clientSecret.ts`; no slow hash there,
+  since each guess already costs PBKDF2, and the wrapped key in the same row offers the same test). The password, code,
+  and wrap keys never leave the browser. The login secret and proof have fixed test vectors, so they can't change by accident
+  (that would lock everyone out). The salt and rounds come from `POST /api/sessions/salt`; a login with no account gets a
+  made-up salt. The app refuses rounds outside 600,000 to 10,000,000, so a server can't weaken the password or hang the browser.
+- **Data key**: 256 random bits (`createDataKey`), stored on the server wrapped once per secret
+  (`owners.wrapped_data_key`, `owners.recovery_wrapped_data_key`), in places that can't be swapped (`data key:password`,
+  `data key:recovery`). It encrypts the backups, so a new password or code only wraps it again (`rewrapDataKey`) and no backup is
+  re-encrypted. In the browser it is a non-extractable `CryptoKey` in IndexedDB, tied to the session, so a reload needs no
+  password; logging out or a 401 forgets it. If it is missing, the app asks for the password.
+- **The recovery proof is what makes cancelling safe**: the server can't tell a wrapped key from noise, so without the proof,
+  someone holding only an emailed link could "cancel" a deletion with noise and then delete the backups. The recovery copy
+  of the key is only handed out for the proof.
 - **Format**: AES-256-GCM, a fresh 96-bit IV per value. Text is `e1:` + base64(IV ‖ ciphertext+tag); image bytes
   are IV ‖ ciphertext. Each value's additional data names its place (`note:<id>:title`, `note:<id>:alias:<i>`,
   `note:<id>:field:<key>`, `note:<id>:body`, `map:<id>:title`, `pin:<id>:label`, `pin:<id>:url`,
@@ -228,14 +254,13 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   restore with one message and imports nothing; an unreadable campaign name in the list shows `UNREADABLE_NAME`.
 - **Encrypted**: campaign name; note titles, each alias, bodies, every field value (JSON-encoded first, so a link
   field is a string too); map titles; pin labels and web links; image bytes.
-  **Visible to the server** (and listed in the UI under "What the server can see"): ids, timestamps, templates,
+  **Visible to the server** (and listed in the UI under "What the server can see"): username, email, ids, timestamps, templates,
   field names, pin positions and the notes/maps they point to, favorite/recent/active-session ids, image types,
   sizes, counts.
 - **The server refuses plain text**: PUT runs `checkEncrypted` (`server/src/backupFormat.ts`), so every encrypted
   text must be `e1:` + base64, else 400. Image bytes can't be checked.
-- **Planned: email accounts.** An account would store a second copy of the data key, wrapped with a key from the
-  password; the backup key becomes the "recovery code". An email reset keeps the account, the recovery code keeps
-  the data. Nothing above has to change for that.
+- **Limits, by design**: if the database leaks, each password can be attacked offline at PBKDF2 speed; whoever controls the
+  deployed JavaScript could capture a password.
 
 ## Map navigation
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.

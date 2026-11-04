@@ -10,12 +10,12 @@ together, and why.
 flowchart LR
   subgraph browser["Browser"]
     ui["React UI<br/>src/components/"] --> repo["Repository layer<br/>src/db/"]
-    repo --> idb[("IndexedDB via Dexie<br/>campaigns, notes, maps,<br/>pins, images, linkIndex")]
+    repo --> idb[("IndexedDB via Dexie<br/>campaigns, notes, maps,<br/>pins, images, linkIndex,<br/>dataKeys")]
     sw["Service worker<br/>(caches the app)"]
   end
-  repo -- "HTTPS + login token<br/>encrypted backup zip" --> api["Hono API<br/>server/src/app.ts"]
+  repo -- "HTTPS + session token<br/>encrypted backup zip" --> api["Hono API<br/>server/src/app.ts"]
   api --> db["Repository layer<br/>server/src/db.ts"]
-  db --> pg[("Postgres<br/>owners, campaigns, notes,<br/>maps, pins, images")]
+  db --> pg[("Postgres<br/>owners, sessions, email_tokens,<br/>campaigns, notes, maps, pins, images")]
 ```
 
 | Part | Technology | Hosted on | Code |
@@ -68,21 +68,22 @@ sequenceDiagram
   participant PG as Postgres
 
   DM->>App: Back up online
-  opt the first time: no backup key yet
-    App->>App: make a backup key and a data key; derive the login token and wrap key
-    App->>API: POST /api/owners { loginToken, wrappedDataKey }
-    API->>PG: insert owner (SHA-256 of the token, the wrapped data key)
-    API-->>App: 201 (the key is kept in localStorage; the user is asked to save it)
+  opt logged out: signing up or logging in
+    App->>App: stretch the password; derive the login secret and wrap key
+    App->>API: POST /api/sessions { login, loginSecret }
+    API->>PG: check the secret's SHA-256, make a session
+    API-->>App: session token, wrapped data key
+    App->>App: unwrap the data key, and keep it in IndexedDB (it can't be read out)
   end
   App->>App: readCampaignBackup() → encryptBackup() → zip
-  App->>API: PUT /api/campaigns/:id (zip, Bearer login token)
-  API->>PG: find the owner by the token's hash
+  App->>API: PUT /api/campaigns/:id (zip, Bearer session token)
+  API->>PG: find the owner by the token's hash; is the email confirmed, and are the backups unlocked?
   API->>API: backupFromZip() and checkEncrypted(): unzip, check every record, refuse plain text
   API->>PG: one transaction: check the quotas, delete the owner's old copy, insert campaign, notes, maps, pins, images
   API-->>App: summary (notes, maps, size)
 
   DM->>App: Restore
-  App->>API: GET /api/campaigns/:id (Bearer login token)
+  App->>API: GET /api/campaigns/:id (Bearer session token)
   API->>PG: read the owner's rows for the campaign (one snapshot)
   API->>API: backupToZip()
   API-->>App: zip
@@ -98,13 +99,15 @@ Encryption (below) kept the format: the same records, with what the user wrote r
 The tables mirror the app's data model (the "Data model" section of `CLAUDE.md`), with real columns rather than one
 JSON blob, so the data can be queried and the database enforces the rules it can.
 
-Every record belongs to an **owner**, the backup key it was uploaded with, and record tables are keyed by
+Every record belongs to an **owner**, the account it was uploaded with, and record tables are keyed by
 `(owner_id, id)`. Ids are unique within one owner, as they are within one browser, but two owners can hold the same
 records (for example, after both imported the same backup file).
 
 ```mermaid
 erDiagram
   owners ||--o{ campaigns : "owns"
+  owners ||--o{ sessions : "logged in with"
+  owners ||--o{ email_tokens : "emailed"
   campaigns ||--o{ notes : "has"
   campaigns ||--o{ maps : "has"
   campaigns ||--o{ images : "has"
@@ -112,10 +115,31 @@ erDiagram
 
   owners {
     uuid id PK
-    bytea key_hash UK "SHA-256 of the login token"
-    text wrapped_data_key "data key, encrypted by the app"
+    text username UK "unique ignoring case"
+    text email UK "unique ignoring case"
+    timestamptz email_verified_at
+    bytea login_hash "SHA-256 of the login secret"
+    text kdf_salt
+    int kdf_iterations
+    text wrapped_data_key "for the password; null if locked or none"
+    bytea recovery_hash "SHA-256 of the recovery proof"
+    text recovery_wrapped_data_key "for the recovery code"
+    timestamptz backups_delete_at "set while locked"
     timestamptz created_at
     timestamptz last_used_at
+  }
+  sessions {
+    bytea token_hash PK "SHA-256 of the token"
+    uuid owner_id FK
+    timestamptz created_at
+    timestamptz last_used_at
+  }
+  email_tokens {
+    bytea token_hash PK "SHA-256 of the token"
+    uuid owner_id FK
+    text purpose "verify or reset"
+    timestamptz expires_at
+    timestamptz created_at
   }
   campaigns {
     uuid owner_id PK, FK
@@ -188,25 +212,24 @@ targets, a map's image) have no foreign key, so they can dangle here too. The ap
 
 ## Access control
 
-There are no accounts, emails, or passwords: online backup has to work for someone who knows nothing about servers.
-Instead, the first backup makes a **backup key** in the browser, a random secret like `7KQ2-M9XD-…` (160 bits in
-Crockford base32, which avoids look-alike letters). The browser keeps it in localStorage and never sends it: it
-sends a **login token** derived from it (next section) as `Authorization: Bearer <token>`. The app asks the user to
-save the key, because it's the only way back to those backups on another computer. The user can copy the key, or a link (`<app>/#/backup-key/<key>`) that opens
-the app and asks whether to use it. The key is in the URL fragment, which browsers never send to the server the app
-is loaded from, and the page leaves itself out of the browser history.
+An account has a username, an email, and a password, which never reaches the server: the browser stretches it and sends
+a **login secret** derived from it (next section). Logging in gives a random **session token**, sent as
+`Authorization: Bearer <token>`. It opens nothing by itself, since backups are encrypted. The email has to be confirmed by
+an emailed link before backing up.
 
-- The server stores only the token's **SHA-256 hash**. There is no salt and no slow hash on purpose: those protect
-  passwords people choose, which can be guessed. A token from a 160-bit random key can't be, and a deterministic
-  hash lets the server find the owner with an index lookup.
-- Every query is limited to the caller's owner. Another key's campaign is "not found" (404), so the server never
+- The server stores only **SHA-256 hashes** of login secrets, recovery proofs, session tokens, and emailed tokens. A slow hash
+  wouldn't add anything: tokens are random, and each password guess has already cost the browser's slow hash, whichever
+  way it is tested.
+- Every query is limited to the caller's owner. Another account's campaign is "not found" (404), so the server never
   reveals that it exists.
-- Because anyone can make a key, the server enforces **quotas**: 100 MB per key (413) and 400 MB for the whole
+- Because anyone can make an account, the server enforces **quotas**: 100 MB per account (413) and 400 MB for the whole
   server (507, under Neon's free 0.5 GB). Quota checks run under a per-owner advisory lock, so one owner's uploads
-  can't race past the limit. New keys are limited to 60 per hour for everyone together, counted in memory. Not per IP
+  can't race past the limit. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
   address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
   Quotas count what storing a backup takes (`storedBytes`: its images and its records), not the size of the zip, which
   can be a thousandth of that.
+- Guessing is limited: 10 wrong passwords per username or email in 15 minutes. Emails are limited too: 5 per account per
+  hour, and 90 per day overall, under the 100 a free Gmail account's script may send.
 - A zip can unpack to far more than its own size, so the server unzips an upload a slice at a time and stops (413)
   once it passes 100 MB. It counts the bytes that come out, not the sizes the zip claims, and skips files that a
   backup doesn't have without unpacking them.
@@ -215,7 +238,7 @@ is loaded from, and the page leaves itself out of the browser history.
   maps, and pins (413), since each image is a write to storage and each record a row, however small the zip is.
 - `campaign.json` may unzip to at most 8 MB (413). Parsing JSON can take 22 times its size in memory, and running out
   of memory stops the whole server, which no error handler catches. Render's 512 MB gives Node a 259 MB heap.
-- Requests can't pile up. A key runs one change at a time, because each waits for the owner's lock while holding a
+- Requests can't pile up. An account runs one change at a time, because each waits for the owner's lock while holding a
   database connection. The whole server runs one upload or restore at a time, because the largest upload peaks at about
   485 MB of Render's 512 MB. Both answer 429, before the body is read, so a refused upload costs no memory. A client
   that stalls mid-upload holds the turn until Node's five-minute request timeout, which blocks other uploads and
@@ -235,26 +258,38 @@ Crypto, with no extra libraries.
 
 ```mermaid
 flowchart LR
-  key["Backup key<br/>(only in the browser)"] -- "HKDF 'login'" --> token["Login token"]
-  key -- "HKDF 'key wrap'" --> wrap["Wrap key"]
-  token -- "sent; server stores SHA-256" --> server[("Server")]
-  wrap -- "AES-GCM" --> wrapped["Wrapped data key"]
+  password["Password<br/>(only in the browser)"] -- "PBKDF2, then HKDF" --> secret["Login secret"]
+  password -- "PBKDF2, then HKDF" --> wrap["Wrap key"]
+  code["Recovery code<br/>(shown once, stored nowhere)"] -- "HKDF" --> proof["Recovery proof"]
+  code -- "HKDF" --> rwrap["Recovery wrap key"]
+  secret -- "sent; server stores SHA-256" --> server[("Server")]
+  proof -- "sent to recover; server stores SHA-256" --> server
+  data["Data key<br/>(random, 256 bits)"] -- "AES-GCM" --> wrapped["Wrapped once for each secret"]
+  wrap -- "wraps" --> wrapped
+  rwrap -- "wraps" --> wrapped
   wrapped -- "stored" --> server
-  data["Data key<br/>(random, 256 bits)"] -- "wrapped by" --> wrapped
   data -- "AES-GCM, per value" --> cipher["Encrypted backup"]
   cipher -- "PUT" --> server
 ```
 
-- **Two values from one key.** HKDF-SHA256 turns the backup key into a login token (for the server) and a wrap key
-  (never sent). The token can't be turned back into the key or the wrap key.
-- **A separate data key** encrypts the backups. It's random, made with the backup key, and kept on the server only
-  in wrapped (encrypted) form. Keeping it separate means another secret can unlock it later without re-encrypting
-  any backup (see Limits).
+- **Two values from each secret.** PBKDF2-SHA256 (600,000 rounds, with a salt per account) stretches the password, since
+  people choose guessable ones; HKDF-SHA256 then gives the login secret (for the server) and a wrap key (never sent). The
+  recovery code is already random, so it only needs HKDF. Neither sent value can be turned into a wrap key. The app refuses
+  a server's request for fewer rounds, which would make the password easier to guess.
+- **A separate data key** encrypts the backups. It's random, and kept on the server only in wrapped (encrypted) form, once
+  for each secret. So changing the password wraps it again without re-encrypting any backup. In the browser it is a
+  non-extractable `CryptoKey` in IndexedDB, so a reload needs no password, and a script can use it but not copy it out.
+- **Forgetting the password.** An emailed link proves who someone is, but can't open backups. With the recovery code, the
+  app wraps the data key for the new password and nothing else changes. Without it, the account keeps working but its
+  backups are **locked** for 30 days and then deleted. While locked, nothing can replace or delete them, under the owner's
+  lock so an upload already under way can't slip through. So someone who breaks into a user's email can lock the account,
+  but can't read or destroy the backups, and the owner can still get them back with the code. Cancelling needs the code's
+  proof, since the server can't tell a wrapped key from noise.
 - **Per-value encryption** (`src/db/backupEncryption.ts`): AES-256-GCM with a fresh random IV for each value. Each
   value is bound to its place (`note:<id>:body`, `map:<id>:title`, `image:<id>`, …) as "additional data", so the
   server can't move a note's text into another note, or swap two images: the restore fails and imports nothing.
 - **Encrypted**: the campaign name; note titles, aliases, bodies, and field values (links too); map titles; pin
-  labels and web links; image bytes. **Not encrypted**: ids, timestamps, templates, field names, pin positions and
+  labels and web links; image bytes. **Not encrypted**: the username and email, ids, timestamps, templates, field names, pin positions and
   what they point to, the favorites, recent notes, and active session, image types, sizes, and counts. The app lists
   these under "What the server can see". This kept the tables, the zip format, and the server's checks as they were.
 - **The server refuses plain text.** It can't decrypt, but it checks that every encrypted value looks like the
@@ -263,7 +298,7 @@ flowchart LR
 
 ## Untrusted files
 
-Imported backups, Obsidian vaults, and map images may be hostile, and the backup key and every note are one script
+Imported backups, Obsidian vaults, and map images may be hostile, and the login and every note are one script
 away in the app's origin. The rules hold where the content is used rather than when it is imported, so they cover
 whatever is already stored, and no import path can skip them.
 
@@ -294,18 +329,20 @@ and those usually leave the app working, so they are logged without changing the
 first load, before React starts, still leaves a blank page: the Content Security Policy rules out an inline fallback.
 
 A report is text the user reads and then sends themselves, by `mailto:` or by copying, so the app stays free of network
-calls outside online backup. It holds the page's type, never the URL hash, since `#/backup-key/<key>` holds a key.
-`redactSecrets` scrubs keys, login tokens, and ids from all of it, including the description. A `mailto:` link is cut
+calls outside online backup. It holds the page's type, never the URL hash, since an emailed link's token is in it.
+`redactSecrets` scrubs recovery codes, tokens, and ids from all of it, including the description. A `mailto:` link is cut
 to 1800 characters by whole characters; the order of the report keeps the description and newest error.
 
 ## Testing
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,
-  backups, and `cloudSync.ts` with a mocked `fetch`.
+  backups, and `cloudSync.ts` against a small stand-in server, which runs the real key handling from end to end. Every
+  request is captured and searched: no password, recovery code, wrap key, or plain text ever leaves the browser.
 - **App, encryption**: round trips, a wrong key or a moved ciphertext fails, the same text encrypts differently each
-  time, and a fixed test vector for the login token (if it changed, every key would stop working).
-- **Server** (Vitest, real Postgres): every route, including login tokens (only their hash is stored; 401 for
-  missing or unknown tokens), refusing plain-text uploads, isolation between keys, quotas, the key rate limit (with a fake clock), migrations (they are never edited, destroy no data, and keep
+  time, and fixed test vectors for the login secret and recovery proof (if they changed, nobody could log in or open backups).
+- **Server** (Vitest, real Postgres): every route, including accounts and sessions (only hashes are stored; 401 for
+  missing or unknown tokens), reset links, the lock on backups (with an upload caught in the middle) and the deletion at
+  its date, refusing plain-text uploads, isolation between accounts, quotas, the rate limits (with a fake clock), migrations (they are never edited, destroy no data, and keep
   rows stored at the first version), CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
@@ -331,12 +368,16 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
 ## Limits
 
 - Last backup wins; there is no merging of edits made in two browsers.
-- A lost backup key can't be recovered, and anyone who has the key can see and change its backups. The app says
-  both plainly. Encryption makes the first one absolute: not even the server's operator can help.
-- Planned: email accounts. An account would keep a second copy of the data key, wrapped with a key from the
-  password, and the backup key would become the recovery code: a password reset by email keeps the account, and the
-  recovery code keeps the data. Nothing in the encryption has to be redone for that.
-- Each key may store 100 MB, and the server 400 MB in all. Keys that are never used again aren't cleaned up yet
+- If the database leaks, each password can be attacked offline, at the cost of the slow hash per guess. That can't be
+  avoided with passwords. Whoever controls the deployed JavaScript could also capture one.
+- Someone who forgets their password and loses their recovery code loses their online backups, and can't back up online
+  for up to 30 days. Encryption makes this absolute: not even the server's operator can help. A paid plan would need to
+  let them back up right away.
+- Someone who breaks into a user's email can lock their account for 30 days, which is the price of the lock protecting
+  the backups. They can't read or destroy the backups.
+- Backups are deleted when the server starts or the owner returns, not on a timer, so they can outlast their date. They
+  can't be opened after it.
+- Each account may store 100 MB, and the server 400 MB in all. Accounts that are never used again aren't cleaned up yet
   (`owners.last_used_at` is there for that).
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.

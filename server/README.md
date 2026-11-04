@@ -13,82 +13,116 @@ How to run it locally, the environment variables, and how it's deployed are in [
 |---|---|
 | `src/index.ts` | Starts the server: reads the settings, migrates the database, listens. |
 | `src/config.ts` | Reads and checks the environment variables. |
-| `src/app.ts` | The routes (Hono), backup key checks, CORS, the key rate limit, and the upload size limit. |
-| `src/loginToken.ts` | Checks and hashes login tokens (what the app sends instead of its backup key). |
+| `src/app.ts` | The routes (Hono), session checks, CORS, the rate limits, and the upload size limit. |
+| `src/clientSecret.ts` | Checks and hashes login secrets and recovery proofs (what the app sends instead of a password or recovery code). |
+| `src/tokens.ts` | Makes and hashes session tokens and the tokens in emailed links. |
+| `src/accounts.ts` | The rules for usernames and email addresses. |
+| `src/mailer.ts` | Sends email through the relay (`email-relay/Code.gs`), or prints it for local development. |
 | `src/db.ts` | Every database query (the repository layer), including the storage quotas, and the order of image store steps. |
 | `src/imageStore.ts` | Where images go when R2 is set up: the R2 store (S3 API, signed with `aws4fetch`), and an in-memory one for tests. |
 | `src/migrate.ts` | The tables, as numbered migrations. Safe to run again; runs on every start. |
 | `src/backupFormat.ts` | Reads, checks, and writes the backup zip, compatibly with the app's `src/db/backup.ts`, and checks that its text is encrypted. |
 | `test/` | Vitest tests. `api.test.ts` runs against a real Postgres (`TEST_DATABASE_URL`). |
 
-## Backup keys and login tokens
+## Accounts
 
-There are no accounts. A **backup key** is what owns backups: whoever has a key can see and change that key's
-backups, and nobody else's. The app makes the key itself the first time the user backs up, and **never sends it**.
+An account (an **owner**) has a username, an email, and a password this server never sees. Whoever is logged in can see
+and change that account's backups, and nobody else's.
 
-- A key is 160 random bits in Crockford base32 (`0-9` and `A-Z` without `I`, `L`, `O`, `U`): 32 characters,
-  shown as 8 groups of 4, e.g. `7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ`. Making, normalizing, and formatting keys is
-  all in the app (`src/lib/backupKey.ts`); this server never sees one.
-- From the key, the app derives (HKDF-SHA256) a **login token**, 64 lowercase hex characters, and sends it as
-  `Authorization: Bearer <token>`. The token can't be turned back into the key. The server stores only the token's
-  SHA-256 hash (`owners.key_hash`; see `loginToken.ts` for why there's no salt or slow hash). A lost key can't be
-  recovered.
-- Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another key's
+- The app stretches the password (PBKDF2-SHA256) with a salt the server keeps, and derives a **login secret**, 64 lowercase
+  hex characters. The server stores only its SHA-256 hash (`owners.login_hash`; see `clientSecret.ts` for why there's no slow
+  hash here). The rules for choosing a password are in the app (`src/lib/accountRules.ts`).
+- Logging in gives a random **session token**, sent as `Authorization: Bearer <token>`. Only its SHA-256 hash is stored
+  (`sessions`). It ends after 90 days unused, or when the password changes.
+- The email has to be confirmed before backing up, by a link holding a one-use token (`email_tokens`; the same goes for
+  reset links, which last an hour).
+- Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another account's
   campaign is simply "not found".
-- Anyone can register a key, so the server limits how much they can store, counted unzipped: 100 MB per key, 400 MB for the whole
-  server (under Neon's free 0.5 GB; 8000 MB with images in R2), and 60 new keys per hour for everyone together. See
-  `.env.example` to change them.
+- Anyone can sign up, so the server limits how much they can store, counted unzipped: 100 MB per account, 400 MB for the whole
+  server (under Neon's free 0.5 GB; 8000 MB with images in R2), 60 new accounts per hour for everyone together, and 90
+  emails per day. See `.env.example` to change them.
 
 ## End-to-end encryption
 
 The server stores only ciphertext for what users write, and nothing that can decrypt it. All of the cryptography
 is in the app (`src/lib/encryption.ts`, `src/db/backupEncryption.ts`, Web Crypto); the server only checks shapes.
 
-- The same backup key also gives the app a **wrap key**, which never leaves the browser. When the key is made, the
-  app makes a random 256-bit **data key**, encrypts it with the wrap key, and registers it with the server as
-  `wrappedDataKey` (`owners.wrapped_data_key`). The server hands it back from `GET /api/owners/me`; only the app can
-  unwrap it.
+- The password also gives the app a **wrap key**, and the **recovery code** (160 random bits, shown once, stored nowhere)
+  gives it another, along with a **recovery proof** (`owners.recovery_hash` holds its SHA-256). Wrap keys never leave the
+  browser. The app makes a random 256-bit **data key** and stores it here wrapped once for each
+  (`owners.wrapped_data_key`, `owners.recovery_wrapped_data_key`). Only the app can unwrap them. The recovery copy is
+  handed out only for the proof.
 - The data key encrypts, with AES-256-GCM: the campaign's name; each note's title, aliases, body, and field values
   (link fields too); map titles; pin labels and web links; and image bytes. Text is stored as `e1:` + base64; an
   image is stored as its encrypted bytes. Each value is encrypted for its place (say, the body of note `<id>`), so
   swapping ciphertexts between rows or columns makes the restore fail instead of mixing data up.
-- Still readable here: ids, timestamps, templates, field names, pin positions and the notes or maps pins point to,
+- Still readable here: the username and email, ids, timestamps, templates, field names, pin positions and the notes or maps pins point to,
   favorite/recent/active-session ids, image types, sizes, and counts. The tables and the zip format are the same as
   before encryption; only those values became ciphertext.
 - **A PUT with plain text is refused (400).** `checkEncrypted` (in `backupFormat.ts`) checks that every value the
   app encrypts is `e1:` + base64, so an old or broken copy of the app can never get plain text stored. Image bytes
   can't be checked this way.
-- Planned: email accounts. An account would keep a second copy of the data key, wrapped with a key derived from
-  the password, and the backup key would become the account's recovery code: resetting the password by email keeps
-  the account, and the recovery code keeps the data. That adds a column and routes; nothing here has to be redone.
+
+### Backup states
+
+`backupState` says what can be done with an account's backups.
+
+- **`ready`**: it has a data key, and backs up as usual.
+- **`locked`**: the password was reset without the recovery code. `backups_delete_at` is 30 days away, and another such
+  reset never moves it. The password's copy of the key is gone, and the recovery copy stays. Replacing or deleting backups,
+  deleting the account, and changing the recovery code all answer **423**, checked under the owner's lock, so a break-in
+  to the email can't destroy backups. There is deliberately no "delete now". The recovery code cancels it:
+  `POST /api/accounts/me/recover`, or a later reset link with the code. Cancelling needs the proof, since this server can't
+  tell a wrapped key from noise.
+- **`none`**: no data key and no backups, after the date passed or a no-code reset of an account with no backups. A PUT is
+  refused (409), since nothing could open what it stored. The app makes a new key with `POST /api/accounts/me/data-key`.
+
+`purgeDueBackups` deletes what is due, with its images, on start and when that owner logs in, loads their account, or uses a
+reset link. There's no timer, since the free server sleeps. A date in the past can't be cancelled.
 
 ## API
 
-Errors are JSON: `{ "error": "<message for the user>" }`. "Key" below means the route needs
-`Authorization: Bearer <login token>`; without a known token it answers **401**.
+Errors are JSON: `{ "error": "<message for the user>" }`. "Session" below means the route needs
+`Authorization: Bearer <session token>`; without a known token it answers **401**. `<password>` is
+`{ loginSecret, kdfSalt, kdfIterations }`, and `<new key>` is `{ wrappedDataKey, recoveryProof, recoveryWrappedDataKey }`.
 
-| Method | Path | Key | Request | Response |
+| Method | Path | Session | Request | Response |
 |---|---|---|---|---|
 | GET | `/api/health` | | | `{ "ok": true }` |
-| POST | `/api/owners` | | `{ loginToken, wrappedDataKey }` | 201 `{}`: registers a new key. 400 if either is malformed, 409 if the token is taken, 429 past the hourly limit |
-| GET | `/api/owners/me` | ✓ | | `{ createdAt, usedBytes, quotaBytes, campaignCount, wrappedDataKey }` |
-| DELETE | `/api/owners/me` | ✓ | | 204: deletes all of the key's backups, and the key |
+| POST | `/api/accounts` | | `{ username, email, <password>, <new key> }` | 201 `{ token, account }`, and emails a confirmation link. 400 if malformed, 409 if the username or email is taken, 429 past the hourly limit |
+| POST | `/api/sessions/salt` | | `{ login }` | `{ kdfSalt, kdfIterations }`, made up for a login with no account |
+| POST | `/api/sessions` | | `{ login, loginSecret }` | `{ token, account }`. 401 if wrong, 429 after 10 wrong tries in 15 minutes |
+| DELETE | `/api/sessions/current` | ✓ | | 204: logs out |
+| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt }` |
+| DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups. 403 if wrong, 423 if locked |
+| POST | `/api/accounts/me/password` | ✓ | `{ currentLoginSecret, <password>, wrappedDataKey }` (no key if the account has none) | 204: logs out other browsers. 403 if wrong, 409 if the key doesn't match the account's state |
+| POST | `/api/accounts/me/data-key` | ✓ | `{ loginSecret, <new key> }` | 204. 403 if wrong, 409 unless the state is `none` |
+| POST | `/api/accounts/me/recovery-key` | ✓ | `{ recoveryProof }` | `{ recoveryWrappedDataKey }`. 403 if wrong |
+| POST | `/api/accounts/me/recover` | ✓ | `{ loginSecret, recoveryProof, wrappedDataKey }` | 204: cancels the deletion, and logs out other browsers. 403 if wrong, 409 if not locked |
+| POST | `/api/accounts/me/recovery-code` | ✓ | `{ loginSecret, recoveryProof, recoveryWrappedDataKey }` | 204. 403 if wrong, 423 if locked, 409 if the state is `none` |
+| POST | `/api/accounts/me/verification` | ✓ | | 204: emails the confirmation link again. 400 if already confirmed, 429 if over a limit |
+| POST | `/api/email-verifications` | | `{ token }` | 204. 400 if the link doesn't work |
+| POST | `/api/password-resets` | | `{ email }` | Always 202. Emails a link if there is such an account |
+| POST | `/api/password-resets/recovery-key` | | `{ token, recoveryProof }` | `{ recoveryWrappedDataKey }`. 400 if the link doesn't work, 403 if the proof is wrong. Doesn't use up the link |
+| POST | `/api/password-resets/complete` | | `{ token, <password>, recoveryProof, wrappedDataKey }` or `{ token, <password>, giveUpBackups: true }` | `{ token, account }`: logs out everywhere else. 400 if the link doesn't work, 403 if the proof is wrong (the link still works) |
 | GET | `/api/campaigns` | ✓ | | `[{ id, name, exportedAt, updatedAt, sizeBytes, noteCount, mapCount }]` (`name` is encrypted) |
 | GET | `/api/campaigns/:id` | ✓ | | The campaign's backup zip (`application/zip`), or 404 |
 | PUT | `/api/campaigns/:id` | ✓ | An encrypted backup zip (at most 50 MB) | The campaign's summary, as in the list |
 | DELETE | `/api/campaigns/:id` | ✓ | | 204, or 404 |
 
-A PUT replaces everything the key stored for that campaign, in one transaction. It is refused with:
+A PUT replaces everything the account stored for that campaign, in one transaction. It is refused with:
 
 - **400** if the body isn't a valid backup, is a backup of a different campaign than `:id`, or isn't encrypted
-- **409** if any note, map, pin, or image in it belongs to another of the key's campaigns (ids are unique per key,
-  as they are in one browser, so a backup can't overwrite another campaign's records). Two keys may store the same
+- **409** if any note, map, pin, or image in it belongs to another of the account's campaigns (ids are unique per account,
+  as they are in one browser, so a backup can't overwrite another campaign's records). Two accounts may store the same
   ids, e.g. after both imported the same backup file.
 - **400** if two images in it name the same file
 - **413** if it is larger than 50 MB, unzips to more than 100 MB, has more than 1000 images or 40,000 notes, maps, and pins,
   has a `campaign.json` that unzips to more than 8 MB,
-  or would take the key past its quota
-- **429** if the key is busy with another change, or the server with another upload or restore (restores too)
+  or would take the account past its quota
+- **403** if the email isn't confirmed
+- **423** if the backups are locked (see "Backup states")
+- **429** if the account is busy with another change, or the server with another upload or restore (restores too)
 - **507** if it would take the whole server past its storage cap
 
 ## Database migrations
@@ -143,7 +177,7 @@ never a backup with missing images:
   deleted; if anything failed, the new ones are deleted instead.
 - **GET**: read the rows in one snapshot, then fetch the objects. If an upload replaced the campaign in between (an
   object is gone), read again.
-- **DELETE** (campaign or key): under the owner's lock, note the objects, delete the rows, then the objects.
+- **DELETE** (campaign or account), and the deletion at the end of a lock: under the owner's lock, note the objects, delete the rows, then the objects.
 - A failed object delete is only logged. `sweepOrphans` runs on each start and deletes objects that no row names and
   that are over an hour old.
 

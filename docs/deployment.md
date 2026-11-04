@@ -1,7 +1,8 @@
 # Deployment
 
 The app is static files on Vercel; the online backup server runs on Render, with its Postgres database on Neon
-and, optionally, its map images in a Cloudflare R2 bucket.
+and, optionally, its map images in a Cloudflare R2 bucket. It sends its emails through a Google Apps Script in a
+Gmail account.
 See [development.md](development.md) for the environment variables.
 
 ## Continuous integration and deployment
@@ -14,7 +15,7 @@ See [development.md](development.md) for the environment variables.
 
 ## Deploying (one-time setup)
 
-All three services have free plans; choose the free one at every step (for Render, `render.yaml` already says
+All of these services have free plans; choose the free one at every step (for Render, `render.yaml` already says
 `plan: free`).
 
 1. **Neon (database).** Create a project at [neon.tech](https://neon.tech) in **AWS US West 2 (Oregon)**, next to the
@@ -23,17 +24,32 @@ All three services have free plans; choose the free one at every step (for Rende
 2. **Vercel (app).** Import the GitHub repository at [vercel.com](https://vercel.com). Vercel detects Vite; keep the
    root directory `/`, build command `npm run build`, and output directory `dist`. Deploy, then note the URL
    (e.g. `https://ac-notes.vercel.app`). The app works already, without its Online backup section.
-3. **Render (server).** At [render.com](https://render.com), choose **New → Blueprint** and pick the repository.
-   Render reads `render.yaml` and asks for `DATABASE_URL` (from step 1) and `CLIENT_ORIGIN` (the Vercel URL from
-   step 2, no trailing slash). When the deploy finishes, open `https://<service>.onrender.com/api/health`; it should
-   say `{"ok":true}`.
-4. **Connect them.** In Vercel, add the environment variable `VITE_SYNC_URL` = the Render URL, then redeploy (Vite
-   reads it at build time). There is nothing to paste into the app: the first backup makes a backup key, in the
-   browser. To receive bug reports by email, also add `VITE_BUG_REPORT_EMAIL`. Everyone using the app can see this
+3. **Email relay (Google Apps Script).** Render's free plan blocks SMTP, so emails go through a small script in a
+   Gmail account, which the server calls over HTTPS. Use a Gmail account made for the project: emails come from it.
+   1. Signed in to that account, open [script.google.com](https://script.google.com) and make a **New project**.
+      Replace its code with [server/email-relay/Code.gs](../server/email-relay/Code.gs).
+   2. Make a secret, e.g. `openssl rand -base64 32`. In **Project Settings → Script properties**, add `SECRET` with
+      that value.
+   3. **Deploy → New deployment**, type **Web app**, execute as **Me**, access **Anyone**. Allow the permissions it
+      asks for (Google warns that the app isn't verified: choose **Advanced → Go to … (unsafe)**; it is your own
+      script). Copy the web app URL (`https://script.google.com/macros/s/…/exec`).
+   4. After editing the script later, use **Deploy → Manage deployments → Edit → New version**, so the URL stays.
+
+   A free Gmail account's scripts may send 100 emails a day. Mail from a plain Gmail address may land in spam; the
+   app tells people to look there.
+4. **Render (server).** At [render.com](https://render.com), choose **New → Blueprint** and pick the repository.
+   Render reads `render.yaml` and asks for `DATABASE_URL` (from step 1), `CLIENT_ORIGIN` (the Vercel URL from
+   step 2, no trailing slash), `EMAIL_RELAY_URL`, and `EMAIL_RELAY_SECRET` (from step 3). The links in emails point at
+   `CLIENT_ORIGIN`; set `APP_URL` if they should go elsewhere. The server won't start without the relay settings, and its
+   log says so. When the deploy finishes, open `https://<service>.onrender.com/api/health`; it should say `{"ok":true}`.
+5. **Connect them.** In Vercel, add the environment variable `VITE_SYNC_URL` = the Render URL, then redeploy (Vite
+   reads it at build time). To receive bug reports by email, also add `VITE_BUG_REPORT_EMAIL`. Everyone using the app can see this
    address, so use a project one rather than a personal one; a plus tag (`name+bugs@gmail.com`) makes them easy to filter.
-5. **Smoke test.** Add the sample campaign and press **Back up “…” online**. Copy the link for another computer,
-   open it in another browser, use the key, press **Show my online backups**, and restore. Check that the maps, pins,
-   and links came back. Also check that the app still installs and works offline. To see that the backup is
+6. **Smoke test.** In the Online backup section, create an account with a real address, and save the recovery code. Check
+   that the confirmation email arrives (look in spam too) and its link works. If it doesn't arrive, the server's log says why
+   (`The email relay answered …`). Add the sample campaign and back it up. In another browser, use **Forgot your password?**, follow
+   the emailed link, enter the code and a new password, then **Show my online backups** and restore. Check that the maps,
+   pins, and links came back. Also check that the app still installs and works offline. To see that the backup is
    encrypted, run `SELECT title, body FROM notes LIMIT 3;` in Neon's SQL editor: every value starts with `e1:`.
 
 ## Keeping images in R2 (optional)
