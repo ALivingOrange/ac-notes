@@ -46,7 +46,7 @@ function toHex(bytes: Uint8Array): string {
 }
 
 /** Base64 of the bytes. Built in slices, since String.fromCharCode takes a limited number of arguments. */
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let start = 0; start < bytes.length; start += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));

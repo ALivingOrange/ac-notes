@@ -246,6 +246,26 @@ flowchart LR
   app's ciphertext (`e1:` + base64), so a stale or broken copy of the app can never get plain text stored.
 - Exporting a campaign to a file stays plain text: that is the user's own copy, on their own computer.
 
+## Untrusted files
+
+Imported backups, Obsidian vaults, and map images may be hostile, and the backup key and every note are one script
+away in the app's origin. The rules hold where the content is used rather than when it is imported, so they cover
+whatever is already stored, and no import path can skip them.
+
+- **Images.** An `<img>` never runs scripts, but the user can open one in its own tab, and there the browser treats
+  the file as a page. A `blob:` URL has the app's origin. `createImageUrl` is the only source of image URLs: SVGs
+  become `data:` URLs, whose origin is their own; exact picture types stay `blob:` URLs; anything else (a backup's
+  manifest can claim `text/html` for a file that is both a GIF and a page) is relabeled `application/octet-stream`,
+  which an `<img>` still shows if the bytes are a picture and a tab downloads. Only exact matches count, because
+  browsers read `image/png;,text/html` as HTML. Files are stored unchanged.
+- **Web-link pins.** `isWebUrl` allows http and https. Any other pin is shown as broken and can't be followed. The
+  check can't be made on import, since a restored backup's URLs are still encrypted when it is read.
+- **Note bodies.** markdown-it runs with raw HTML off, and refuses `javascript:`-style link targets.
+- **Content Security Policy.** Builds carry `script-src 'self'; object-src 'none'; base-uri 'self'` as a meta tag.
+  It stops script injected into the app's page, and `blob:` pages the app opens itself inherit it. A `blob:` URL the
+  browser opens on its own (tested in Chromium by loading it in a new tab directly) does not inherit it, so it is a
+  backstop and `createImageUrl` is still required. The dev server leaves it out, since hot reload needs an inline script.
+
 ## Testing
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,

@@ -55,4 +55,15 @@ describe('renderBody', () => {
   it('leaves wikilink syntax alone inside code', () => {
     expect(renderBody('`[[id:volo]]`', notesById)).toBe('<p><code>[[id:volo]]</code></p>\n');
   });
+
+  it.each(['javascript:alert(1)', 'JAVASCRIPT:alert(1)', 'data:text/html,hi', 'vbscript:x', 'file:///etc/passwd'])(
+    'makes no link out of [x](%s)',
+    (url) => {
+      expect(renderBody(`[x](${url})`, notesById)).not.toContain('<a ');
+    },
+  );
+
+  it('escapes raw HTML', () => {
+    expect(renderBody('<script>alert(1)</script>', notesById)).not.toContain('<script');
+  });
 });

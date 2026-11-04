@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getMapImage } from '../db/maps';
 import { createImageCache } from '../lib/imageCache';
+import { createImageUrl } from '../lib/imageUrl';
 import type { Size } from '../lib/mapView';
 
 export interface LoadedImage extends Size {
-  /** An object URL for the image Blob, valid while a component uses it. */
+  /** A URL for the image (see createImageUrl), valid while a component uses it. */
   url: string;
 }
 
@@ -24,7 +25,7 @@ const REVOKE_DELAY_MS = 2000;
 async function loadMapImage(mapId: string): Promise<LoadedImage | null> {
   const blob = await getMapImage(mapId);
   if (!blob) return null;
-  const url = URL.createObjectURL(blob);
+  const url = await createImageUrl(blob);
   const probe = new Image();
   probe.src = url;
   try {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
 import { drawingToBlob, emptyDrawing, type Drawing } from '../../lib/drawing';
+import { createImageUrl } from '../../lib/imageUrl';
 import { DrawingEditor } from './DrawingEditor';
 
 /** What the dialog was opened for. */
@@ -65,9 +66,17 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
       setPreviewUrl(undefined);
       return;
     }
-    const url = URL.createObjectURL(image);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
+    let cancelled = false;
+    let url: string | undefined;
+    void createImageUrl(image).then((created) => {
+      url = created;
+      if (cancelled) URL.revokeObjectURL(created);
+      else setPreviewUrl(created);
+    });
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
   }, [image]);
 
   function chooseFile(file: File | undefined) {

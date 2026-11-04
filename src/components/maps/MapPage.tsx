@@ -14,6 +14,7 @@ import { usePanelOpen } from '../../hooks/usePreference';
 import { locationOfMap } from '../../lib/automation';
 import type { Drawing } from '../../lib/drawing';
 import { brokenLinksWarning } from '../../lib/format';
+import { isWebUrl } from '../../lib/webUrl';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../../lib/routes';
 import { ActionErrorText } from '../common/ActionErrorText';
@@ -134,7 +135,7 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   function followPin(pin: Pin, bubble: boolean) {
     if (isLinkRef(pin.target)) {
       goTo(pin.target, 'in', pin, bubble);
-    } else {
+    } else if (isWebUrl(pin.target.url)) {
       window.open(pin.target.url, '_blank', 'noopener,noreferrer');
     }
   }

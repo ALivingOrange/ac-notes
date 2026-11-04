@@ -229,6 +229,17 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 - Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
   the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 
+## Untrusted content
+Imported files (backups, vaults, map images) may be hostile. Each rule holds at the point of use, so what is
+already stored is covered too.
+- Images: every image shown gets its URL from `createImageUrl` (`src/lib/imageUrl.ts`). A blob: URL has the app's
+  origin and can be opened in its own tab, so SVGs become data: URLs and types other than exact picture types are
+  replaced by `application/octet-stream`. Stored images are not changed.
+- Web-link pins open only if `isWebUrl` (`src/lib/webUrl.ts`, http/https). Others stay stored and render as broken.
+- Note bodies go through markdown-it with raw HTML off; it refuses `javascript:`-style links.
+- Builds carry a Content Security Policy (`vite.config.ts`): scripts only from the app's own files. It is a backstop for
+  the app's page and doesn't reach blob: pages the browser opens itself, so it never replaces `createImageUrl`.
+
 ## Working rules for Claude
 - Work in small, reviewable steps; stop at the end of each phase and summarize what changed.
 - Run `npm run typecheck` and `npm test` (and the same in `server/` when it changed) before saying a step is done.

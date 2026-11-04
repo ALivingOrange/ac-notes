@@ -5,6 +5,7 @@ import { useActionError } from '../../hooks/useActionError';
 import { useAutosave } from '../../hooks/useAutosave';
 import type { LinkOption } from '../../lib/linkOptions';
 import type { TitleLookup } from '../../lib/noteSummary';
+import { isWebUrl } from '../../lib/webUrl';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { TargetSearch } from './TargetSearch';
 
@@ -15,9 +16,9 @@ export function pinLabel(pin: Pin, titleOf: TitleLookup): string {
   return titleOf(pin.target) ?? `Missing ${pin.target.kind}`;
 }
 
-/** True if the pin points at a note or map that no longer exists. */
+/** True if the pin points at a note or map that no longer exists, or at a link that isn't a web page. */
 export function isBrokenPin(pin: Pin, titleOf: TitleLookup): boolean {
-  return isLinkRef(pin.target) && titleOf(pin.target) === undefined;
+  return isLinkRef(pin.target) ? titleOf(pin.target) === undefined : !isWebUrl(pin.target.url);
 }
 
 interface PinEditorProps {
