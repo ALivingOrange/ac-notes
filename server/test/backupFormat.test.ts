@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,6 +9,8 @@ import {
   BackupTooLargeError,
   checkEncrypted,
   isCiphertext,
+  MAX_IMAGES,
+  MAX_RECORDS,
   MAX_UNZIPPED_BYTES,
 } from '../src/backupFormat.js';
 import { encryptedSampleZip, fakeEncrypt, makeBackup, sampleCampaignZip, unpack } from './helpers.js';
@@ -116,6 +119,50 @@ describe('backup zip format', () => {
     expect(() => backupFromZip(lying)).toThrow(BackupTooLargeError);
     // Stopped at the limit instead of inflating everything.
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it('refuses two images sharing one file, which would store it twice', () => {
+    const zip = sampleWith((manifest) => {
+      manifest.images[1].file = manifest.images[0].file;
+    });
+    expect(() => backupFromZip(zip)).toThrow('two images use the same file');
+  });
+
+  it.each(['campaign.json', '__proto__', 'constructor', 'images/a/b.png', '../images/a.png'])(
+    'refuses an image whose file is %j',
+    (file) => {
+      const zip = sampleWith((manifest) => {
+        manifest.images[0].file = file;
+      });
+      expect(() => backupFromZip(zip)).toThrow('images number 1 is not valid');
+    },
+  );
+
+  it('refuses more images than the limit, and accepts the limit', () => {
+    const withImages = (count: number) => {
+      const { campaign } = backupFromZip(sampleCampaignZip());
+      const files: Zippable = {};
+      const images = Array.from({ length: count }, (_, index) => {
+        const file = `images/${index}.png`;
+        files[file] = new Uint8Array(1);
+        return { id: randomUUID(), type: 'image/png', file };
+      });
+      const manifest = { format: BACKUP_FORMAT, version: BACKUP_VERSION, campaign, notes: [], maps: [], pins: [], images };
+      return zipSync({ ...files, 'campaign.json': strToU8(JSON.stringify(manifest)) });
+    };
+    expect(backupFromZip(withImages(MAX_IMAGES)).images).toHaveLength(MAX_IMAGES);
+    expect(() => backupFromZip(withImages(MAX_IMAGES + 1))).toThrow(BackupTooLargeError);
+  });
+
+  it('refuses more records than the limit, and accepts the limit', () => {
+    const withNotes = (count: number) =>
+      sampleWith((manifest) => {
+        const { campaignId, pins, maps } = { campaignId: manifest.campaign.id, pins: manifest.pins, maps: manifest.maps };
+        const spare = count - pins.length - maps.length;
+        manifest.notes = Array.from({ length: spare }, () => ({ ...manifest.notes[0], id: randomUUID(), campaignId }));
+      });
+    expect(backupFromZip(withNotes(MAX_RECORDS)).notes.length).toBeGreaterThan(0);
+    expect(() => backupFromZip(withNotes(MAX_RECORDS + 1))).toThrow(BackupTooLargeError);
   });
 
   it('rejects ids that would not come back from Postgres exactly as sent', () => {

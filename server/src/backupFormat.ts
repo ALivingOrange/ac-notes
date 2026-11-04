@@ -24,6 +24,14 @@ const IMAGE_FILE = /^images\/[^/]+$/;
  */
 export const MAX_UNZIPPED_BYTES = 100 * 1024 * 1024;
 
+/**
+ * The most images and records (notes, maps, and pins) one backup may hold. Each
+ * image is a write to storage and each record a row, and even an empty one takes
+ * only a few bytes of a zip, so without these a small upload could cost a lot of work.
+ */
+export const MAX_IMAGES = 1000;
+export const MAX_RECORDS = 50_000;
+
 // ---------------------------------------------------------------------------
 // Records, as the app stores them (src/db/schema.ts)
 // ---------------------------------------------------------------------------
@@ -124,11 +132,11 @@ export class BackupFormatError extends Error {
   name = 'BackupFormatError';
 }
 
-/** The backup unzips to more than MAX_UNZIPPED_BYTES. */
+/** The backup is over one of the limits above. */
 export class BackupTooLargeError extends BackupFormatError {
   name = 'BackupTooLargeError';
-  constructor() {
-    super(`This campaign is too large to back up (it unpacks to more than ${MAX_UNZIPPED_BYTES / 1024 / 1024} MB).`);
+  constructor(reason = `it unpacks to more than ${MAX_UNZIPPED_BYTES / 1024 / 1024} MB`) {
+    super(`This campaign is too large to back up (${reason}).`);
   }
 }
 
@@ -282,7 +290,7 @@ function isPin(value: unknown): value is Pin {
 }
 
 function isManifestImage(value: unknown): value is ManifestImage {
-  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file);
+  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file) && IMAGE_FILE.test(value.file);
 }
 
 function damaged(what: string): BackupFormatError {
@@ -429,6 +437,14 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   checkUniqueIds(maps, 'maps');
   checkUniqueIds(pins, 'pins');
   checkUniqueIds(imageEntries, 'images');
+  // Shared files would get around MAX_UNZIPPED_BYTES: every entry is stored as its own copy.
+  if (new Set(imageEntries.map((entry) => entry.file)).size !== imageEntries.length) {
+    throw damaged('two images use the same file');
+  }
+  if (imageEntries.length > MAX_IMAGES) throw new BackupTooLargeError(`it has more than ${MAX_IMAGES} images`);
+  if (notes.length + maps.length + pins.length > MAX_RECORDS) {
+    throw new BackupTooLargeError(`it has more than ${MAX_RECORDS} notes, maps, and pins`);
+  }
 
   const images = imageEntries.map((entry): Image => {
     const data = files[entry.file];

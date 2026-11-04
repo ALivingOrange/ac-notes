@@ -1,6 +1,7 @@
 // Map images kept in an image store (R2 in production, in memory here) instead
 // of Postgres, against the real test database (TEST_DATABASE_URL).
 
+import { strToU8, zipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { backupFromZip, backupToZip } from '../src/backupFormat.js';
 import { ORPHAN_MIN_AGE_MS, sweepOrphans } from '../src/db.js';
@@ -222,5 +223,21 @@ describe('sweeping the image store', () => {
 
     expect(await sweepOrphans(pool, memory.store, now)).toBe(1);
     expect(storedKeys()).toEqual([...used, 'upload/in/progress'].sort());
+  });
+});
+
+describe('hostile uploads', () => {
+  it('stores nothing when many images name one file, so a small zip can’t fill the store', async () => {
+    const { manifest, files } = unpack(encryptedSampleZip());
+    const { campaign, images } = manifest as { campaign: { id: string }; images: { file: string; id: string }[] };
+    const [first] = images;
+    const shared = images.map((image) => ({ ...image, file: first!.file }));
+    const zip = zipSync({ ...files, 'campaign.json': strToU8(JSON.stringify({ ...(manifest as object), images: shared })) });
+
+    const response = await put(campaign.id, zip);
+
+    expect(response.status).toBe(400);
+    expect(storedKeys()).toEqual([]);
+    expect(await imageRows()).toEqual([]);
   });
 });

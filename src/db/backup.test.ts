@@ -195,6 +195,13 @@ describe('campaign backups', () => {
       'pins number 1 is not valid',
     );
     expect(() => backupFromZip(withManifest({ notes: [note, note] }))).toThrow('two notes have the same id');
+    const [image] = manifest.images;
+    expect(() =>
+      backupFromZip(withManifest({ images: [image, { ...image, id: crypto.randomUUID() }] })),
+    ).toThrow('two images use the same file');
+    expect(() => backupFromZip(withManifest({ images: [{ ...image, file: 'campaign.json' }] }))).toThrow(
+      'images number 1 is not valid',
+    );
   });
 
   it('writes backups that the online backup server reads back unchanged', async () => {

@@ -27,6 +27,8 @@ export const BACKUP_FORMAT = 'ac-notes-campaign';
 export const BACKUP_VERSION = 2;
 
 const MANIFEST_FILE = 'campaign.json';
+/** Map images are the zip's only other files: images/<id>.<ext>. */
+const IMAGE_FILE = /^images\/[^/]+$/;
 
 /** Everything in one campaign, as stored. */
 export interface CampaignBackup {
@@ -252,7 +254,7 @@ function isPin(value: unknown): value is Pin {
 }
 
 function isManifestImage(value: unknown): value is ManifestImage {
-  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file);
+  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file) && IMAGE_FILE.test(value.file);
 }
 
 function damaged(what: string): BackupError {
@@ -317,6 +319,9 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   checkUniqueIds(maps, 'maps');
   checkUniqueIds(pins, 'pins');
   checkUniqueIds(imageEntries, 'images');
+  if (new Set(imageEntries.map((entry) => entry.file)).size !== imageEntries.length) {
+    throw damaged('two images use the same file');
+  }
 
   const images = imageEntries.map((entry): StoredImage => {
     const data = files[entry.file];

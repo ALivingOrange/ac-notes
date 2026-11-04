@@ -210,6 +210,9 @@ is loaded from, and the page leaves itself out of the browser history.
 - A zip can unpack to far more than its own size, so the server unzips an upload a slice at a time and stops (413)
   once it passes 100 MB. It counts the bytes that come out, not the sizes the zip claims, and skips files that a
   backup doesn't have without unpacking them.
+- Each image in `campaign.json` must name its own file, because each entry is stored as its own copy: otherwise one
+  file named a thousand times gets around that limit. A backup may also hold at most 1000 images and 50,000 notes,
+  maps, and pins (413), since each image is a write to storage and each record a row, however small the zip is.
 - CORS only lets the app's own origin call the server from a browser.
 
 ## End-to-end encryption

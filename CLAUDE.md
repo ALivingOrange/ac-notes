@@ -175,7 +175,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
   `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known login token (else 401).
   CORS allows only `CLIENT_ORIGIN`. Body limit ~50 MB; an upload may unzip to at most 100 MB (413), counted as it
-  is unzipped (`MAX_UNZIPPED_BYTES`).
+  is unzipped (`MAX_UNZIPPED_BYTES`). A backup may hold at most 1000 images and 50,000 notes, maps, and pins (413), and
+  each image needs its own file, so a file can't be stored many times over.
 - Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`,
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
