@@ -28,7 +28,7 @@ import {
   saveWrappedDataKey,
   syncServerUrl,
 } from '../lib/cloudSettings';
-import { createDataKey, DecryptionError, deriveBackupKeySecrets, unwrapDataKey } from '../lib/encryption';
+import { createDataKey, DecryptionError, deriveRecoverySecrets, unwrapDataKey } from '../lib/encryption';
 import { backupFromZip, backupToZip, BackupError, importCampaign, readCampaignBackup, type CampaignBackup } from './backup';
 import { decryptBackup, decryptCampaignName, encryptBackup } from './backupEncryption';
 import type { Campaign } from './schema';
@@ -103,8 +103,8 @@ async function send(path: string, init: RequestInit = {}, key?: string): Promise
 
   const headers = new Headers(init.headers);
   if (key !== undefined) {
-    const { loginToken } = await deriveBackupKeySecrets(key);
-    headers.set('Authorization', `Bearer ${loginToken}`);
+    const { recoveryProof } = await deriveRecoverySecrets(key);
+    headers.set('Authorization', `Bearer ${recoveryProof}`);
   }
   let response: Response;
   try {
@@ -145,9 +145,9 @@ async function fetchAccount(key: string): Promise<AccountAnswer> {
 
 /** The data key in `wrappedDataKey`, unlocked with `key`. Throws a CloudSyncError if `key` can't unlock it. */
 async function unlockDataKey(key: string, wrappedDataKey: string): Promise<CryptoKey> {
-  const { wrapKey } = await deriveBackupKeySecrets(key);
+  const { wrapKey } = await deriveRecoverySecrets(key);
   try {
-    return await unwrapDataKey(wrapKey, wrappedDataKey);
+    return await unwrapDataKey(wrapKey, wrappedDataKey, 'password');
   } catch (error) {
     if (!(error instanceof DecryptionError)) throw error;
     throw new CloudSyncError(
@@ -174,8 +174,8 @@ async function dataKey(): Promise<CryptoKey> {
  */
 export async function createBackupKey(): Promise<string> {
   const key = generateBackupKey();
-  const { loginToken, wrapKey } = await deriveBackupKeySecrets(key);
-  const { wrappedDataKey } = await createDataKey(wrapKey);
+  const { recoveryProof: loginToken, wrapKey } = await deriveRecoverySecrets(key);
+  const { wrappedDataKey } = await createDataKey(wrapKey, wrapKey);
   await send('/api/owners', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

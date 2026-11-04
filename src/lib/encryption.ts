@@ -1,21 +1,24 @@
 // End-to-end encryption for online backups, with the browser's Web Crypto.
 // The server only ever gets ciphertext, and nothing that can decrypt it.
 //
-// Two values come from the backup key, by HKDF (SHA-256):
-//   - the login token, which is sent to the server instead of the key (the
-//     server stores its hash, and it can't be turned back into the key);
-//   - the wrap key, which never leaves the browser.
-// The wrap key encrypts the data key: 256 random bits made with the backup
-// key, kept on the server in encrypted form ("wrapped"). The data key
-// encrypts the backups. The data key is a separate step so that, later,
-// other secrets (a password) can unlock it too without re-encrypting the
-// backups.
+// Two secrets can open a person's backups, and each gives two values by HKDF
+// (SHA-256), so what is sent to the server can't be turned into what isn't:
+//   - The password, first stretched by PBKDF2 since people choose guessable
+//     ones, gives the login secret and a wrap key.
+//   - The recovery code gives the recovery proof and a wrap key.
+// The login secret and recovery proof go to the server, which stores their
+// hashes. The wrap keys and the password and code themselves never leave the
+// browser.
+//
+// The data key encrypts the backups: 256 random bits, kept on the server
+// encrypted ("wrapped") once with each wrap key. So changing the password only
+// wraps the same data key again, and never re-encrypts a backup.
 //
 // Everything is AES-256-GCM with a fresh random 96-bit IV. Each value is
 // encrypted with "additional data" naming where it belongs (say, the title of
 // note <id>), so a ciphertext moved to another place fails to decrypt.
 
-import { normalizeBackupKey } from './backupKey';
+import { normalizeRecoveryCode } from './recoveryCode';
 
 /** Starts every encrypted text, so it can be told apart from plain text. "1" is the version of the format. */
 export const CIPHERTEXT_PREFIX = 'e1:';
@@ -23,15 +26,35 @@ export const CIPHERTEXT_PREFIX = 'e1:';
 const IV_BYTES = 12;
 const KEY_BITS = 256;
 
-/** Fixed, so the same backup key always gives the same login token and wrap key. */
-const HKDF_SALT = 'ac-notes backup key v1';
-const LOGIN_INFO = 'login';
+/** Fixed, so the same password and salt, or the same recovery code, always give the same values. */
+const ACCOUNT_HKDF_SALT = 'ac-notes account v1';
+const RECOVERY_HKDF_SALT = 'ac-notes recovery code v1';
+const PROOF_INFO = 'proof';
 const WRAP_INFO = 'key wrap';
-const DATA_KEY_PLACE = 'data key';
+
+/** How many PBKDF2 rounds new passwords get. OWASP's advice for PBKDF2 with SHA-256. */
+export const KDF_ITERATIONS = 600_000;
+/**
+ * The rounds the app accepts, since the server says how many an account has.
+ * A lower count would make the password easier to guess from the login secret,
+ * and a much higher one would hang the browser.
+ */
+const MIN_KDF_ITERATIONS = KDF_ITERATIONS;
+const MAX_KDF_ITERATIONS = 10_000_000;
+
+const KDF_SALT_BYTES = 16;
+
+/** Which secret wraps a copy of the data key. Part of its additional data, so the copies can't be swapped. */
+export type DataKeyWrap = 'password' | 'recovery';
 
 /** Decrypting failed: the wrong key, or a ciphertext that was changed or moved. */
 export class DecryptionError extends Error {
   name = 'DecryptionError';
+}
+
+/** The salt or iterations for a password aren't ones the app accepts. */
+export class KdfSettingsError extends Error {
+  name = 'KdfSettingsError';
 }
 
 const encoder = new TextEncoder();
@@ -61,26 +84,72 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** What the backup key gives: the login token for the server, and the wrap key for the data key. */
-export interface BackupKeySecrets {
-  /** 64 hex characters. Sent as "Authorization: Bearer <token>". */
-  loginToken: string;
-  wrapKey: CryptoKey;
-}
-
-/** The login token and wrap key of a backup key (in any form normalizeBackupKey accepts). */
-export async function deriveBackupKeySecrets(backupKey: string): Promise<BackupKeySecrets> {
-  const normalized = normalizeBackupKey(backupKey);
-  if (normalized === undefined) throw new Error('Not a backup key.');
-  const base = await crypto.subtle.importKey('raw', utf8(normalized), 'HKDF', false, ['deriveBits', 'deriveKey']);
-  const hkdf = (info: string): HkdfParams => ({ name: 'HKDF', hash: 'SHA-256', salt: utf8(HKDF_SALT), info: utf8(info) });
-
-  const loginBits = await crypto.subtle.deriveBits(hkdf(LOGIN_INFO), base, KEY_BITS);
+/** The login secret or recovery proof (256 bits as 64 hex characters) and wrap key that `base` gives. */
+async function expandSecret(base: CryptoKey, hkdfSalt: string): Promise<{ proof: string; wrapKey: CryptoKey }> {
+  const hkdf = (info: string): HkdfParams => ({ name: 'HKDF', hash: 'SHA-256', salt: utf8(hkdfSalt), info: utf8(info) });
+  const proofBits = await crypto.subtle.deriveBits(hkdf(PROOF_INFO), base, KEY_BITS);
   const wrapKey = await crypto.subtle.deriveKey(hkdf(WRAP_INFO), base, { name: 'AES-GCM', length: KEY_BITS }, false, [
     'encrypt',
     'decrypt',
   ]);
-  return { loginToken: toHex(new Uint8Array(loginBits)), wrapKey };
+  return { proof: toHex(new Uint8Array(proofBits)), wrapKey };
+}
+
+/** A new random salt for a password, as base64. Not secret: the server keeps it, and gives it to anyone logging in. */
+export function newKdfSalt(): string {
+  return toBase64(crypto.getRandomValues(new Uint8Array(KDF_SALT_BYTES)));
+}
+
+/** What a password gives. */
+export interface AccountSecrets {
+  /** Sent to the server when logging in. */
+  loginSecret: string;
+  wrapKey: CryptoKey;
+}
+
+/**
+ * The login secret and wrap key of a password, with the account's salt and
+ * iterations. Slow on purpose. Throws a KdfSettingsError if the salt or
+ * iterations, which may come from the server, aren't acceptable.
+ */
+export async function deriveAccountSecrets(password: string, salt: string, iterations: number): Promise<AccountSecrets> {
+  if (!Number.isInteger(iterations) || iterations < MIN_KDF_ITERATIONS || iterations > MAX_KDF_ITERATIONS) {
+    throw new KdfSettingsError(`Won't use ${iterations} rounds for a password.`);
+  }
+  let saltBytes: Uint8Array<ArrayBuffer>;
+  try {
+    saltBytes = fromBase64(salt);
+  } catch {
+    throw new KdfSettingsError('The salt for a password can’t be read.');
+  }
+  if (saltBytes.length !== KDF_SALT_BYTES) throw new KdfSettingsError('The salt for a password is the wrong size.');
+
+  // The same password can be typed as different characters (é, or e and an accent).
+  const passwordKey = await crypto.subtle.importKey('raw', utf8(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  const stretched = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations },
+    passwordKey,
+    KEY_BITS,
+  );
+  const base = await crypto.subtle.importKey('raw', stretched, 'HKDF', false, ['deriveBits', 'deriveKey']);
+  const { proof, wrapKey } = await expandSecret(base, ACCOUNT_HKDF_SALT);
+  return { loginSecret: proof, wrapKey };
+}
+
+/** What a recovery code gives. */
+export interface RecoverySecrets {
+  /** Sent to the server to show the user has the code. */
+  recoveryProof: string;
+  wrapKey: CryptoKey;
+}
+
+/** The recovery proof and wrap key of a recovery code (in any form normalizeRecoveryCode accepts). */
+export async function deriveRecoverySecrets(recoveryCode: string): Promise<RecoverySecrets> {
+  const normalized = normalizeRecoveryCode(recoveryCode);
+  if (normalized === undefined) throw new Error('Not a recovery code.');
+  const base = await crypto.subtle.importKey('raw', utf8(normalized), 'HKDF', false, ['deriveBits', 'deriveKey']);
+  const { proof, wrapKey } = await expandSecret(base, RECOVERY_HKDF_SALT);
+  return { recoveryProof: proof, wrapKey };
 }
 
 /** IV followed by the ciphertext (which ends with GCM's 16-byte tag). */
@@ -152,23 +221,63 @@ function importDataKey(raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-/** A new random data key, and its wrapped form (encrypted with `wrapKey`) for the server to keep. */
-export async function createDataKey(wrapKey: CryptoKey): Promise<{ dataKey: CryptoKey; wrappedDataKey: string }> {
+function dataKeyPlace(wrap: DataKeyWrap): string {
+  return `data key:${wrap}`;
+}
+
+/** The data key's raw bytes in a wrapped copy. The caller must zero them. */
+async function openWrappedDataKey(wrapKey: CryptoKey, wrappedDataKey: string, wrap: DataKeyWrap) {
+  const raw = await decrypt(wrapKey, fromCiphertext(wrappedDataKey), dataKeyPlace(wrap));
+  if (raw.length !== KEY_BITS / 8) {
+    raw.fill(0);
+    throw new DecryptionError('The data key is damaged.');
+  }
+  return raw;
+}
+
+async function sealDataKey(wrapKey: CryptoKey, raw: Uint8Array<ArrayBuffer>, wrap: DataKeyWrap): Promise<string> {
+  return toCiphertext(await encrypt(wrapKey, raw, dataKeyPlace(wrap)));
+}
+
+/** A new random data key, and a wrapped copy for each secret, for the server to keep. */
+export async function createDataKey(
+  passwordWrapKey: CryptoKey,
+  recoveryWrapKey: CryptoKey,
+): Promise<{ dataKey: CryptoKey; wrappedDataKey: string; recoveryWrappedDataKey: string }> {
   const raw = crypto.getRandomValues(new Uint8Array(KEY_BITS / 8));
   try {
-    const wrappedDataKey = toCiphertext(await encrypt(wrapKey, raw, DATA_KEY_PLACE));
-    return { dataKey: await importDataKey(raw), wrappedDataKey };
+    return {
+      dataKey: await importDataKey(raw),
+      wrappedDataKey: await sealDataKey(passwordWrapKey, raw, 'password'),
+      recoveryWrappedDataKey: await sealDataKey(recoveryWrapKey, raw, 'recovery'),
+    };
   } finally {
     raw.fill(0);
   }
 }
 
-/** The data key in `wrappedDataKey`. Throws a DecryptionError if `wrapKey` isn't the one it was made with. */
-export async function unwrapDataKey(wrapKey: CryptoKey, wrappedDataKey: string): Promise<CryptoKey> {
-  const raw = await decrypt(wrapKey, fromCiphertext(wrappedDataKey), DATA_KEY_PLACE);
+/** The data key in a wrapped copy. Throws a DecryptionError if `wrapKey` isn't the one it was made with. */
+export async function unwrapDataKey(wrapKey: CryptoKey, wrappedDataKey: string, wrap: DataKeyWrap): Promise<CryptoKey> {
+  const raw = await openWrappedDataKey(wrapKey, wrappedDataKey, wrap);
   try {
-    if (raw.length !== KEY_BITS / 8) throw new DecryptionError('The data key is damaged.');
     return await importDataKey(raw);
+  } finally {
+    raw.fill(0);
+  }
+}
+
+/**
+ * A wrapped copy of the same data key under another secret, for a new password
+ * or recovery code. Throws a DecryptionError if `from` can't open it.
+ */
+export async function rewrapDataKey(
+  wrappedDataKey: string,
+  from: { wrapKey: CryptoKey; wrap: DataKeyWrap },
+  to: { wrapKey: CryptoKey; wrap: DataKeyWrap },
+): Promise<string> {
+  const raw = await openWrappedDataKey(from.wrapKey, wrappedDataKey, from.wrap);
+  try {
+    return await sealDataKey(to.wrapKey, raw, to.wrap);
   } finally {
     raw.fill(0);
   }

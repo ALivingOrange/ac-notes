@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDataKey, deriveBackupKeySecrets } from '../lib/encryption';
+import { createDataKey, deriveRecoverySecrets } from '../lib/encryption';
 import { BackupError, readCampaignBackup, type CampaignBackup } from './backup';
 import { decryptBackup, decryptCampaignName, encryptBackup } from './backupEncryption';
 import { createCampaign } from './campaigns';
@@ -40,8 +40,8 @@ async function buildBackup(): Promise<CampaignBackup> {
 }
 
 async function newDataKey(): Promise<CryptoKey> {
-  const { wrapKey } = await deriveBackupKeySecrets('7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
-  return (await createDataKey(wrapKey)).dataKey;
+  const { wrapKey } = await deriveRecoverySecrets('7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
+  return (await createDataKey(wrapKey, wrapKey)).dataKey;
 }
 
 /** The backup with images as bytes, so two backups can be compared with toEqual. */

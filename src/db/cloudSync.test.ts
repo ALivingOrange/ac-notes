@@ -8,7 +8,7 @@ import {
   saveBackupKeySaved,
   saveWrappedDataKey,
 } from '../lib/cloudSettings';
-import { createDataKey, deriveBackupKeySecrets, encryptText, unwrapDataKey } from '../lib/encryption';
+import { createDataKey, deriveRecoverySecrets, encryptText, unwrapDataKey } from '../lib/encryption';
 import { backupFromZip, backupToZip, BackupError, readCampaignBackup } from './backup';
 import { decryptBackup, encryptBackup } from './backupEncryption';
 import { createCampaign, deleteCampaign, getCampaign, renameCampaign } from './campaigns';
@@ -75,12 +75,12 @@ function account(overrides: Partial<BackupAccount> = {}): BackupAccount {
 
 /** The login token the app sends for `key`. */
 async function tokenOf(key: string): Promise<string> {
-  return (await deriveBackupKeySecrets(key)).loginToken;
+  return (await deriveRecoverySecrets(key)).recoveryProof;
 }
 
 /** A new data key for `key`, and its wrapped form, as made when the key was. */
 async function newDataKey(key: string) {
-  return createDataKey((await deriveBackupKeySecrets(key)).wrapKey);
+  return createDataKey((await deriveRecoverySecrets(key)).wrapKey, (await deriveRecoverySecrets(key)).wrapKey);
 }
 
 /**
@@ -168,7 +168,7 @@ describe('backup keys', () => {
     expect(upload.method).toBe('PUT');
     expect(upload.headers.get('Authorization')).toBe(`Bearer ${loginToken}`);
     // The upload opens with the data key the key unwraps.
-    const dataKey = await unwrapDataKey((await deriveBackupKeySecrets(newKey ?? '')).wrapKey, wrappedDataKey);
+    const dataKey = await unwrapDataKey((await deriveRecoverySecrets(newKey ?? '')).wrapKey, wrappedDataKey, 'password');
     const uploaded = await decryptBackup(backupFromZip(upload.init.body as Uint8Array), dataKey);
     expect(uploaded.campaign.name).toBe('Waterdeep');
 

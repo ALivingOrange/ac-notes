@@ -6,7 +6,7 @@ import {
   backupFromZip as serverBackupFromZip,
   TEMPLATE_TYPES as SERVER_TEMPLATE_TYPES,
 } from '../../server/src/backupFormat.ts';
-import { createDataKey, deriveBackupKeySecrets } from '../lib/encryption';
+import { createDataKey, deriveRecoverySecrets } from '../lib/encryption';
 import { buildNameIndex, toStorage } from '../lib/wikilinks';
 import {
   backupFileName,
@@ -233,8 +233,8 @@ describe('campaign backups', () => {
     // fails, the app's ciphertext and the server's check have drifted.
     const { campaign } = await buildCampaign('Waterdeep');
     const backup = await readCampaignBackup(campaign.id);
-    const { wrapKey } = await deriveBackupKeySecrets('7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
-    const { dataKey } = await createDataKey(wrapKey);
+    const { wrapKey } = await deriveRecoverySecrets('7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ');
+    const { dataKey } = await createDataKey(wrapKey, wrapKey);
 
     const encrypted = serverBackupFromZip(await backupToZip(await encryptBackup(backup, dataKey)));
     expect(() => serverCheckEncrypted(encrypted)).not.toThrow();
