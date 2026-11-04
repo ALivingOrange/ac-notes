@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { unzipSync, zipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES } from '../src/app.js';
-import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, type CampaignBackup } from '../src/backupFormat.js';
+import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, storedBytes, type CampaignBackup } from '../src/backupFormat.js';
 import { QuotaExceededError } from '../src/db.js';
 import { hashLoginToken } from '../src/loginToken.js';
 import { migrate, SCHEMA_VERSION } from '../src/migrate.js';
@@ -222,7 +222,7 @@ describe('backing up and restoring', () => {
     expect(await response.json()).toMatchObject({
       id: sampleId,
       name: fakeEncrypt('Sample: The Emberreach'),
-      sizeBytes: zip.byteLength,
+      sizeBytes: storedBytes(backupFromZip(zip)),
       noteCount: 14,
       mapCount: 3,
     });
@@ -294,7 +294,7 @@ describe('backing up and restoring', () => {
         name: backup.campaign.name,
         exportedAt: '2026-10-13T18:04:00.000Z',
         updatedAt: expect.any(String),
-        sizeBytes: zip.byteLength,
+        sizeBytes: storedBytes(backupFromZip(zip)),
         noteCount: 2,
         mapCount: 2,
       },
@@ -448,12 +448,13 @@ describe('isolation between backup keys', () => {
 });
 
 describe('storage quotas', () => {
-  const sampleSize = encryptedSampleZip().byteLength;
+  const sampleSize = storedBytes(backupFromZip(encryptedSampleZip()));
   const small = makeBackup();
   const smallZip = backupToZip(small);
+  const smallSize = storedBytes(backupFromZip(smallZip));
 
   it('keep each key under its quota, without counting a replaced copy twice', async () => {
-    const limited = makeApp({ ownerQuotaBytes: sampleSize + smallZip.byteLength - 1 });
+    const limited = makeApp({ ownerQuotaBytes: sampleSize + smallSize - 1 });
     expect((await put(sampleId, encryptedSampleZip(), key, limited)).status).toBe(200);
 
     const refused = await put(small.campaign.id, smallZip, key, limited);
@@ -467,6 +468,23 @@ describe('storage quotas', () => {
     expect((await put(small.campaign.id, smallZip, await newKey(), limited)).status).toBe(200);
   });
 
+  it('count what is stored, not the size of the zip', async () => {
+    // Zeros zip to a thousandth of their size, but are stored in full.
+    const backup = makeBackup();
+    backup.images[0]!.bytes = new Uint8Array(1024 * 1024);
+    const zip = zipSync({ ...unzipSync(backupToZip(backup)) }, { level: 9 });
+    const fullSize = storedBytes(backupFromZip(zip));
+    expect(zip.byteLength).toBeLessThan(fullSize / 100);
+
+    const limited = makeApp({ ownerQuotaBytes: fullSize - 1 });
+    const refused = await put(backup.campaign.id, zip, key, limited);
+    expect(refused.status).toBe(413);
+    expect(await countRows()).toMatchObject({ campaigns: 0 });
+
+    const accepted = await put(backup.campaign.id, zip);
+    expect(await accepted.json()).toMatchObject({ sizeBytes: fullSize });
+  });
+
   it('say how big the quota is', () => {
     expect(new QuotaExceededError(DEFAULT_LIMITS.ownerQuotaBytes).message).toBe(
       'Your online backups are full (100 MB). Delete some backups to make room.',
@@ -474,7 +492,7 @@ describe('storage quotas', () => {
   });
 
   it('keep the whole server under its cap', async () => {
-    const limited = makeApp({ totalQuotaBytes: sampleSize + smallZip.byteLength - 1 });
+    const limited = makeApp({ totalQuotaBytes: sampleSize + smallSize - 1 });
     expect((await put(sampleId, encryptedSampleZip(), key, limited)).status).toBe(200);
 
     const refused = await put(small.campaign.id, smallZip, await newKey(), limited);
@@ -491,7 +509,7 @@ describe('storage quotas', () => {
     await put(sampleId, encryptedSampleZip(), await newKey()); // another key's backups don't count
     expect(await (await request('/api/owners/me')).json()).toEqual({
       createdAt: expect.any(String),
-      usedBytes: sampleSize + smallZip.byteLength,
+      usedBytes: sampleSize + smallSize,
       quotaBytes: DEFAULT_LIMITS.ownerQuotaBytes,
       campaignCount: 2,
       wrappedDataKey: WRAPPED_DATA_KEY,

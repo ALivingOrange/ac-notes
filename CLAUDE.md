@@ -170,7 +170,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
   transaction under an advisory lock, run on startup. Later migrations ALTER, never drop; never edit a deployed one.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
-- Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), checked under a per-owner advisory lock; at most
+- Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), counting bytes as stored (`storedBytes`), not the zip, and checked under a per-owner advisory lock; at most
   60 new keys per hour, one global in-memory sliding window (not per IP).
 - API: `GET /api/health`; `POST /api/owners`; `GET|DELETE /api/owners/me`; `GET /api/campaigns`;
   `GET|PUT|DELETE /api/campaigns/:id`. All but health and `POST /api/owners` need a known login token (else 401).

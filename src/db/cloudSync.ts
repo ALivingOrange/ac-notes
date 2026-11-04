@@ -41,7 +41,7 @@ export interface CloudCampaign {
   exportedAt: string | null;
   /** When it reached the server (ISO 8601). */
   updatedAt: string;
-  /** Size of the backup zip. */
+  /** Bytes it takes up on the server, unzipped. */
   sizeBytes: number;
   noteCount: number;
   mapCount: number;

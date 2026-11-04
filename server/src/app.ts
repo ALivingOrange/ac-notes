@@ -30,6 +30,7 @@ import {
   checkEncrypted,
   isCiphertext,
   isUuid,
+  storedBytes,
 } from './backupFormat.js';
 import {
   createOwner,
@@ -213,7 +214,7 @@ export function createApp({
       if (backup.campaign.id !== id) return errorResponse(c, 400, 'This backup is of a different campaign. If this happened on accident, it’s kind of a big deal, please let the dev know.');
 
       try {
-        await saveCampaignBackup(pool, c.var.ownerId, backup, bytes.byteLength, limits, imageStore);
+        await saveCampaignBackup(pool, c.var.ownerId, backup, storedBytes(backup), limits, imageStore);
       } catch (error) {
         if (error instanceof QuotaExceededError) return errorResponse(c, 413, error.message);
         if (error instanceof ServerFullError) return errorResponse(c, 507, error.message);

@@ -35,7 +35,7 @@ backups, and nobody else's. The app makes the key itself the first time the user
   recovered.
 - Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another key's
   campaign is simply "not found".
-- Anyone can register a key, so the server limits how much they can store: 100 MB per key, 400 MB for the whole
+- Anyone can register a key, so the server limits how much they can store, counted unzipped: 100 MB per key, 400 MB for the whole
   server (under Neon's free 0.5 GB; 8000 MB with images in R2), and 60 new keys per hour for everyone together. See
   `.env.example` to change them.
 

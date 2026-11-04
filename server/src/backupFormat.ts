@@ -462,6 +462,15 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   };
 }
 
+/**
+ * How many bytes storing the backup takes: its images and its records. This is
+ * what quotas count, not the size of the zip, which can be a thousandth of it.
+ */
+export function storedBytes({ images, ...records }: CampaignBackup): number {
+  const imageBytes = images.reduce((total, image) => total + image.bytes.byteLength, 0);
+  return imageBytes + strToU8(JSON.stringify(records)).byteLength;
+}
+
 // ---------------------------------------------------------------------------
 // Encryption
 //

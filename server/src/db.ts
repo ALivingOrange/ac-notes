@@ -32,7 +32,7 @@ export interface CampaignSummary {
   exportedAt: string | null;
   /** When it was uploaded (ISO 8601). */
   updatedAt: string;
-  /** Size of the uploaded zip. */
+  /** Bytes it takes up in storage (see storedBytes). */
   sizeBytes: number;
   noteCount: number;
   mapCount: number;
