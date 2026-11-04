@@ -85,7 +85,8 @@ A PUT replaces everything the key stored for that campaign, in one transaction. 
   as they are in one browser, so a backup can't overwrite another campaign's records). Two keys may store the same
   ids, e.g. after both imported the same backup file.
 - **400** if two images in it name the same file
-- **413** if it is larger than 50 MB, unzips to more than 100 MB, has more than 1000 images or 50,000 notes, maps, and pins,
+- **413** if it is larger than 50 MB, unzips to more than 100 MB, has more than 1000 images or 40,000 notes, maps, and pins,
+  has a `campaign.json` that unzips to more than 8 MB,
   or would take the key past its quota
 - **507** if it would take the whole server past its storage cap
 

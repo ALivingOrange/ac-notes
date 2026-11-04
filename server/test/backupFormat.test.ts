@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   backupFromZip,
   backupToZip,
@@ -10,6 +10,7 @@ import {
   checkEncrypted,
   isCiphertext,
   MAX_IMAGES,
+  MAX_MANIFEST_BYTES,
   MAX_RECORDS,
   MAX_UNZIPPED_BYTES,
 } from '../src/backupFormat.js';
@@ -155,14 +156,28 @@ describe('backup zip format', () => {
   });
 
   it('refuses more records than the limit, and accepts the limit', () => {
-    const withNotes = (count: number) =>
+    const withRecords = (count: number) =>
       sampleWith((manifest) => {
-        const { campaignId, pins, maps } = { campaignId: manifest.campaign.id, pins: manifest.pins, maps: manifest.maps };
-        const spare = count - pins.length - maps.length;
-        manifest.notes = Array.from({ length: spare }, () => ({ ...manifest.notes[0], id: randomUUID(), campaignId }));
+        const mapId = manifest.maps[0].id;
+        const target = { kind: 'note', id: manifest.notes[0].id };
+        const spare = count - manifest.notes.length - manifest.maps.length;
+        manifest.pins = Array.from({ length: spare }, () => ({ id: randomUUID(), mapId, x: 1, y: 1, target }));
       });
-    expect(backupFromZip(withNotes(MAX_RECORDS)).notes.length).toBeGreaterThan(0);
-    expect(() => backupFromZip(withNotes(MAX_RECORDS + 1))).toThrow(BackupTooLargeError);
+    expect(backupFromZip(withRecords(MAX_RECORDS)).pins.length).toBeGreaterThan(0);
+    expect(() => backupFromZip(withRecords(MAX_RECORDS + 1))).toThrow(BackupTooLargeError);
+  });
+
+  it('refuses a campaign.json over the limit before parsing it, however small the zip is', () => {
+    const parse = vi.spyOn(JSON, 'parse');
+    const padded = (size: number) => {
+      const head = `{"format":"${BACKUP_FORMAT}","version":${BACKUP_VERSION},"x":[`;
+      return zipSync({ 'campaign.json': [strToU8(head + '{},'.repeat((size - head.length - 4) / 3) + '{}]}'), { level: 9 }] });
+    };
+    const zip = padded(MAX_MANIFEST_BYTES + 3);
+    expect(zip.byteLength).toBeLessThan(MAX_MANIFEST_BYTES / 100);
+    expect(() => backupFromZip(zip)).toThrow('its notes and other text unpack to more than 8 MB');
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
   });
 
   it('rejects ids that would not come back from Postgres exactly as sent', () => {

@@ -25,12 +25,20 @@ const IMAGE_FILE = /^images\/[^/]+$/;
 export const MAX_UNZIPPED_BYTES = 100 * 1024 * 1024;
 
 /**
+ * The most campaign.json may hold once unzipped. Parsing JSON takes up to 22
+ * times its size in memory (a list of `{}`), and at Render's 512 MB Node stops
+ * at a 259 MB heap, which no error handler survives. This leaves room for about
+ * 5 MB of notes, once encrypted text and record ids are taken out.
+ */
+export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
+
+/**
  * The most images and records (notes, maps, and pins) one backup may hold. Each
  * image is a write to storage and each record a row, and even an empty one takes
  * only a few bytes of a zip, so without these a small upload could cost a lot of work.
  */
 export const MAX_IMAGES = 1000;
-export const MAX_RECORDS = 50_000;
+export const MAX_RECORDS = 40_000;
 
 // ---------------------------------------------------------------------------
 // Records, as the app stores them (src/db/schema.ts)
@@ -346,7 +354,7 @@ const UNZIP_SLICE_BYTES = 16 * 1024;
 
 /**
  * Unzips the backup's files, stopping with a BackupTooLargeError once they add
- * up to more than MAX_UNZIPPED_BYTES. The bytes are counted as they come out,
+ * up to more than MAX_UNZIPPED_BYTES, or campaign.json passes MAX_MANIFEST_BYTES. The bytes are counted as they come out,
  * rather than trusting the sizes the zip claims: fflate's unzipSync sizes its
  * output by those, and a zip that claims a small size keeps the server busy
  * inflating data it then throws away. Files a backup doesn't have are
@@ -355,6 +363,7 @@ const UNZIP_SLICE_BYTES = 16 * 1024;
 function unzipBackup(bytes: Uint8Array): Record<string, Uint8Array> {
   const parts = new Map<string, Uint8Array[]>();
   let unzippedBytes = 0;
+  let manifestBytes = 0;
   let fileCount = 0;
 
   const unzip = new Unzip((file) => {
@@ -367,6 +376,12 @@ function unzipBackup(bytes: Uint8Array): Record<string, Uint8Array> {
       if (error) throw error;
       unzippedBytes += data.length;
       if (unzippedBytes > MAX_UNZIPPED_BYTES) throw new BackupTooLargeError();
+      if (file.name === MANIFEST_FILE) {
+        manifestBytes += data.length;
+        if (manifestBytes > MAX_MANIFEST_BYTES) {
+          throw new BackupTooLargeError(`its notes and other text unpack to more than ${MAX_MANIFEST_BYTES / 1024 / 1024} MB`);
+        }
+      }
       fileParts.push(data);
     };
     file.start();

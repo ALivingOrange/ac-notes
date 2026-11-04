@@ -212,8 +212,10 @@ is loaded from, and the page leaves itself out of the browser history.
   once it passes 100 MB. It counts the bytes that come out, not the sizes the zip claims, and skips files that a
   backup doesn't have without unpacking them.
 - Each image in `campaign.json` must name its own file, because each entry is stored as its own copy: otherwise one
-  file named a thousand times gets around that limit. A backup may also hold at most 1000 images and 50,000 notes,
+  file named a thousand times gets around that limit. A backup may also hold at most 1000 images and 40,000 notes,
   maps, and pins (413), since each image is a write to storage and each record a row, however small the zip is.
+- `campaign.json` may unzip to at most 8 MB (413). Parsing JSON can take 22 times its size in memory, and running out
+  of memory stops the whole server, which no error handler catches. Render's 512 MB gives Node a 259 MB heap.
 - CORS only lets the app's own origin call the server from a browser.
 
 ## End-to-end encryption
