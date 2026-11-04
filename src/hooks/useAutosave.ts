@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createDebouncer, type Debouncer } from '../lib/debounce';
+import { recordError } from '../lib/errorLog';
 
 /** How long typing has to pause before an edit is saved (invariant 6). */
 export const AUTOSAVE_DELAY_MS = 500;
@@ -46,6 +47,7 @@ export function useAutosave<T>(save: (value: T) => Promise<void>): {
         setStatus(created.isPending() ? 'unsaved' : 'saved');
       } catch (error) {
         console.error('Autosave failed', error);
+        recordError(error, 'autosave');
         setStatus('failed');
         throw new SaveError(error);
       }

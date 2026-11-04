@@ -25,6 +25,10 @@ function contentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    // Shown in bug reports. Vercel sets this variable when it builds.
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'),
+  },
   plugins: [
     contentSecurityPolicy(),
     react(),

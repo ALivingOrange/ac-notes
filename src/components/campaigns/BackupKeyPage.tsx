@@ -3,6 +3,7 @@ import { useClipboard } from '../../hooks/useClipboard';
 import { useOnline } from '../../hooks/useOnline';
 import { backupKeyEnding, formatBackupKey, normalizeBackupKey } from '../../lib/backupKey';
 import { loadBackupKey, syncServerUrl } from '../../lib/cloudSettings';
+import { recordError } from '../../lib/errorLog';
 import { CAMPAIGN_HREF } from '../../lib/routes';
 import { CopyResult } from './CopyResult';
 import { CONNECTING, MessageText, type Message } from './MessageText';
@@ -13,6 +14,7 @@ const loadCloudSync = () => import('../../db/cloudSync');
 function describeError(error: unknown): string {
   if (error instanceof Error && error.name === 'CloudSyncError') return error.message;
   console.error(error);
+  recordError(error, 'backup key page');
   return 'Something went wrong. Nothing was changed.';
 }
 

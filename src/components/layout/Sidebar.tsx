@@ -12,7 +12,7 @@ import {
   type GroupBy,
 } from '../../lib/groups';
 import { setLinkDragData } from '../../lib/linkDrag';
-import { CAMPAIGN_HREF, mapHref, noteHref, SETTINGS_HREF } from '../../lib/routes';
+import { CAMPAIGN_HREF, mapHref, noteHref, REPORT_BUG_HREF, SETTINGS_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
@@ -148,6 +148,7 @@ export function Sidebar({
           Campaigns &amp; Backups
         </a>
         <a href={SETTINGS_HREF}>Settings</a>
+        <a href={REPORT_BUG_HREF}>Report a bug</a>
         <button type="button" className="link-button" onClick={onReplayTutorial}>
           Tutorial
         </button>

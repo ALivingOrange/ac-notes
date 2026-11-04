@@ -64,6 +64,7 @@ The tests empty the database in `TEST_DATABASE_URL`, so never point it at real d
 | Where | Name | What it is |
 |---|---|---|
 | App (build time) | `VITE_SYNC_URL` | The server's URL, e.g. `https://ac-notes-server.onrender.com`. Unset: no online backup. |
+| App (build time) | `VITE_BUG_REPORT_EMAIL` | Where bug reports are emailed. Everyone using the app can see it. Unset: reports can only be copied. |
 | Server | `DATABASE_URL` | Postgres connection string (Neon's, with `sslmode=require`). |
 | Server | `CLIENT_ORIGIN` | The app's URL, e.g. `https://ac-notes.vercel.app` (comma-separated for several). |
 | Server | `PORT` | Port to listen on. Render sets it; 8787 by default. |

@@ -4,6 +4,9 @@
 
 const PREFIX = 'ac-notes.';
 
+/** Preference key for the campaign that was open last. */
+export const OPEN_CAMPAIGN_KEY = 'campaignId';
+
 /** The localStorage key a preference is kept under, e.g. to recognize it in a `storage` event. */
 export function preferenceStorageKey(key: string): string {
   return PREFIX + key;

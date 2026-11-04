@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
 import { drawingToBlob, emptyDrawing, type Drawing } from '../../lib/drawing';
+import { recordError } from '../../lib/errorLog';
 import { createImageUrl } from '../../lib/imageUrl';
 import { DrawingEditor } from './DrawingEditor';
 
@@ -113,6 +114,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
       await onCreate(title.trim() || 'Untitled map', chosen);
     } catch (caught) {
       console.error('Creating the map failed', caught);
+      recordError(caught, 'creating a map');
       setError('Couldn’t save the map. The browser may be out of storage space.');
       setBusy(false);
     }

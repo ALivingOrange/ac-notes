@@ -1,0 +1,52 @@
+/* ---------------------------------------------------------------------------
+   Crash screen and bug report form
+   --------------------------------------------------------------------------- */
+
+.crash-screen {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+/* Nothing else is on screen, and the page itself doesn't scroll. */
+.crash-screen-window {
+  box-sizing: border-box;
+  max-width: none;
+  height: 100vh;
+  overflow-y: auto;
+  padding-inline: max(2rem, calc((100% - 48rem) / 2));
+}
+
+.crash-screen-actions,
+.bug-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
+
+/* The email link is an <a> styled as a button. */
+.bug-report-actions a {
+  text-decoration: none;
+}
+
+.bug-report {
+  margin-top: 1rem;
+}
+
+.bug-report .field {
+  margin-bottom: 0.75rem;
+}
+
+.bug-report textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+
+.bug-report-text {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}

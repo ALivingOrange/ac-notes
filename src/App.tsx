@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { BugReportForm } from './components/bugReport/BugReportForm';
+import { BugReportPage } from './components/bugReport/BugReportPage';
+import { CrashBoundary } from './components/bugReport/CrashBoundary';
 import { BackupKeyPage } from './components/campaigns/BackupKeyPage';
 import { CampaignPage } from './components/campaigns/CampaignPage';
 import { ActionErrorText } from './components/common/ActionErrorText';
@@ -24,9 +27,10 @@ import { useSettings } from './hooks/useSettings';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
 import { useTutorialState } from './hooks/useTutorial';
 import { activeSession } from './lib/automation';
+import { recordError } from './lib/errorLog';
 import { isTyping } from './lib/isTyping';
 import type { TitleLookup } from './lib/noteSummary';
-import { loadPreference, savePreference } from './lib/preferences';
+import { loadPreference, OPEN_CAMPAIGN_KEY, savePreference } from './lib/preferences';
 import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF } from './lib/routes';
 import { matchesShortcut, type ShortcutSettings } from './lib/shortcuts';
 import { FRESH_TUTORIAL } from './lib/tutorial';
@@ -41,9 +45,6 @@ const NO_NOTES: Note[] = [];
 const NO_NOTES_BY_ID = new Map<string, Note>();
 const NO_TITLES: TitleLookup = () => undefined;
 
-/** Preference key for the campaign that was open last. */
-const OPEN_CAMPAIGN_KEY = 'campaignId';
-
 export default function App() {
   const [preferredId, setPreferredId] = useState(() => loadPreference(OPEN_CAMPAIGN_KEY));
   const { campaign, error } = useCampaign(preferredId);
@@ -55,11 +56,16 @@ export default function App() {
     if (openId) savePreference(OPEN_CAMPAIGN_KEY, openId);
   }, [openId]);
 
+  useEffect(() => {
+    if (error) recordError(error, 'opening the database');
+  }, [error]);
+
   if (error) {
     return (
       <div className="page-message">
         <h1>Couldn’t open your notes</h1>
         <p>The browser’s database isn’t available: {error.message}</p>
+        <BugReportForm />
       </div>
     );
   }
@@ -154,42 +160,47 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
       )}
       <main className="main-pane">
         <ActionErrorText error={action.error} className="page-error" />
-        {!lookup ? (
-          <p className="page-message">Loading…</p>
-        ) : route.page === 'note' ? (
-          <NotePage
-            key={route.noteId}
-            noteId={route.noteId}
-            campaignId={campaign.id}
-            onSwitchCampaign={onSwitchCampaign}
-            lookup={lookup}
-            favoriteNoteIds={campaign.favoriteNoteIds}
-            activeSessionId={session?.id}
-          />
-        ) : route.page === 'map' ? (
-          <MapPage
-            key={route.mapId}
-            mapId={route.mapId}
-            campaignId={campaign.id}
-            onSwitchCampaign={onSwitchCampaign}
-            lookup={lookup}
-            onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
-          />
-        ) : route.page === 'backupKey' ? (
-          <BackupKeyPage key={route.key} linkKey={route.key} />
-        ) : route.page === 'settings' ? (
-          <SettingsPage />
-        ) : route.page === 'campaign' ? (
-          <CampaignPage
-            campaign={campaign}
-            noteCount={lookup.notes.length}
-            mapCount={maps.length}
-            storage={storage}
-            onSwitchCampaign={onSwitchCampaign}
-          />
-        ) : (
-          <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} shortcuts={shortcuts} />
-        )}
+        {/* Crashing on one page leaves the sidebar working, and going to another page clears it. */}
+        <CrashBoundary key={window.location.hash}>
+          {!lookup ? (
+            <p className="page-message">Loading…</p>
+          ) : route.page === 'note' ? (
+            <NotePage
+              key={route.noteId}
+              noteId={route.noteId}
+              campaignId={campaign.id}
+              onSwitchCampaign={onSwitchCampaign}
+              lookup={lookup}
+              favoriteNoteIds={campaign.favoriteNoteIds}
+              activeSessionId={session?.id}
+            />
+          ) : route.page === 'map' ? (
+            <MapPage
+              key={route.mapId}
+              mapId={route.mapId}
+              campaignId={campaign.id}
+              onSwitchCampaign={onSwitchCampaign}
+              lookup={lookup}
+              onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
+            />
+          ) : route.page === 'backupKey' ? (
+            <BackupKeyPage key={route.key} linkKey={route.key} />
+          ) : route.page === 'settings' ? (
+            <SettingsPage />
+          ) : route.page === 'reportBug' ? (
+            <BugReportPage />
+          ) : route.page === 'campaign' ? (
+            <CampaignPage
+              campaign={campaign}
+              noteCount={lookup.notes.length}
+              mapCount={maps.length}
+              storage={storage}
+              onSwitchCampaign={onSwitchCampaign}
+            />
+          ) : (
+            <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} shortcuts={shortcuts} />
+          )}
+        </CrashBoundary>
       </main>
       <TemplatePicker
         open={pickerOpen}

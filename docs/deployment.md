@@ -29,7 +29,8 @@ All three services have free plans; choose the free one at every step (for Rende
    say `{"ok":true}`.
 4. **Connect them.** In Vercel, add the environment variable `VITE_SYNC_URL` = the Render URL, then redeploy (Vite
    reads it at build time). There is nothing to paste into the app: the first backup makes a backup key, in the
-   browser.
+   browser. To receive bug reports by email, also add `VITE_BUG_REPORT_EMAIL`. Everyone using the app can see this
+   address, so use a project one rather than a personal one; a plus tag (`name+bugs@gmail.com`) makes them easy to filter.
 5. **Smoke test.** Add the sample campaign and press **Back up “…” online**. Copy the link for another computer,
    open it in another browser, use the key, press **Show my online backups**, and restore. Check that the maps, pins,
    and links came back. Also check that the app still installs and works offline. To see that the backup is

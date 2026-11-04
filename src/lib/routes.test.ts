@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupKeyHref, CAMPAIGN_HREF, mapHref, noteHref, parseRoute, SETTINGS_HREF } from './routes';
+import { backupKeyHref, CAMPAIGN_HREF, mapHref, noteHref, parseRoute, REPORT_BUG_HREF, SETTINGS_HREF } from './routes';
 
 describe('routes', () => {
   it('round-trips note and map links', () => {
@@ -7,9 +7,10 @@ describe('routes', () => {
     expect(parseRoute(mapHref('a b/c'))).toEqual({ page: 'map', mapId: 'a b/c' });
   });
 
-  it('parses the campaign and settings pages', () => {
+  it('parses the campaign, settings, and bug report pages', () => {
     expect(parseRoute(CAMPAIGN_HREF)).toEqual({ page: 'campaign' });
     expect(parseRoute(SETTINGS_HREF)).toEqual({ page: 'settings' });
+    expect(parseRoute(REPORT_BUG_HREF)).toEqual({ page: 'reportBug' });
   });
 
   it('round-trips backup key links, keeping the key as written', () => {

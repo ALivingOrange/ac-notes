@@ -5,6 +5,7 @@ import type { Campaign } from '../../db/schema';
 import { useAutosave } from '../../hooks/useAutosave';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
 import { downloadFile } from '../../lib/download';
+import { recordError } from '../../lib/errorLog';
 import { plural } from '../../lib/format';
 import type { VaultImportResult } from '../../lib/obsidianImport';
 import { goHome } from '../../lib/routes';
@@ -40,6 +41,7 @@ const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError', 'SaveError'];
 function describeError(error: unknown): string {
   if (error instanceof Error && EXPLAINED_ERRORS.includes(error.name)) return error.message;
   console.error(error);
+  recordError(error, 'campaign page');
   return 'Oops, something went wrong. Nothing was changed.';
 }
 

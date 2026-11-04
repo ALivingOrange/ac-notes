@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PinsOnMap } from '../../db/pins';
+import { recordError } from '../../lib/errorLog';
 
 /** A location that just got a Region map, and the maps where it is pinned as a note. */
 export interface ReplacePinsRequest {
@@ -62,6 +63,7 @@ export function ReplacePinsDialog({ request, onReplace, onClose }: ReplacePinsDi
       await onReplace(pinIds.map((pin) => pin.id));
     } catch (caught) {
       console.error('Changing the pins failed', caught);
+      recordError(caught, 'changing pins');
       setError('Couldn’t change the pins. Try again?');
       setBusy(false);
     }

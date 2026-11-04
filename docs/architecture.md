@@ -282,6 +282,23 @@ whatever is already stored, and no import path can skip them.
   browser opens on its own (tested in Chromium by loading it in a new tab directly) does not inherit it, so it is a
   backstop and `createImageUrl` is still required. The dev server leaves it out, since hot reload needs an inline script.
 
+## Crashes and bug reports
+
+There are two error boundaries. One wraps the main pane and is keyed by the URL hash, so a page that fails to render
+leaves the sidebar working and going elsewhere clears it. The other wraps the whole app. Both show `CrashScreen`, which
+takes nothing from the app. It offers **Go to home page** as well as Reload, because the hash would reopen the same
+broken page. **Save a copy** reads the database directly; a campaign holding a damaged record still saves, but
+importing that copy is refused by the backup checks, so the copy is then for recovering text by hand.
+
+`errorLog.ts` keeps recent errors in memory for reports. Boundaries can't see errors from event handlers or promises,
+and those usually leave the app working, so they are logged without changing the screen. An error while the scripts
+first load, before React starts, still leaves a blank page: the Content Security Policy rules out an inline fallback.
+
+A report is text the user reads and then sends themselves, by `mailto:` or by copying, so the app stays free of network
+calls outside online backup. It holds the page's type, never the URL hash, since `#/backup-key/<key>` holds a key.
+`redactSecrets` scrubs keys, login tokens, and ids from all of it, including the description. A `mailto:` link is cut
+to 1800 characters by whole characters; the order of the report keeps the description and newest error.
+
 ## Testing
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,

@@ -90,6 +90,13 @@ works offline.
 - Change the keyboard shortcuts for New note, Search notes, and Close current note.
 - Turn scroll-to-navigate on maps off, so scrolling only zooms.
 
+### When something goes wrong
+
+- If a page crashes, you get a screen with ways out instead of a blank page: reload, go to the home page, or save a
+  copy of the campaign. It doesn't delete anything.
+- **Report a bug** in the sidebar footer (also on the crash screen) writes a report for you to email or copy. You can
+  read all of it first. It holds what you type and technical details about the error and your browser, not your notes.
+
 ### Offline
 
 - After the first visit the app works with no connection, and it can be installed as an app. It only goes online

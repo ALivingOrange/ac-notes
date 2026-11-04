@@ -104,6 +104,22 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
   (see Map navigation). Off, scrolling only zooms.
 
+## Crashes and bug reports
+- `CrashBoundary` (`src/components/bugReport/`) shows `CrashScreen` when rendering throws: one around the main pane
+  (`key` = the URL hash, so going to another page clears it, and the sidebar keeps working) and one around the whole
+  app (`fullWindow`). The screen has Reload, Go to home page (a reload alone reopens the page that crashed), Save a
+  copy of this campaign, and the report form. It uses no app context or live queries. Tutorial pop-ups hide while it
+  shows, without counting as seen.
+- `src/lib/errorLog.ts` keeps the last 5 errors in memory: crashes, uncaught errors and rejections, and handled ones
+  (anywhere that logs with `console.error` also calls `recordError`). Logging one changes nothing on screen.
+- Reports (`#/report-bug`, the sidebar footer, the crash screen, "Couldn't open your notes"; text built in
+  `src/lib/bugReport.ts`) hold the description, build id, browser, time, and those errors with the page's *type*.
+  Never the URL hash, which can hold a backup key; `redactSecrets` also scrubs keys, login tokens, and ids from the
+  whole text. The user sees all of it first and sends it themselves: **Email report** (a `mailto:` link, cut to fit)
+  or **Copy report**. The app makes no network call for this.
+- Client env `VITE_BUG_REPORT_EMAIL` is the address (visible to everyone using the app; unset → Copy only). The build id
+  comes from `VERCEL_GIT_COMMIT_SHA` (`vite.config.ts`), else `dev`.
+
 ## Tutorial
 - Pop-ups that point at real buttons with a big red circle (`src/components/tutorial/Tutorial.tsx`; steps, order,
   and layout in `src/lib/tutorial.ts`). Marks are drawn in like a marker, and more circles and small arcing arrows
