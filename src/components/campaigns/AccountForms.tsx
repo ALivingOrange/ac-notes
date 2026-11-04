@@ -11,8 +11,8 @@ interface LoggedOutFormsProps {
   disabled: boolean;
   /** Runs one action at a time (see CampaignPage), showing its result in the Online backup section. */
   run: (action: () => Promise<Message | undefined>) => void;
-  /** Called after signing up or logging in, once this browser has the session. */
-  onLoggedIn: () => void;
+  /** Called after signing up or logging in, once this browser has the session, with the recovery code if one was made. */
+  onLoggedIn: (recoveryCode: string | undefined) => void;
 }
 
 /** A labelled input, one per line. */
@@ -72,23 +72,18 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
         const { logIn } = await loadCloudSync();
         const { account, recoveryCode } = await logIn(login, password);
         setPassword('');
-        onLoggedIn();
-        return {
-          kind: 'info',
-          text: `Logged in as ${account.username}.${recoveryCode ? ` Save your new recovery code: ${recoveryCode}` : ''}`,
-        };
+        onLoggedIn(recoveryCode);
+        return { kind: 'info', text: `Logged in as ${account.username}.` };
       });
     } else if (mode === 'signUp') {
       run(async () => {
         const { signUp } = await loadCloudSync();
         const { account, recoveryCode } = await signUp({ username, email, password });
         setPassword('');
-        onLoggedIn();
+        onLoggedIn(recoveryCode);
         return {
           kind: 'info',
-          text:
-            `Welcome, ${account.username}! We emailed a link to ${account.email}. Open it to turn on online backup. ` +
-            `Save your recovery code: ${recoveryCode}`,
+          text: `Welcome, ${account.username}! We emailed a link to ${account.email}. Open it to turn on online backup.`,
         };
       });
     } else {
@@ -109,7 +104,7 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
         {mode === 'signUp'
           ? 'Make an account to keep copies of your campaigns online and get them back on any computer.'
           : mode === 'forgot'
-            ? 'Enter your account’s email, and we’ll send you a link to choose a new password.'
+            ? 'Enter your account’s email, and we’ll send you a link to choose a new password. To keep your online backups, you’ll also need your recovery code.'
             : 'Log in to back up your campaigns online, or to restore them on this computer.'}
       </p>
       <form className="account-form" onSubmit={submit}>
@@ -142,7 +137,10 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
             autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
             value={password}
             onChange={setPassword}
-            hint={mode === 'signUp' && `At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one.`}
+            hint={
+              mode === 'signUp' &&
+              `At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one. It also locks your backups, so nobody else can read them, including the server.`
+            }
           />
         )}
         <div className="button-row">

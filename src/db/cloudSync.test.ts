@@ -367,26 +367,45 @@ describe('what leaves the browser', () => {
   });
 
   it('never includes a wrap key', async () => {
-    const { codes } = await everyFlow();
-    // Works out the recovery code's wrap key the way the app does, apart from the app's code.
-    const code = normalizeRecoveryCode(codes[1] ?? '') ?? '';
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'HKDF', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: 'HKDF',
-        hash: 'SHA-256',
-        salt: new TextEncoder().encode('ac-notes recovery code v1'),
-        info: new TextEncoder().encode('key wrap'),
-      },
+    const { codes, kdfSalt } = await everyFlow();
+    // Works out both wrap keys the way the app does, apart from the app's code.
+    const encoder = new TextEncoder();
+    /** The wrap key's bytes, from `secret` by HKDF, as text in each form it might be sent. */
+    async function wrapKeyTexts(secret: BufferSource, hkdfSalt: string): Promise<string[]> {
+      const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(hkdfSalt), info: encoder.encode('key wrap') },
+        base,
+        256,
+      );
+      const bytes = new Uint8Array(bits);
+      return [Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''), btoa(String.fromCharCode(...bytes))];
+    }
+
+    const recoveryCode = encoder.encode(normalizeRecoveryCode(codes[1] ?? '') ?? '');
+    const salt = Uint8Array.from(atob(kdfSalt), (char) => char.charCodeAt(0));
+    const passwordKey = await crypto.subtle.importKey('raw', encoder.encode(NEW_PASSWORD), 'PBKDF2', false, ['deriveBits']);
+    const stretched = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600_000 },
+      passwordKey,
+      256,
+    );
+
+    const sent = server.allSent();
+    const wrapKeys = [
+      ...(await wrapKeyTexts(recoveryCode, 'ac-notes recovery code v1')),
+      ...(await wrapKeyTexts(stretched, 'ac-notes account v1')),
+    ];
+    for (const text of wrapKeys) expect(sent).not.toContain(text);
+    // These really are the secrets the flows used: the login secret comes from the same stretched password.
+    const base = await crypto.subtle.importKey('raw', stretched, 'HKDF', false, ['deriveBits']);
+    const loginBits = await crypto.subtle.deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('ac-notes account v1'), info: encoder.encode('proof') },
       base,
       256,
     );
-    const bytes = new Uint8Array(bits);
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    const base64 = btoa(String.fromCharCode(...bytes));
-    const sent = server.allSent();
-    expect(sent).not.toContain(hex);
-    expect(sent).not.toContain(base64);
+    const loginSecret = Array.from(new Uint8Array(loginBits), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    expect(sent).toContain(loginSecret);
   });
 
   it('gives the server a login secret that isn’t the wrap key', async () => {

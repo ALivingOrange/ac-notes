@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
+import { BACKUP_DELETE_DELAY_DAYS, MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
 import { loadSession, syncServerUrl } from '../../lib/cloudSettings';
+import { formatDate } from '../../lib/format';
 import { CAMPAIGN_HREF } from '../../lib/routes';
 import { Field } from './AccountForms';
 import { CONNECTING, MessageText, type Message } from './MessageText';
+import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 
 // The pages the links in the server's emails open: #/verify-email/<token> and
 // #/reset-password/<token>. Like everything online, nothing is sent until the
@@ -101,57 +103,119 @@ export function VerifyEmailPage({ token }: { token: string }) {
   );
 }
 
-/** Chooses a new password with the token from the emailed link, which also logs this browser in. */
+/**
+ * Chooses a new password with the token from the emailed link, which also logs
+ * this browser in. The link alone can't open backups: that takes the recovery
+ * code. Someone who lost it can still get back into the account, after being
+ * told what that means for their backups.
+ */
 export function ResetPasswordPage({ token }: { token: string }) {
   const { busy, message, send } = useRequest();
   const [password, setPassword] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
+  const [lostCode, setLostCode] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const [newCode, setNewCode] = useState<string>();
   const [done, setDone] = useState(false);
   if (!syncServerUrl()) return <Unavailable title="Choose a new password" />;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     void send(async () => {
-      const { resetPasswordWithCode } = await loadCloudSync();
-      const { account } = await resetPasswordWithCode(token, recoveryCode, password);
+      const { resetPasswordWithCode, resetPasswordWithoutCode } = await loadCloudSync();
+      const { account, recoveryCode: made } = lostCode
+        ? await resetPasswordWithoutCode(token, password)
+        : await resetPasswordWithCode(token, recoveryCode, password);
       setPassword('');
       setRecoveryCode('');
+      setNewCode(made);
       setDone(true);
-      return {
-        kind: 'info',
-        text: `Your password is changed, and you’re logged in as ${account.username}. Other computers will need to log in again.`,
-      };
+      const loggedIn = `Your password is changed, and you’re logged in as ${account.username}. Other computers will need to log in again.`;
+      if (account.backupState === 'locked' && account.backupsDeleteAt) {
+        return {
+          kind: 'info',
+          text: `${loggedIn} Your online backups are locked, and will be deleted on ${formatDate(account.backupsDeleteAt)} unless you enter your recovery code on the Campaigns & backups page.`,
+        };
+      }
+      return { kind: 'info', text: loggedIn };
     });
   }
+
+  const passwordField = (
+    <Field
+      label="New password"
+      type="password"
+      autoComplete="new-password"
+      value={password}
+      onChange={setPassword}
+      hint={`At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one.`}
+    />
+  );
 
   return (
     <div className="campaign-page">
       <h1>Choose a new password</h1>
-      {!done && (
-        <form className="account-form" onSubmit={submit}>
-          <Field
-            label="Recovery code"
-            autoComplete="off"
-            value={recoveryCode}
-            onChange={setRecoveryCode}
-            hint="You saved it when you made your account. It keeps your online backups."
-            autoFocus
-          />
-          <Field
-            label="New password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={setPassword}
-            hint={`At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one.`}
-          />
-          <div className="button-row">
-            <button type="submit" className="primary-button" disabled={busy}>
-              Set new password
-            </button>
-          </div>
-        </form>
-      )}
+      {newCode && <RecoveryCodeNotice code={newCode} onDone={() => setNewCode(undefined)} />}
+      {!done &&
+        (lostCode ? (
+          <form className="account-form" onSubmit={submit}>
+            <div className="account-notice">
+              <p>
+                <strong>Without the code, nobody can open your online backups</strong>, including whoever runs the
+                server. If you go on:
+              </p>
+              <ul>
+                <li>Your password changes, and you can log in again.</li>
+                <li>
+                  Your online backups are locked. They’re deleted after {BACKUP_DELETE_DELAY_DAYS} days, unless you find
+                  your code and enter it before then.
+                </li>
+                <li>
+                  You can’t back up online until then. If you have no online backups, you can start again right away.
+                </li>
+                <li>Campaigns in this browser aren’t affected, and you can still export them to a file.</li>
+              </ul>
+            </div>
+            {passwordField}
+            <label>
+              <input
+                type="checkbox"
+                required
+                checked={understood}
+                onChange={(event) => setUnderstood(event.target.checked)}
+              />{' '}
+              I understand my online backups will be deleted if I don’t find my code
+            </label>
+            <div className="button-row">
+              <button type="submit" className="danger-button" disabled={busy || !understood}>
+                Set new password without the code
+              </button>
+              <button type="button" className="small-button" onClick={() => setLostCode(false)}>
+                I have my code after all
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form className="account-form" onSubmit={submit}>
+            <Field
+              label="Recovery code"
+              autoComplete="off"
+              value={recoveryCode}
+              onChange={setRecoveryCode}
+              hint="You saved it when you made your account. It keeps your online backups."
+              autoFocus
+            />
+            {passwordField}
+            <div className="button-row">
+              <button type="submit" className="primary-button" disabled={busy}>
+                Set new password
+              </button>
+              <button type="button" className="link-button" onClick={() => setLostCode(true)}>
+                I’ve lost my recovery code
+              </button>
+            </div>
+          </form>
+        ))}
       <div className="button-row">
         <BackButton primary={done} />
       </div>

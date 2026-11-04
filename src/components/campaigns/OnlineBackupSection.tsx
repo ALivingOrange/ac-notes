@@ -1,14 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { CloudAccount, CloudCampaign } from '../../db/cloudSync';
+import { loadDataKey } from '../../db/dataKeyStore';
 import type { Campaign } from '../../db/schema';
 import { useOnline } from '../../hooks/useOnline';
+import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
 import { lastBackupTime, loadSession, syncServerUrl, type CloudSession } from '../../lib/cloudSettings';
 import { compareNames } from '../../lib/compare';
 import { formatDate, plural } from '../../lib/format';
 import { formatBytes } from '../../lib/storage';
 import { Field, LoggedOutForms } from './AccountForms';
+import { LockedBackupsPanel, UnlockPanel } from './BackupLockPanels';
 import { confirmImport } from './confirmImport';
 import { MessageText, type Message } from './MessageText';
+import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 
 // Loaded when a button is pressed, like the backup code on the Campaigns page.
 const loadCloudSync = () => import('../../db/cloudSync');
@@ -27,7 +31,7 @@ interface OnlineBackupSectionProps {
 }
 
 /** The account form that is open, if any. */
-type AccountForm = 'password' | 'delete' | undefined;
+type AccountForm = 'password' | 'recoveryCode' | 'delete' | undefined;
 
 /**
  * Backs up campaigns online and restores them, for the account this browser
@@ -46,10 +50,31 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   const [accountForm, setAccountForm] = useState<AccountForm>();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  /** A recovery code that was just made, until the user says they saved it. */
+  const [newRecoveryCode, setNewRecoveryCode] = useState<string>();
+  /** Whether this browser has the key that opens the backups. Undefined until checked. */
+  const [hasDataKey, setHasDataKey] = useState<boolean>();
+
+  // Asks this browser's database, not the server. Runs after each action, which gives a new session object.
+  useEffect(() => {
+    let current = true;
+    if (session) {
+      void loadDataKey(session.token).then((key) => {
+        if (current) setHasDataKey(key !== undefined);
+      });
+    }
+    return () => {
+      current = false;
+    };
+  }, [session]);
 
   if (!syncServerUrl()) return null;
 
   const disabled = busy || !online;
+  const locked = session?.backupState === 'locked';
+  /** Logged in, with backups that could be opened, but no key here to open them. */
+  const needsPassword = session !== undefined && !locked && hasDataKey === false;
+  const canOpenBackups = !locked && hasDataKey === true;
   const campaignName = campaign.name || 'Untitled campaign';
   const lastBackup = lastBackupTime(campaign.id);
 
@@ -146,6 +171,24 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
     });
   }
 
+  function cancelDeletion(recoveryCode: string, password: string) {
+    runLoggedIn(async () => {
+      const { cancelBackupDeletion } = await loadCloudSync();
+      const usage = await cancelBackupDeletion(recoveryCode, password);
+      setAccount(usage);
+      return { kind: 'info', text: 'Your online backups are safe, and won’t be deleted. Other computers will need to log in again.' };
+    });
+  }
+
+  function unlock(password: string) {
+    runLoggedIn(async () => {
+      const { unlock: unlockHere } = await loadCloudSync();
+      const { recoveryCode } = await unlockHere(password);
+      setNewRecoveryCode(recoveryCode);
+      return { kind: 'info', text: 'Your online backups are unlocked in this browser.' };
+    });
+  }
+
   function logOut() {
     runLoggedIn(async () => {
       const { logOut: logOutHere } = await loadCloudSync();
@@ -162,6 +205,13 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         await changePassword(currentPassword, newPassword);
         closeAccountForm();
         return { kind: 'info', text: 'Changed your password. Other computers will need to log in again.' };
+      });
+    } else if (accountForm === 'recoveryCode') {
+      runLoggedIn(async () => {
+        const { makeNewRecoveryCode } = await loadCloudSync();
+        setNewRecoveryCode(await makeNewRecoveryCode(currentPassword));
+        closeAccountForm();
+        return { kind: 'info', text: 'Made a new recovery code. The old one no longer works.' };
       });
     } else if (accountForm === 'delete') {
       const confirmed = window.confirm(
@@ -205,6 +255,10 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <p className="storage-warning">You’re offline. Connect to backup or restore.</p>
       )}
 
+      {newRecoveryCode && (
+        <RecoveryCodeNotice code={newRecoveryCode} onDone={() => setNewRecoveryCode(undefined)} />
+      )}
+
       {session ? (
         <LoggedIn
           session={session}
@@ -215,7 +269,21 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           onLogOut={logOut}
         />
       ) : (
-        <LoggedOutForms disabled={disabled} run={run} onLoggedIn={refreshSession} />
+        <LoggedOutForms
+          disabled={disabled}
+          run={run}
+          onLoggedIn={(recoveryCode) => {
+            refreshSession();
+            setNewRecoveryCode(recoveryCode);
+          }}
+        />
+      )}
+
+      {locked && (
+        <LockedBackupsPanel deleteAt={session.backupsDeleteAt} disabled={disabled} onCancelDeletion={cancelDeletion} />
+      )}
+      {needsPassword && (
+        <UnlockPanel isNewKey={session.backupState === 'none'} disabled={disabled} onUnlock={unlock} />
       )}
 
       {session && (
@@ -224,7 +292,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
             <button
               type="button"
               className="primary-button"
-              disabled={disabled || !session.emailVerified || session.backupState !== 'ready'}
+              disabled={disabled || !session.emailVerified || !canOpenBackups}
               onClick={backUp}
             >
               Back up “{campaignName}” online
@@ -269,13 +337,18 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                   </span>
                 </span>
                 <span className="button-row">
-                  <button type="button" className="small-button" disabled={disabled} onClick={() => restore(entry)}>
+                  <button
+                    type="button"
+                    className="small-button"
+                    disabled={disabled || !canOpenBackups}
+                    onClick={() => restore(entry)}
+                  >
                     Restore
                   </button>
                   <button
                     type="button"
                     className="small-button"
-                    disabled={disabled}
+                    disabled={disabled || locked}
                     onClick={() => deleteFromCloud(entry)}
                   >
                     Delete backup
@@ -304,6 +377,9 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                 onChange={setCurrentPassword}
                 autoFocus
               />
+              {accountForm === 'recoveryCode' && (
+                <p className="field-hint">The code you have now stops working, and the new one is shown once.</p>
+              )}
               {accountForm === 'password' && (
                 <Field
                   label="New password"
@@ -311,7 +387,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                   autoComplete="new-password"
                   value={newPassword}
                   onChange={setNewPassword}
-                  hint="At least 8 characters."
+                  hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
                 />
               )}
               <div className="button-row">
@@ -320,7 +396,11 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                   className={accountForm === 'delete' ? 'danger-button' : 'primary-button'}
                   disabled={disabled}
                 >
-                  {accountForm === 'password' ? 'Change password' : 'Delete my account and backups'}
+                  {accountForm === 'password'
+                    ? 'Change password'
+                    : accountForm === 'recoveryCode'
+                      ? 'Make a new recovery code'
+                      : 'Delete my account and backups'}
                 </button>
                 <button type="button" className="small-button" onClick={closeAccountForm}>
                   Cancel
@@ -332,10 +412,18 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
               <button type="button" className="link-button" onClick={() => setAccountForm('password')}>
                 Change password…
               </button>
-              <span className="muted">·</span>
-              <button type="button" className="link-button danger-link" onClick={() => setAccountForm('delete')}>
-                Delete account…
-              </button>
+              {!locked && (
+                <>
+                  <span className="muted">·</span>
+                  <button type="button" className="link-button" onClick={() => setAccountForm('recoveryCode')}>
+                    Make a new recovery code…
+                  </button>
+                  <span className="muted">·</span>
+                  <button type="button" className="link-button danger-link" onClick={() => setAccountForm('delete')}>
+                    Delete account…
+                  </button>
+                </>
+              )}
             </p>
           )}
         </div>
