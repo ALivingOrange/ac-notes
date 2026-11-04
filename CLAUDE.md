@@ -184,7 +184,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
   owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
-  transaction under an advisory lock, run on startup. Later migrations ALTER, never drop; never edit a deployed one.
+  transaction under an advisory lock, run on startup; the server won't start on a database newer than it knows. Migration 1
+  is the baseline. **Read "Rules for new migrations" in `server/README.md` first**: add to the end, never edit (tests
+  hold a hash of each), destroy nothing (tested), the previous server and cached apps must keep working, never touch
+  encrypted values, forward only.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
 - Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), counting bytes as stored (`storedBytes`), not the zip, and checked under a per-owner advisory lock; at most
   60 new keys per hour, one global in-memory sliding window (not per IP).
@@ -230,7 +233,6 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   sizes, counts.
 - **The server refuses plain text**: PUT runs `checkEncrypted` (`server/src/backupFormat.ts`), so every encrypted
   text must be `e1:` + base64, else 400. Image bytes can't be checked.
-- Migration 5 deleted every owner and backup from before encryption (approved); users back up again with a new key.
 - **Planned: email accounts.** An account would store a second copy of the data key, wrapped with a key from the
   password; the backup key becomes the "recovery code". An email reset keeps the account, the recovery code keeps
   the data. Nothing above has to change for that.

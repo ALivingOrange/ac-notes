@@ -180,9 +180,8 @@ Rules the database enforces:
   campaigns is refused (409), so it can't overwrite that campaign.
 
 The schema is created by numbered migrations (`server/src/migrate.ts`), and the database records how many have run
-(`schema_version`). Migration 1 replaced the tables of the earlier shared-token version, dropping their data (that
-was approved). Migration 5 deleted the owners and backups stored before end-to-end encryption, since plain text
-can't be encrypted afterwards (also approved). Later migrations must `ALTER` tables, never drop them.
+(`schema_version`). New migrations follow the rules in [server/README.md](../server/README.md#rules-for-new-migrations):
+they only add to the end, destroy no data, and leave the previous version of the server and app working.
 
 References that may point at deleted records in the app (favorites, the active session, a map's parent, pin
 targets, a map's image) have no foreign key, so they can dangle here too. The app shows them as broken links.
@@ -306,8 +305,8 @@ to 1800 characters by whole characters; the order of the report keeps the descri
 - **App, encryption**: round trips, a wrong key or a moved ciphertext fails, the same text encrypts differently each
   time, and a fixed test vector for the login token (if it changed, every key would stop working).
 - **Server** (Vitest, real Postgres): every route, including login tokens (only their hash is stored; 401 for
-  missing or unknown tokens), refusing plain-text uploads, isolation between keys, quotas, the key rate limit (with a fake clock), migrating from
-  the old unversioned tables, CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
+  missing or unknown tokens), refusing plain-text uploads, isolation between keys, quotas, the key rate limit (with a fake clock), migrations (they are never edited, destroy no data, and keep
+  rows stored at the first version), CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
 - **The seam between them**: an app test fails if a record gains a property the server doesn't store, so the two

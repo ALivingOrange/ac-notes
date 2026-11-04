@@ -55,17 +55,3 @@ no backup uses (left by an upload that was cut off), if they are more than an ho
 Render's free server sleeps after about 15 minutes without requests, so the first request after that takes up to a
 minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them
 unless they're added to `CLIENT_ORIGIN`.
-
-## Upgrading to end-to-end encrypted backups
-
-The first deploy with encryption runs database migration 5, which **deletes every backup key and online backup**
-stored before: they were plain text, under keys the server had seen, so they can't be encrypted afterwards (this
-was approved). Images of those backups in R2 are deleted by the server's cleanup on its next start. Tell users to
-press **Back up online** again; the app makes a new key. Deploy the server and the app together: an older app
-sends its key in a way the new server refuses, and the new server refuses plain-text uploads.
-
-## Upgrading from the shared-token version
-
-The first deploy with backup keys runs database migration 1, which deletes the backups stored by the earlier version
-(they had no owners). Back up again from the app afterwards. The server no longer reads `SYNC_TOKEN`; you can delete
-it from the Render dashboard (leaving it is harmless).

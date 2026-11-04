@@ -95,14 +95,46 @@ A PUT replaces everything the key stored for that campaign, in one transaction. 
 
 `migrate()` runs on every start. The database records how many migrations it has had in `schema_version`, and the
 server runs the newer entries of `MIGRATIONS` in order, each in its own transaction under an advisory lock (so two
-servers starting at once take turns). Migration 1 dropped the tables of the shared-token version, which had no
-owners. Migration 5 deleted every owner (and so every backup) from before end-to-end encryption, and added
-`owners.wrapped_data_key`. **Later migrations must `ALTER` tables, never drop them, and a deployed migration is never edited.**
+servers starting at once take turns). Migration 1 is the baseline: every table as it stands.
+
+### Rules for new migrations
+
+The stored backups are people's only online copy, and the server can't rebuild them. Rules marked *(tested)* fail
+`npm test` if broken.
+
+1. **Add to the end; never edit.** A migration on `main` never changes, the baseline included, and the numbering never
+   restarts. *(tested: `MIGRATION_HASHES`. A new migration adds its hash there; update a hash only while that migration
+   hasn't reached `main`.)*
+2. **Destroy nothing.** No dropping or renaming tables, columns, or types, no `TRUNCATE`, no `DELETE FROM`. Dropping a
+   constraint or index to replace it is fine. *(tested: `DESTRUCTIVE_SQL`.)* A real exception needs the project owner's
+   approval for that migration, and it says in a comment what is lost and why.
+3. **The previous version must keep working on the new tables.** The old server may still be answering while the new
+   one migrates, and browsers keep running a cached copy of the app for as long as they stay offline. So a new column
+   is nullable or has a `DEFAULT` (an upload from an older app won't set it), and nothing older code reads or writes
+   goes away. To retire a column, stop using it and leave it in place.
+4. **Existing rows must pass.** A new `CHECK`, `NOT NULL`, or `UNIQUE` has to hold for what is already stored, and a
+   new `CHECK` must still allow every value it allowed before. A migration that fails rolls back, but then the server
+   won't start until a fixed one is deployed. *(tested for the first version's rows: "keep what was stored at the first
+   version".)*
+5. **Never read or rewrite what is encrypted.** The server can't read titles, aliases, bodies, field values, map titles,
+   pin labels, web links, campaign names, or image bytes, and can't reformat them. Changing their format is the app's
+   job at its next backup, and the app must go on reading the old format. Anything new that users write is encrypted
+   too; anything new the server can read goes in "What the server can see" in the app.
+6. **Postgres only, and quick.** A migration can't touch R2 (`sweepOrphans` removes objects no row names). It has no
+   time limit but requests do, and it holds its locks until it commits, so nothing that rewrites a whole table of image
+   bytes. Everything runs in one transaction, so no `CREATE INDEX CONCURRENTLY`.
+7. **Forward only.** There are no down migrations, and a mistake is fixed by the next migration. The server refuses to
+   start on a database that has had more migrations than it knows, so going back to code from before a deployed
+   migration won't start: fix forward instead. (The refusal also protects the count: skipping migrations silently is
+   worse than not starting.)
+8. **Keep the rest in step.** A change to what is stored also changes `backupFormat.ts` and `db.ts`, here and in the
+   app's `src/db/backup.ts`, along with `BACKUP_VERSION` if the backup's layout changed (see "The backup zip" below). A
+   migration that moves or fills in data adds a test that starts from the version before it, with rows in place.
 
 ## Images in R2
 
 With the `R2_*` settings, map images go to an R2 bucket and each `images` row holds the object's name (`object_key`)
-instead of its bytes (migration 4; a CHECK says exactly one of the two is set). Without them, nothing changes. R2
+instead of its bytes (a CHECK says exactly one of the two is set). Without them, nothing changes. R2
 can't be part of a Postgres transaction, so the steps are ordered so that a failure leaves at worst unused objects,
 never a backup with missing images:
 

@@ -1,6 +1,6 @@
 // The API against a real Postgres database (TEST_DATABASE_URL).
 
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { unzipSync, zipSync } from 'fflate';
 import pg from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, storedBytes, type Campa
 import { createPool, inRequestTransaction, inTransaction, QuotaExceededError } from '../src/db.js';
 import { createMemoryStore, type ImageStore } from '../src/imageStore.js';
 import { hashLoginToken } from '../src/loginToken.js';
-import { migrate, SCHEMA_VERSION } from '../src/migrate.js';
+import { migrate, MIGRATIONS, SCHEMA_VERSION } from '../src/migrate.js';
 import {
   encryptedSampleZip,
   fakeEncrypt,
@@ -648,73 +648,111 @@ describe('database time limits', () => {
 });
 
 describe('migrations', () => {
+  /**
+   * One SHA-256 per migration: what each one was when it was committed. A deployed
+   * migration must never change, so never update a hash to make this pass, unless
+   * that migration has not reached `main` yet. A new migration adds its hash here.
+   */
+  const MIGRATION_HASHES = [
+    '38d558aceb6e10bdb0f6068c160ae33f8528320a885d1a7369cbc996834dab2e',
+  ];
+
+  /**
+   * What a migration must not do, since it would lose users' data or break the
+   * server still running. Dropping a constraint, index, default, or NOT NULL is fine.
+   * If one ever truly has to, the project owner approves it, and it is made an
+   * exception here by its number. See "Database migrations" in server/README.md.
+   */
+  const DESTRUCTIVE_SQL = /\bDROP\s+(?!CONSTRAINT\b|INDEX\b|DEFAULT\b|NOT\s+NULL\b)|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bRENAME\b/i;
+
   async function schemaVersion(): Promise<number | undefined> {
     const result = await pool.query<{ version: number }>('SELECT version FROM schema_version');
     return result.rows[0]?.version;
   }
 
-  it('replace the tables from before versioned migrations', async () => {
-    // A database as the first version of the server left it (abridged): no owners, no schema_version.
+  async function dropAllTables() {
     await pool.query('DROP TABLE IF EXISTS schema_version, owners, campaigns, notes, maps, pins, images CASCADE');
-    await pool.query(`
-      CREATE TABLE campaigns (id uuid PRIMARY KEY, name text NOT NULL, favorite_note_ids uuid[] NOT NULL,
-        recent_note_ids uuid[] NOT NULL, active_session_id uuid, exported_at timestamptz,
-        size_bytes integer NOT NULL, updated_at timestamptz NOT NULL);
-      CREATE TABLE notes (id uuid PRIMARY KEY, campaign_id uuid NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
-        title text NOT NULL);
-      INSERT INTO campaigns VALUES ('${sampleId}', 'Old', '{}', '{}', NULL, NULL, 10, now());
-      INSERT INTO notes VALUES ('${randomUUID()}', '${sampleId}', 'Old note');`);
-
-    await migrate(pool);
-
-    expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(5);
-    expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
-    const columns = await pool.query(
-      "SELECT 1 FROM information_schema.columns WHERE table_name = 'notes' AND column_name = 'owner_id'",
-    );
-    expect(columns.rowCount).toBe(1);
-    // The new tables work.
-    const fresh = await newKey();
-    expect((await put(sampleId, encryptedSampleZip(), fresh)).status).toBe(200);
-  });
-
-  /** Takes the database back to version 4: before encryption, with an unencrypted backup stored. */
-  async function backToVersion4() {
-    await put(sampleId, encryptedSampleZip());
-    await pool.query('ALTER TABLE owners DROP COLUMN wrapped_data_key');
-    await pool.query('UPDATE schema_version SET version = 4');
   }
 
-  it('delete the backups stored before encryption, with their keys', async () => {
-    await backToVersion4();
+  it('are never edited once written', () => {
+    const hashes = MIGRATIONS.map((sql) => createHash('sha256').update(sql).digest('hex'));
+    expect(hashes).toEqual(MIGRATION_HASHES);
+  });
+
+  it('never destroy data', () => {
+    expect(MIGRATIONS.filter((sql) => DESTRUCTIVE_SQL.test(sql))).toEqual([]);
+  });
+
+  it('build every table on an empty database', async () => {
+    await dropAllTables();
 
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    expect(await countRows()).toEqual({ campaigns: 0, notes: 0, maps: 0, pins: 0, images: 0 });
-    expect((await pool.query('SELECT 1 FROM owners')).rowCount).toBe(0);
-    expect((await request('/api/owners/me')).status).toBe(401);
-    // New keys work.
     expect((await put(sampleId, encryptedSampleZip(), await newKey())).status).toBe(200);
   });
 
-  it('bring a version 2 database up to date', async () => {
-    await backToVersion4();
-    // Version 2 had no ignore scroll zoom flag, and no R2 images.
-    await pool.query('ALTER TABLE pins DROP COLUMN ignore_scroll_zoom');
-    await pool.query(`ALTER TABLE images DROP CONSTRAINT images_bytes_or_object_key, DROP COLUMN object_key,
-      ALTER COLUMN bytes SET NOT NULL`);
-    await pool.query('UPDATE schema_version SET version = 2');
+  it('keep what was stored at the first version, which can still be downloaded', async () => {
+    // Plain SQL on purpose: the app's own code writes the newest tables, not the
+    // first ones. So every later migration has to get along with these rows.
+    await dropAllTables();
+    await pool.query(MIGRATIONS[0]!);
+    await pool.query('CREATE TABLE schema_version (version integer NOT NULL); INSERT INTO schema_version VALUES (1)');
+    const token = newLoginToken();
+    const [owner, campaign, note, map, pin, image] = Array.from({ length: 6 }, () => randomUUID());
+    const at = '2026-01-02T03:04:05.678Z';
+    await pool.query('INSERT INTO owners (id, key_hash, wrapped_data_key) VALUES ($1, $2, $3)', [
+      owner,
+      hashLoginToken(token),
+      WRAPPED_DATA_KEY,
+    ]);
+    await pool.query(
+      `INSERT INTO campaigns (owner_id, id, name, favorite_note_ids, recent_note_ids, size_bytes, updated_at)
+       VALUES ($1, $2, $3, '{}', '{}', 100, $4)`,
+      [owner, campaign, fakeEncrypt('Campaign'), at],
+    );
+    await pool.query(
+      `INSERT INTO notes (owner_id, id, campaign_id, title, aliases, template, fields, body, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, '{}', 'npc', $5, $6, $7, $7)`,
+      [owner, note, campaign, fakeEncrypt('Note'), { status: fakeEncrypt('"alive"') }, fakeEncrypt('Body'), at],
+    );
+    await pool.query(
+      `INSERT INTO maps (owner_id, id, campaign_id, title, image_id, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $6)`,
+      [owner, map, campaign, fakeEncrypt('Map'), image, at],
+    );
+    await pool.query(
+      `INSERT INTO pins (owner_id, id, map_id, x, y, target_kind, target_id) VALUES ($1, $2, $3, 10, 20, 'note', $4)`,
+      [owner, pin, map, note],
+    );
+    await pool.query(`INSERT INTO images (owner_id, id, campaign_id, mime, bytes) VALUES ($1, $2, $3, 'image/png', $4)`, [
+      owner,
+      image,
+      campaign,
+      Buffer.from([1, 2, 3]),
+    ]);
 
     await migrate(pool);
 
     expect(await schemaVersion()).toBe(SCHEMA_VERSION);
-    const fresh = await newKey();
-    expect((await put(sampleId, encryptedSampleZip(), fresh)).status).toBe(200);
-    const flags = await pool.query('SELECT DISTINCT ignore_scroll_zoom FROM pins');
-    expect(flags.rows).toEqual([{ ignore_scroll_zoom: false }]);
-    expect(await countRows()).toMatchObject({ pins: 9 });
+    expect(await countRows()).toEqual({ campaigns: 1, notes: 1, maps: 1, pins: 1, images: 1 });
+    const download = await requestWith(token, `/api/campaigns/${campaign}`);
+    expect(download.status).toBe(200);
+    const backup = backupFromZip(new Uint8Array(await download.arrayBuffer()));
+    expect(backup.notes.map((stored) => stored.body)).toEqual([fakeEncrypt('Body')]);
+    expect(backup.pins.map((stored) => stored.target)).toEqual([{ kind: 'note', id: note }]);
+    expect(backup.images.map((stored) => [...stored.bytes])).toEqual([[1, 2, 3]]);
+  });
+
+  it('refuse a database that has had more migrations than this server knows', async () => {
+    await put(sampleId, encryptedSampleZip());
+    await pool.query('UPDATE schema_version SET version = $1', [SCHEMA_VERSION + 1]);
+
+    await expect(migrate(pool)).rejects.toThrow(/schema version/);
+
+    expect(await schemaVersion()).toBe(SCHEMA_VERSION + 1);
+    expect(await countRows()).toMatchObject({ campaigns: 1 });
+    await pool.query('UPDATE schema_version SET version = $1', [SCHEMA_VERSION]);
   });
 
   it('can run again without changing stored data', async () => {
