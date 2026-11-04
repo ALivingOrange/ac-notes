@@ -3,6 +3,7 @@ import type { Campaign, Note } from '../db/schema';
 import {
   activeSession,
   fieldsForPinnedNote,
+  isEmptyNote,
   isUnwrittenBody,
   locationIdOfNote,
   locationOfMap,
@@ -83,6 +84,18 @@ describe('automation rules', () => {
     expect(isUnwrittenBody(withSessionIntro('Runs the inn.', 's'))).toBe(false);
     expect(isUnwrittenBody('Introduced in [[map:s]].')).toBe(false);
     expect(isUnwrittenBody('Introduced in [[id:s|the first session]].')).toBe(false);
+  });
+
+  it('counts a note as empty only if nothing has been put in it', () => {
+    expect(isEmptyNote(note({}))).toBe(true);
+    expect(isEmptyNote(note({ template: 'npc' }))).toBe(true);
+    expect(isEmptyNote(note({ title: '  ', fields: { status: '' }, body: sessionIntroLine('s') }))).toBe(true);
+
+    expect(isEmptyNote(note({ title: 'Volo' }))).toBe(false);
+    expect(isEmptyNote(note({ aliases: ['Volo'] }))).toBe(false);
+    expect(isEmptyNote(note({ fields: { status: 'Alive' } }))).toBe(false);
+    expect(isEmptyNote(note({ fields: { location: { kind: 'note', id: 'x' } } }))).toBe(false);
+    expect(isEmptyNote(note({ body: 'Runs the inn.' }))).toBe(false);
   });
 
   it("offers to retarget pins only when a location gets its first Region map", () => {

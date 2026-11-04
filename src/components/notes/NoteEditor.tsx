@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { setActiveSession, setFavoriteNote } from '../../db/campaigns';
 import { countLinkingRecords } from '../../db/linkIndex';
-import { createNote, createStubForLink, deleteNote, updateNote } from '../../db/notes';
+import { createNote, createStubForLink, deleteNote, deleteNoteIfEmpty, updateNote } from '../../db/notes';
 import { listPinsTo, retargetPins } from '../../db/pins';
 import {
   isLinkRef,
@@ -17,9 +17,10 @@ import { useActionError } from '../../hooks/useActionError';
 import { useAutosave } from '../../hooks/useAutosave';
 import type { NoteLookup } from '../../hooks/useCampaignData';
 import { isUnwrittenBody, newRegionMapId } from '../../lib/automation';
+import { recordError } from '../../lib/errorLog';
 import { brokenLinksWarning } from '../../lib/format';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
-import { goHome, openMap, openNote } from '../../lib/routes';
+import { goHome, isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { SaveStatusText } from '../common/SaveStatusText';
@@ -40,6 +41,21 @@ interface NoteEditorProps {
   sessionActive: boolean;
 }
 
+/** Saves the last edits first, so what was just typed counts. A failed save keeps the note. */
+async function discardIfEmpty(noteId: string, flushEdits: () => Promise<void>) {
+  try {
+    await flushEdits();
+  } catch {
+    return; // already logged by autosave
+  }
+  try {
+    await deleteNoteIfEmpty(noteId);
+  } catch (error) {
+    console.error('Couldn’t remove the empty note', error);
+    recordError(error, 'removing an empty note');
+  }
+}
+
 /**
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
@@ -55,6 +71,16 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
   const autosave = useAutosave(async (value: NoteDraft) => {
     await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
   });
+
+  // Leaving a note with nothing in it removes it, so backing out of New note leaves nothing behind.
+  // The URL check tells really leaving from being remounted in place (StrictMode, a crash).
+  const noteId = note.id;
+  const flushEdits = autosave.flush; // stable, unlike `autosave`
+  useEffect(() => {
+    return () => {
+      if (!isNoteOpen(noteId)) void discardIfEmpty(noteId, flushEdits);
+    };
+  }, [noteId, flushEdits]);
 
   function change(patch: Partial<NoteDraft>) {
     const next = { ...draftRef.current, ...patch };

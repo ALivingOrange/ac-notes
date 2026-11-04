@@ -60,6 +60,12 @@ export function mapHref(mapId: string): string {
   return `#/map/${encodeURIComponent(mapId)}`;
 }
 
+/** Whether the URL currently points at the note. */
+export function isNoteOpen(noteId: string): boolean {
+  const route = parseRoute(window.location.hash);
+  return route.page === 'note' && route.noteId === noteId;
+}
+
 export function openNote(noteId: string): void {
   window.location.hash = noteHref(noteId);
 }

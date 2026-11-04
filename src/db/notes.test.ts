@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCampaign, getCampaign, setActiveSession } from './campaigns';
+import { createCampaign, getCampaign, recordRecentNote, setActiveSession, setFavoriteNote } from './campaigns';
 import { buildNameIndex, toEditor, toStorage } from '../lib/wikilinks';
 import { getBacklinks, getOutgoingLinks } from './linkIndex';
 import { createMap } from './maps';
-import { createNote, createStubForLink, deleteNote, getNote, listNotes, updateNote } from './notes';
+import { createPin } from './pins';
+import { createNote, createStubForLink, deleteNote, deleteNoteIfEmpty, getNote, listNotes, updateNote } from './notes';
 
 describe('notes repository', () => {
   afterEach(() => {
@@ -164,6 +165,67 @@ describe('notes repository', () => {
     expect(await getBacklinks('map', coast.id)).toEqual([
       { sourceKind: 'note', sourceId: diary.id, targetKind: 'map', targetId: coast.id, via: 'wikilink' },
     ]);
+  });
+
+  describe('deleteNoteIfEmpty', () => {
+    it('deletes an untouched note and forgets it from the recent list', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const note = await createNote({ campaignId: campaign.id, title: '', template: 'npc' });
+      await recordRecentNote(campaign.id, note.id);
+
+      expect(await deleteNoteIfEmpty(note.id)).toBe(true);
+
+      expect(await getNote(note.id)).toBeUndefined();
+      expect((await getCampaign(campaign.id))?.recentNoteIds).toEqual([]);
+    });
+
+    it('deletes a note holding only the session line, and its backlink to the session', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const session = await createNote({ campaignId: campaign.id, title: 'Session 1', template: 'session' });
+      await setActiveSession(campaign.id, session.id);
+      const note = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });
+      expect(await getBacklinks('note', session.id)).toHaveLength(1);
+
+      expect(await deleteNoteIfEmpty(note.id)).toBe(true);
+
+      expect(await getBacklinks('note', session.id)).toEqual([]);
+    });
+
+    it('keeps a note that has anything in it', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const note = await createNote({ campaignId: campaign.id, title: '', template: 'blank', body: 'A rumor.' });
+
+      expect(await deleteNoteIfEmpty(note.id)).toBe(false);
+      expect(await getNote(note.id)).toBeDefined();
+    });
+
+    it('keeps an empty note that a link or pin points at, so they do not turn broken', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const linked = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });
+      await createNote({ campaignId: campaign.id, title: 'Source', template: 'blank', body: `[[id:${linked.id}]]` });
+      const pinned = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });
+      const map = await createMap({ campaignId: campaign.id, title: 'City', image: new Blob(['x'], { type: 'image/png' }) });
+      await createPin({ mapId: map.id, x: 10, y: 10, target: { kind: 'note', id: pinned.id } });
+
+      expect(await deleteNoteIfEmpty(linked.id)).toBe(false);
+      expect(await deleteNoteIfEmpty(pinned.id)).toBe(false);
+    });
+
+    it('keeps an empty note that is a favorite or the active session', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const favorite = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });
+      await setFavoriteNote(campaign.id, favorite.id, true);
+      const session = await createNote({ campaignId: campaign.id, title: '', template: 'session' });
+      await setActiveSession(campaign.id, session.id);
+
+      expect(await deleteNoteIfEmpty(favorite.id)).toBe(false);
+      expect(await deleteNoteIfEmpty(session.id)).toBe(false);
+      expect(await getNote(favorite.id)).toBeDefined();
+    });
+
+    it('does nothing for a note that is already gone', async () => {
+      expect(await deleteNoteIfEmpty('no-such-note')).toBe(false);
+    });
   });
 
   describe('automation rules', () => {

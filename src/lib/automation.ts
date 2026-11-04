@@ -11,6 +11,8 @@
 //    on other maps, the editor asks whether those pins should point at the
 //    new map instead (newRegionMapId says when). Nothing changes unless the
 //    user says yes.
+// 4. Leaving a note with nothing in it deletes it, unless something refers
+//    to it (see isEmptyNote and deleteNoteIfEmpty in src/db/notes.ts).
 
 import {
   isLinkRef,
@@ -111,4 +113,14 @@ export function isUnwrittenBody(body: string): boolean {
   if (link === undefined) return false;
   // Notes created before the wording changed end with "Introduced in".
   return trimmed === sessionIntroLine(link.id) || trimmed === `Introduced in [[id:${link.id}]].`;
+}
+
+/** True if the user has put nothing in the note: no title, aliases, or field values, and an unwritten body. The template doesn't count. */
+export function isEmptyNote(note: Note): boolean {
+  return (
+    note.title.trim() === '' &&
+    note.aliases.length === 0 &&
+    Object.values(note.fields).every((value) => value === '') &&
+    isUnwrittenBody(note.body)
+  );
 }

@@ -68,6 +68,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (NPCs only).
 - Stubs with template `blank` appear in a "Needs a template" list.
+- Leaving a note with nothing in it (no title, aliases, field values, or body beyond the session line) deletes it
+  (`deleteNoteIfEmpty`), unless a link or pin points at it or it is a favorite or the active session.
 - A location with no Region map gets one while it is pinned (as a note) on other maps → the editor asks whether
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.

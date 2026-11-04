@@ -2,12 +2,12 @@
 // LinkIndex, in the same transaction, so the index can't fall out of date.
 // Every new note goes through the automation rules in src/lib/automation.ts.
 
-import { fieldsForPinnedNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
+import { fieldsForPinnedNote, isEmptyNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
 import { compareByTitle } from '../lib/compare';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote } from './campaigns';
 import { db } from './database';
-import { deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
+import { countLinkingRecords, deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
 import { newId, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
 
 export interface NewNote {
@@ -141,5 +141,25 @@ export async function deleteNote(id: string): Promise<void> {
     await db.notes.delete(id);
     await deleteLinksForSource('note', id);
     await forgetNote(note.campaignId, id);
+  });
+}
+
+/**
+ * Deletes a note the user left without putting anything in it, so backing out
+ * of New note leaves nothing behind. Keeps it if it is a favorite, the active
+ * session, or the target of a link or pin: those would otherwise change without
+ * the user asking. Returns whether the note was deleted.
+ */
+export async function deleteNoteIfEmpty(id: string): Promise<boolean> {
+  return db.transaction('rw', db.notes, db.linkIndex, db.campaigns, async () => {
+    const note = await db.notes.get(id);
+    if (!note || !isEmptyNote(note)) return false;
+
+    const campaign = await db.campaigns.get(note.campaignId);
+    if (campaign?.favoriteNoteIds.includes(id) || campaign?.activeSessionId === id) return false;
+    if ((await countLinkingRecords('note', id)) > 0) return false;
+
+    await deleteNote(id);
+    return true;
   });
 }

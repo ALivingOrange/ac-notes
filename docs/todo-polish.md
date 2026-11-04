@@ -90,7 +90,7 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 ## Notes and the editor
 
 ### Rough edges
-- [ ] New note saves the note right away with an empty title, so backing out leaves an "Untitled" note behind.
+- [x] New note saves the note right away with an empty title, so backing out leaves an "Untitled" note behind.
   A fixed rule would fix this and stay deterministic: delete a note that is still completely empty (no title,
   aliases, fields, or body) when its editor closes.
 - [ ] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
