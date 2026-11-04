@@ -3,9 +3,10 @@
 import { randomUUID } from 'node:crypto';
 import { unzipSync, zipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES } from '../src/app.js';
+import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES, type Limits } from '../src/app.js';
 import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, storedBytes, type CampaignBackup } from '../src/backupFormat.js';
-import { QuotaExceededError } from '../src/db.js';
+import { createPool, inRequestTransaction, inTransaction, QuotaExceededError } from '../src/db.js';
+import { createMemoryStore, type ImageStore } from '../src/imageStore.js';
 import { hashLoginToken } from '../src/loginToken.js';
 import { migrate, SCHEMA_VERSION } from '../src/migrate.js';
 import {
@@ -514,6 +515,98 @@ describe('storage quotas', () => {
       campaignCount: 2,
       wrappedDataKey: WRAPPED_DATA_KEY,
     });
+  });
+});
+
+describe('requests at the same time', () => {
+  const small = makeBackup();
+  const smallZip = backupToZip(small);
+
+  /** An app whose image store holds each upload until `release` is called. */
+  function appHoldingUploads(limits?: Partial<Limits>) {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let started = () => {};
+    const uploading = new Promise<void>((resolve) => (started = resolve));
+    const { store } = createMemoryStore();
+    const held: ImageStore = {
+      ...store,
+      put: async (...args) => {
+        started();
+        await released;
+        await store.put(...args);
+      },
+    };
+    return { target: makeApp(limits, held), uploading, release: () => release() };
+  }
+
+  it('lets a key run one change at a time, and is free again afterwards', async () => {
+    const { target, uploading, release } = appHoldingUploads({ transfersAtOnce: 2 });
+    const first = put(sampleId, encryptedSampleZip(), key, target);
+    await uploading;
+
+    const second = await put(small.campaign.id, smallZip, key, target);
+    expect(second.status).toBe(429);
+    expect(await errorOf(second)).toContain('still busy');
+    const deleting = await requestWith(key, `/api/campaigns/${sampleId}`, { method: 'DELETE' }, target);
+    expect(deleting.status).toBe(429);
+    // Reading the list needs no turn.
+    expect((await requestWith(key, '/api/campaigns', {}, target)).status).toBe(200);
+
+    release();
+    expect((await first).status).toBe(200);
+    expect((await requestWith(key, `/api/campaigns/${sampleId}`, {}, target)).status).toBe(200);
+  });
+
+  it('limits uploads and restores for everyone together, and is free again afterwards', async () => {
+    const { target, uploading, release } = appHoldingUploads({ transfersAtOnce: 1 });
+    const other = await newKey(target);
+    const first = put(sampleId, encryptedSampleZip(), key, target);
+    await uploading;
+
+    const refused = await put(small.campaign.id, smallZip, other, target);
+    expect(refused.status).toBe(429);
+    expect(await errorOf(refused)).toContain('busy');
+    expect((await requestWith(other, `/api/campaigns/${sampleId}`, {}, target)).status).toBe(429);
+    // Another key can still look at its list.
+    expect((await requestWith(other, '/api/campaigns', {}, target)).status).toBe(200);
+
+    release();
+    expect((await first).status).toBe(200);
+    expect((await put(small.campaign.id, smallZip, other, target)).status).toBe(200);
+  });
+
+  it('frees the turn after a refused upload', async () => {
+    const response = await put(sampleId, new TextEncoder().encode('not a zip'));
+    expect(response.status).toBe(400);
+    expect((await put(sampleId, encryptedSampleZip())).status).toBe(200);
+  });
+});
+
+describe('database time limits', () => {
+  const setting = async (db: { query: typeof pool.query }, name: string) => {
+    const result = await db.query<Record<string, string>>(`SHOW ${name}`);
+    return result.rows[0]![name];
+  };
+
+  it('apply inside a request’s transaction, and end with it', async () => {
+    const inside = await inRequestTransaction(pool, async (client) => ({
+      lock: await setting(client, 'lock_timeout'),
+      statement: await setting(client, 'statement_timeout'),
+      idle: await setting(client, 'idle_in_transaction_session_timeout'),
+    }));
+    expect(inside).toEqual({ lock: '30s', statement: '1min', idle: '1min' });
+    expect(await setting(pool, 'statement_timeout')).toBe('0');
+  });
+
+  it('don’t apply to migrations, which may need longer', async () => {
+    expect(await inTransaction(pool, (client) => setting(client, 'statement_timeout'))).toBe('0');
+  });
+
+  it('bound the wait for a connection', () => {
+    const limited = createPool('postgres://localhost/none');
+    expect(limited.options.connectionTimeoutMillis).toBeGreaterThan(0);
+    return limited.end();
   });
 });
 

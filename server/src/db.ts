@@ -16,8 +16,11 @@ import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateT
 import { forEachLimited, imageObjectKey, MissingImageError, type ImageStore } from './imageStore.js';
 import { hashLoginToken } from './loginToken.js';
 
+/** How long a request waits for a database connection, including a sleeping database waking up. */
+const CONNECTION_WAIT_MS = 20_000;
+
 export function createPool(connectionString: string): pg.Pool {
-  const pool = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: CONNECTION_WAIT_MS });
   // The database may close idle connections (Neon does when it scales to zero). The pool
   // replaces them; without this listener, the 'error' event would crash the server.
   pool.on('error', (error) => console.error('An idle database connection closed:', error.message));
@@ -120,6 +123,28 @@ export async function inTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClien
   }
 }
 
+/**
+ * Time limits for a request's transaction, so a stuck one gives its connection
+ * back. SET LOCAL, not connection settings: a Neon pooled connection refuses
+ * those, and SET LOCAL ends with the transaction whichever connection it is on.
+ */
+const REQUEST_TIME_LIMITS = `
+  SET LOCAL lock_timeout = '30s';
+  SET LOCAL statement_timeout = '60s';
+  SET LOCAL idle_in_transaction_session_timeout = '60s'`;
+
+/** inTransaction, for requests. (Migrations use inTransaction: they may need longer.) */
+export function inRequestTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClient) => Promise<T>, begin?: string) {
+  return inTransaction(
+    pool,
+    async (client) => {
+      await client.query(REQUEST_TIME_LIMITS);
+      return run(client);
+    },
+    begin,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Owners (backup keys)
 // ---------------------------------------------------------------------------
@@ -188,7 +213,7 @@ export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<Own
 
 /** Deletes an owner with all of their backups, so their key stops working. */
 export async function deleteOwner(pool: pg.Pool, ownerId: string, store?: ImageStore): Promise<void> {
-  const objectKeys = await inTransaction(pool, async (client) => {
+  const objectKeys = await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
     const keys = await objectKeysWhere(client, 'owner_id = $1', [ownerId]);
     await client.query('DELETE FROM owners WHERE id = $1', [ownerId]);
@@ -395,7 +420,7 @@ async function readCampaignBackup(
   store: ImageStore | undefined,
 ): Promise<CampaignBackup | undefined> {
   // One snapshot for all five queries, so an upload that happens meanwhile can't mix old and new rows.
-  const stored = await inTransaction(
+  const stored = await inRequestTransaction(
     pool,
     async (client) => {
       const params = [ownerId, id];
@@ -559,7 +584,7 @@ export async function saveCampaignBackup(
         if (objectKey !== null) await store.put(objectKey, image.bytes, image.type);
       });
     }
-    replacedKeys = await inTransaction(pool, async (client) => {
+    replacedKeys = await inRequestTransaction(pool, async (client) => {
       // One owner's uploads take turns, so two of them can't both pass the quota check below. (Two
       // owners uploading at once could together go a little over the server-wide cap; it leaves room
       // under the database's real limit for that.)
@@ -656,7 +681,7 @@ export async function saveCampaignBackup(
 
 /** Deletes one of the owner's campaigns and everything stored with it. False if they had no such campaign. */
 export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string, store?: ImageStore): Promise<boolean> {
-  const objectKeys = await inTransaction(pool, async (client) => {
+  const objectKeys = await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
     const keys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, id]);
     const result = await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);

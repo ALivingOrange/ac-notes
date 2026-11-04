@@ -63,6 +63,8 @@ const MB = 1024 * 1024;
 export interface Limits extends StorageLimits {
   /** Most backup keys the server makes in any hour, for everyone together. */
   keysPerHour: number;
+  /** Most uploads and restores running at once, for everyone together. */
+  transfersAtOnce: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -70,6 +72,9 @@ export const DEFAULT_LIMITS: Limits = {
   // Under the 0.5 GB that Neon's free plan allows, leaving room for indexes.
   totalQuotaBytes: 400 * MB,
   keysPerHour: 60,
+  // The largest upload peaks at about 485 MB of the 512 MB on Render's free plan, so one at a time. The
+  // rest are told to try again, rather than waiting with their bodies in memory.
+  transfersAtOnce: 1,
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -97,6 +102,8 @@ function errorResponse(c: Context, status: 400 | 401 | 404 | 409 | 413 | 429 | 5
 
 const UNKNOWN_KEY = 'This backup key isn’t recognized. Check it and try again.';
 const NO_BACKUP = 'There is no online backup of this campaign.';
+const ANOTHER_REQUEST = 'This backup key is still busy with another request. Wait for it to finish, then try again.';
+const SERVER_BUSY = 'The backup server is busy with someone else’s backup. Try again in a minute.';
 const BAD_NEW_KEY = 'The backup server couldn’t read the new backup key. Reload the app, then try again.';
 
 /**
@@ -151,6 +158,36 @@ export function createApp({
   app.use('/api/campaigns', requireBackupKey);
   app.use('/api/campaigns/*', requireBackupKey);
 
+  // Kept in memory: there is one server, and a restart ends what it counts.
+  const busyOwners = new Set<string>();
+  let transfers = 0;
+
+  /**
+   * One change at a time per key. Each waits for the owner's lock while holding
+   * a database connection, so without this one key could use up all of them.
+   */
+  const oneAtATime = createMiddleware<Env>(async (c, next) => {
+    const { ownerId } = c.var;
+    if (busyOwners.has(ownerId)) return errorResponse(c, 429, ANOTHER_REQUEST);
+    busyOwners.add(ownerId);
+    try {
+      await next();
+    } finally {
+      busyOwners.delete(ownerId);
+    }
+  });
+
+  /** Before the body is read, so refused uploads take up no memory. */
+  const limitTransfers = createMiddleware<Env>(async (c, next) => {
+    if (transfers >= limits.transfersAtOnce) return errorResponse(c, 429, SERVER_BUSY);
+    transfers += 1;
+    try {
+      await next();
+    } finally {
+      transfers -= 1;
+    }
+  });
+
   app.get('/api/health', (c) => c.json({ ok: true }));
 
   app.post(
@@ -179,14 +216,14 @@ export function createApp({
     return c.json({ ...usage, quotaBytes: limits.ownerQuotaBytes });
   });
 
-  app.delete('/api/owners/me', async (c) => {
+  app.delete('/api/owners/me', oneAtATime, async (c) => {
     await deleteOwner(pool, c.var.ownerId, imageStore);
     return c.body(null, 204);
   });
 
   app.get('/api/campaigns', async (c) => c.json(await listCampaigns(pool, c.var.ownerId)));
 
-  app.get('/api/campaigns/:id', async (c) => {
+  app.get('/api/campaigns/:id', oneAtATime, limitTransfers, async (c) => {
     const id = c.req.param('id');
     const backup = isUuid(id) ? await getCampaignBackup(pool, c.var.ownerId, id, imageStore) : undefined;
     if (!backup) return errorResponse(c, 404, NO_BACKUP);
@@ -195,6 +232,8 @@ export function createApp({
 
   app.put(
     '/api/campaigns/:id',
+    oneAtATime,
+    limitTransfers,
     bodyLimit({
       maxSize: MAX_UPLOAD_BYTES,
       onError: (c) => errorResponse(c, 413, 'This campaign is too large to back up (the limit is 50 MB for now. it will probably increase).'),
@@ -225,7 +264,7 @@ export function createApp({
     },
   );
 
-  app.delete('/api/campaigns/:id', async (c) => {
+  app.delete('/api/campaigns/:id', oneAtATime, async (c) => {
     const id = c.req.param('id');
     const deleted = isUuid(id) && (await deleteCampaign(pool, c.var.ownerId, id, imageStore));
     if (!deleted) return errorResponse(c, 404, NO_BACKUP);

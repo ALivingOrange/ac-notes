@@ -76,6 +76,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     ownerQuotaBytes: readPositive(env, 'OWNER_QUOTA_MB', DEFAULT_LIMITS.ownerQuotaBytes / MB) * MB,
     totalQuotaBytes: readPositive(env, 'TOTAL_QUOTA_MB', defaultTotalBytes / MB) * MB,
     keysPerHour: readPositive(env, 'KEYS_PER_HOUR', DEFAULT_LIMITS.keysPerHour, true),
+    transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce,
   };
 
   const config: Config = { port, databaseUrl: env.DATABASE_URL?.trim() ?? '', clientOrigins, limits };

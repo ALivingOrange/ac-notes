@@ -36,7 +36,7 @@ describe('readConfig', () => {
 
   it('reads optional limits', () => {
     const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', KEYS_PER_HOUR: '5' });
-    expect(config.limits).toEqual({ ownerQuotaBytes: 20 * MB, totalQuotaBytes: 0.5 * MB, keysPerHour: 5 });
+    expect(config.limits).toEqual({ ownerQuotaBytes: 20 * MB, totalQuotaBytes: 0.5 * MB, keysPerHour: 5, transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce });
   });
 
   it('reads the R2 settings, which raise the server-wide cap', () => {

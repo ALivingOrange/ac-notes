@@ -88,6 +88,7 @@ A PUT replaces everything the key stored for that campaign, in one transaction. 
 - **413** if it is larger than 50 MB, unzips to more than 100 MB, has more than 1000 images or 40,000 notes, maps, and pins,
   has a `campaign.json` that unzips to more than 8 MB,
   or would take the key past its quota
+- **429** if the key is busy with another change, or the server with another upload or restore (restores too)
 - **507** if it would take the whole server past its storage cap
 
 ## Database migrations

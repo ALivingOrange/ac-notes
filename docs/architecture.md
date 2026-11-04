@@ -216,6 +216,14 @@ is loaded from, and the page leaves itself out of the browser history.
   maps, and pins (413), since each image is a write to storage and each record a row, however small the zip is.
 - `campaign.json` may unzip to at most 8 MB (413). Parsing JSON can take 22 times its size in memory, and running out
   of memory stops the whole server, which no error handler catches. Render's 512 MB gives Node a 259 MB heap.
+- Requests can't pile up. A key runs one change at a time, because each waits for the owner's lock while holding a
+  database connection. The whole server runs one upload or restore at a time, because the largest upload peaks at about
+  485 MB of Render's 512 MB. Both answer 429, before the body is read, so a refused upload costs no memory. A client
+  that stalls mid-upload holds the turn until Node's five-minute request timeout, which blocks other uploads and
+  restores but nothing else.
+- A request waits at most 20 seconds for a database connection. Its transactions have time limits (30 seconds for a
+  lock, a minute for a statement), set with `SET LOCAL`, since Neon's pooled connections refuse them as connection
+  settings. Migrations don't have them.
 - CORS only lets the app's own origin call the server from a browser.
 
 ## End-to-end encryption
@@ -314,3 +322,5 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
   (`owners.last_used_at` is there for that).
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.
+- Restoring a large backup with its images in Postgres can run a 512 MB server out of memory: the driver receives
+  image bytes as text at twice their size, all at once.

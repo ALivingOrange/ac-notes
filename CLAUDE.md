@@ -178,6 +178,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   is unzipped (`MAX_UNZIPPED_BYTES`). A backup may hold at most 1000 images and 40,000 notes, maps, and pins (413), and
   each image needs its own file, so a file can't be stored many times over. `campaign.json` may unzip to at most
   8 MB (413, `MAX_MANIFEST_BYTES`), since parsing it takes up to 22 times that in memory.
+- Requests at once: one change per key, and one upload or restore on the whole server (429, checked before the body is
+  read, since the largest upload peaks near Render's 512 MB). Request transactions set time limits with `SET LOCAL`
+  (`inRequestTransaction`), not connection settings, which Neon's pooled connections refuse; migrations don't use them.
 - Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`,
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
