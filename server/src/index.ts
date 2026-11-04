@@ -4,8 +4,9 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { ConfigError, readConfig, type Config } from './config.js';
-import { createPool, sweepOrphans } from './db.js';
+import { createPool, purgeDueBackups, sweepOrphans } from './db.js';
 import { createR2Store } from './imageStore.js';
+import { consoleMailer, relayMailer } from './mailer.js';
 import { migrate } from './migrate.js';
 
 /** The settings, or exits with a message saying which one is wrong. */
@@ -33,10 +34,25 @@ if (imageStore) {
   );
 }
 
-const app = createApp({ pool, imageStore, clientOrigins: config.clientOrigins, limits: config.limits });
+// Backups whose date came while the server was asleep. Not awaited, for the same reason.
+void purgeDueBackups(pool, imageStore).then(
+  (count) => count > 0 && console.log(`Deleted the backups of ${count} accounts, after their wait ran out.`),
+  (error: unknown) => console.error('Could not delete backups whose wait ran out:', error),
+);
+
+const mailer = config.email ? relayMailer(config.email.relayUrl, config.email.relaySecret) : consoleMailer;
+const app = createApp({
+  pool,
+  imageStore,
+  clientOrigins: config.clientOrigins,
+  mailer,
+  appUrl: config.appUrl,
+  limits: config.limits,
+});
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   const images = imageStore ? `R2 bucket ${config.r2?.bucket}` : 'Postgres';
   console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}; images in ${images}`);
+  if (!config.email) console.log('No email relay is set, so emails will be printed here.');
 });
 
 // Render sends SIGTERM before it stops or replaces the server.

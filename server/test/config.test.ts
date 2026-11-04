@@ -15,6 +15,8 @@ describe('readConfig', () => {
       port: 8787,
       databaseUrl: 'postgres://localhost/ac_notes',
       clientOrigins: ['https://ac-notes.example'],
+      appUrl: 'https://ac-notes.example',
+      email: undefined,
       limits: DEFAULT_LIMITS,
     });
     expect(readConfig({ ...valid, PORT: '10000' }).port).toBe(10000);
@@ -23,6 +25,30 @@ describe('readConfig', () => {
   it('accepts several origins and drops trailing slashes', () => {
     const config = readConfig({ ...valid, CLIENT_ORIGIN: 'https://ac-notes.example/, http://localhost:5173' });
     expect(config.clientOrigins).toEqual(['https://ac-notes.example', 'http://localhost:5173']);
+  });
+
+  it('links emails to APP_URL, else to the first origin', () => {
+    expect(readConfig({ ...valid, CLIENT_ORIGIN: 'https://a.example/, http://localhost:5173' }).appUrl).toBe(
+      'https://a.example',
+    );
+    expect(readConfig({ ...valid, APP_URL: 'https://notes.example/' }).appUrl).toBe('https://notes.example');
+  });
+
+  it('sends email through the relay only when it has a URL and a secret', () => {
+    const url = 'https://script.google.com/macros/s/abc/exec';
+    expect(readConfig({ ...valid, EMAIL_RELAY_URL: url, EMAIL_RELAY_SECRET: 's3cret' }).email).toEqual({
+      relayUrl: url,
+      relaySecret: 's3cret',
+    });
+    expect(() => readConfig({ ...valid, EMAIL_RELAY_URL: url })).toThrow('Set EMAIL_RELAY_SECRET');
+    expect(readConfig({ ...valid, EMAIL_RELAY_SECRET: 's3cret' }).email).toBeUndefined();
+  });
+
+  it('refuses to start in production without a relay, so reset links never land in the logs', () => {
+    const url = 'https://script.google.com/macros/s/abc/exec';
+    expect(() => readConfig({ ...valid, NODE_ENV: 'production' })).toThrow('EMAIL_RELAY_URL');
+    const config = readConfig({ ...valid, NODE_ENV: 'production', EMAIL_RELAY_URL: url, EMAIL_RELAY_SECRET: 's' });
+    expect(config.email?.relayUrl).toBe(url);
   });
 
   it('names every missing setting', () => {
@@ -35,8 +61,14 @@ describe('readConfig', () => {
   });
 
   it('reads optional limits', () => {
-    const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', KEYS_PER_HOUR: '5' });
-    expect(config.limits).toEqual({ ownerQuotaBytes: 20 * MB, totalQuotaBytes: 0.5 * MB, keysPerHour: 5, transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce });
+    const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', SIGNUPS_PER_HOUR: '5', EMAILS_PER_DAY: '50' });
+    expect(config.limits).toEqual({
+      ownerQuotaBytes: 20 * MB,
+      totalQuotaBytes: 0.5 * MB,
+      signupsPerHour: 5,
+      emailsPerDay: 50,
+      transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce,
+    });
   });
 
   it('reads the R2 settings, which raise the server-wide cap', () => {
@@ -63,8 +95,8 @@ describe('readConfig', () => {
     expect(() => readConfig({ ...valid, PORT: 'eighty' })).toThrow('PORT is not a port');
     expect(() => readConfig({ ...valid, OWNER_QUOTA_MB: '-1' })).toThrow('OWNER_QUOTA_MB must be a positive number');
     expect(() => readConfig({ ...valid, TOTAL_QUOTA_MB: 'lots' })).toThrow('TOTAL_QUOTA_MB');
-    expect(() => readConfig({ ...valid, KEYS_PER_HOUR: '2.5' })).toThrow(
-      'KEYS_PER_HOUR must be a positive whole number',
+    expect(() => readConfig({ ...valid, SIGNUPS_PER_HOUR: '2.5' })).toThrow(
+      'SIGNUPS_PER_HOUR must be a positive whole number',
     );
   });
 });

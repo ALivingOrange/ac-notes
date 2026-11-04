@@ -8,6 +8,10 @@ export interface Config {
   port: number;
   databaseUrl: string;
   clientOrigins: string[];
+  /** Where the app is, for the links in emails. */
+  appUrl: string;
+  /** How to send email: through the Apps Script relay, or printed to the console if EMAIL_RELAY_URL is unset. */
+  email: { relayUrl: string; relaySecret: string } | undefined;
   limits: Limits;
   /** Where map images are kept; without it, they are kept in Postgres. */
   r2?: R2Config;
@@ -70,16 +74,29 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter((origin) => origin !== '');
 
+  // The links in emails point at APP_URL, else at the first origin the app is served from.
+  const appUrl = (env.APP_URL?.trim() || clientOrigins[0] || '').replace(/\/+$/, '');
+
+  const relayUrl = env.EMAIL_RELAY_URL?.trim();
+  const relaySecret = env.EMAIL_RELAY_SECRET?.trim();
+  if (relayUrl && !relaySecret) throw new ConfigError('Set EMAIL_RELAY_SECRET to the email relay’s SECRET.');
+  const email = relayUrl && relaySecret ? { relayUrl, relaySecret } : undefined;
+  // Printed emails hold working password reset links, which don't belong in a real server's logs.
+  if (!email && env.NODE_ENV === 'production') {
+    throw new ConfigError('Set EMAIL_RELAY_URL and EMAIL_RELAY_SECRET: a server in production has to send real email.');
+  }
+
   const r2 = readR2(env);
   const defaultTotalBytes = r2 ? R2_TOTAL_QUOTA_BYTES : DEFAULT_LIMITS.totalQuotaBytes;
   const limits: Limits = {
     ownerQuotaBytes: readPositive(env, 'OWNER_QUOTA_MB', DEFAULT_LIMITS.ownerQuotaBytes / MB) * MB,
     totalQuotaBytes: readPositive(env, 'TOTAL_QUOTA_MB', defaultTotalBytes / MB) * MB,
-    keysPerHour: readPositive(env, 'KEYS_PER_HOUR', DEFAULT_LIMITS.keysPerHour, true),
+    signupsPerHour: readPositive(env, 'SIGNUPS_PER_HOUR', DEFAULT_LIMITS.signupsPerHour, true),
+    emailsPerDay: readPositive(env, 'EMAILS_PER_DAY', DEFAULT_LIMITS.emailsPerDay, true),
     transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce,
   };
 
-  const config: Config = { port, databaseUrl: env.DATABASE_URL?.trim() ?? '', clientOrigins, limits };
+  const config: Config = { port, databaseUrl: env.DATABASE_URL?.trim() ?? '', clientOrigins, appUrl, email, limits };
   if (r2) config.r2 = r2;
   return config;
 }

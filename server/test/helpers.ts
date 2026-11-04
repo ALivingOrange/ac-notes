@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
@@ -6,9 +6,36 @@ import { createApp, type Limits } from '../src/app.js';
 import { backupFromZip, backupToZip, type CampaignBackup } from '../src/backupFormat.js';
 import { createPool } from '../src/db.js';
 import type { ImageStore } from '../src/imageStore.js';
+import type { Email, Mailer } from '../src/mailer.js';
 import { migrate } from '../src/migrate.js';
 
 export const ORIGIN = 'http://app.test';
+
+/** A password the tests' accounts use. The server never sees it, only the login secret from loginSecretOf. */
+export const PASSWORD = 'correct horse battery';
+
+/** Stands in for the login secret the app derives from a password. The server only checks its shape. */
+export function loginSecretOf(password = PASSWORD): string {
+  return createHash('sha256').update(password).digest('hex');
+}
+
+/** What the app sends for a password: the login secret and how it was made. */
+export function passwordSettings(password = PASSWORD) {
+  return { loginSecret: loginSecretOf(password), kdfSalt: 'AAECAwQFBgcICQoLDA0ODw==', kdfIterations: 600_000 };
+}
+
+/** A data key as the app wraps it: encrypted bytes, here random. */
+export const WRAPPED_DATA_KEY = `e1:${randomBytes(60).toString('base64')}`;
+export const RECOVERY_WRAPPED_DATA_KEY = `e1:${randomBytes(60).toString('base64')}`;
+/** Stands in for the proof the app derives from a recovery code. */
+export const RECOVERY_PROOF = createHash('sha256').update('a recovery code').digest('hex');
+
+/** What the app sends for a new data key. */
+export const NEW_DATA_KEY = {
+  wrappedDataKey: WRAPPED_DATA_KEY,
+  recoveryProof: RECOVERY_PROOF,
+  recoveryWrappedDataKey: RECOVERY_WRAPPED_DATA_KEY,
+};
 
 /**
  * The sample campaign (src/sample/seed.ts) as the app exports it to a file: 14 notes,
@@ -176,62 +203,81 @@ export function useTestApp() {
     );
   }
   const pool = createPool(url);
-  /** A fake clock, in milliseconds, for the key rate limit. */
+  /** A fake clock, in milliseconds, for the rate limits. */
   const clock = { now: 0 };
+  /** Every email the app sent, oldest first. */
+  const sent: Email[] = [];
+  const recordingMailer: Mailer = {
+    async send(email) {
+      sent.push(email);
+    },
+  };
 
   /** An app on the test database; `limits` makes some of them small enough to test. */
-  function makeApp(limits?: Partial<Limits>, imageStore?: ImageStore) {
-    return createApp({ pool, imageStore, clientOrigins: [ORIGIN], limits, now: () => clock.now });
+  function makeApp(limits?: Partial<Limits>, imageStore?: ImageStore, mailer: Mailer = recordingMailer) {
+    return createApp({
+      pool,
+      imageStore,
+      clientOrigins: [ORIGIN],
+      mailer,
+      appUrl: ORIGIN,
+      limits,
+      now: () => clock.now,
+    });
   }
   const app = makeApp();
 
   beforeAll(() => migrate(pool));
   beforeEach(async () => {
-    // Every campaign and record belongs to an owner, so this empties every table.
+    // Every campaign, record, session, and token belongs to an owner, so this empties every table.
     await pool.query('TRUNCATE owners CASCADE');
-    // An hour later, so earlier tests' keys don't count towards the key rate limit.
-    clock.now += 60 * 60 * 1000;
+    sent.length = 0;
+    // A day later, so earlier tests' accounts and emails don't count towards the rate limits.
+    clock.now += 24 * 60 * 60 * 1000;
   });
   afterAll(() => pool.end());
 
-  /**
-   * Registers a new backup key, as the app does the first time it backs up,
-   * and returns its login token, which is what requests carry.
-   */
-  async function newKey(target = app): Promise<string> {
-    const loginToken = newLoginToken();
-    const response = await registerKey(loginToken, target);
-    if (response.status !== 201) throw new Error(`POST /api/owners answered ${response.status}`);
-    return loginToken;
+  /** The token in the link of the last email sent to `to`. */
+  function linkToken(to: string): string {
+    const email = sent.findLast((each) => each.to === to);
+    const token = email && /#\/[a-z-]+\/([A-Za-z0-9_-]+)/.exec(email.text)?.[1];
+    if (!token) throw new Error(`no link was emailed to ${to}`);
+    return token;
   }
 
-  /** Sends a request with a login token. */
+  /** Sends a request with a session token. */
   function requestWith(token: string, path: string, init: RequestInit = {}, target = app) {
     const headers = new Headers(init.headers);
     headers.set('Authorization', `Bearer ${token}`);
     return target.request(path, { ...init, headers });
   }
 
-  return { app, pool, clock, makeApp, newKey, requestWith };
-}
+  /** Sends `body` as JSON, with a session token if given. */
+  function postJson(path: string, body: unknown, token?: string, method = 'POST', target = app) {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token !== undefined) headers.Authorization = `Bearer ${token}`;
+    return target.request(path, { method, headers, body: JSON.stringify(body) });
+  }
 
-/** A random login token, as the app derives one from a new backup key. */
-export function newLoginToken(): string {
-  return randomBytes(32).toString('hex');
-}
+  let accountCount = 0;
 
-/** A data key as the app wraps one: encrypted bytes, here random. */
-export const WRAPPED_DATA_KEY = `e1:${randomBytes(60).toString('base64')}`;
+  /**
+   * Signs up a new account and returns its session token. Its email is
+   * confirmed (through the emailed link) unless `verified` is false.
+   */
+  async function newAccount({ verified = true, target = app } = {}): Promise<string> {
+    accountCount++;
+    const email = `dm${accountCount}@example.com`;
+    const form = { username: `dm${accountCount}`, email, ...passwordSettings(), ...NEW_DATA_KEY };
+    const response = await postJson('/api/accounts', form, undefined, 'POST', target);
+    if (response.status !== 201) throw new Error(`POST /api/accounts answered ${response.status}`);
+    const { token } = (await response.json()) as { token: string };
+    if (verified) {
+      const confirmed = await postJson('/api/email-verifications', { token: linkToken(email) });
+      if (confirmed.status !== 204) throw new Error(`POST /api/email-verifications answered ${confirmed.status}`);
+    }
+    return token;
+  }
 
-/** Asks the server to register a backup key, as the app does. */
-export function registerKey(
-  loginToken: unknown,
-  target: { request: (path: string, init: RequestInit) => Response | Promise<Response> },
-  wrappedDataKey: unknown = WRAPPED_DATA_KEY,
-) {
-  return target.request('/api/owners', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginToken, wrappedDataKey }),
-  });
+  return { app, pool, clock, sent, makeApp, newAccount, requestWith, postJson, linkToken };
 }

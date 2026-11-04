@@ -9,7 +9,7 @@
 // migrations"). The tests in test/api.test.ts enforce some of them.
 //
 // The tables mirror the app's data model (see "Data model" in CLAUDE.md), and
-// every record belongs to an owner: the backup key it was uploaded with.
+// every record belongs to an owner: the account it was uploaded with.
 // Records are keyed by (owner_id, id), so two owners can store the same
 // records (say, after both imported the same backup file), while ids stay
 // unique within one owner, as they are within one browser. Deleting an owner
@@ -31,12 +31,49 @@ export const MIGRATIONS: string[] = [
   // 1: the baseline.
   `
   CREATE TABLE owners (
-    id               uuid PRIMARY KEY,
-    key_hash         bytea NOT NULL UNIQUE,             -- SHA-256 of the login token; see loginToken.ts
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    last_used_at     timestamptz NOT NULL DEFAULT now(), -- updated on each upload
-    wrapped_data_key text NOT NULL                      -- the data key, encrypted by the app with a key only the app has
+    id                        uuid PRIMARY KEY,
+    username                  text NOT NULL,          -- as typed; unique ignoring case
+    email                     text NOT NULL,          -- as typed; unique ignoring case
+    email_verified_at         timestamptz,            -- null until the confirmation link is opened
+    login_hash                bytea NOT NULL,         -- SHA-256 of the login secret; see clientSecret.ts
+    kdf_salt                  text NOT NULL,          -- how the app stretches the password; given to whoever logs in
+    kdf_iterations            integer NOT NULL,
+    -- The data key, encrypted by the app with a key only the app can get from the password. The server can't read
+    -- it. Null while the backups are waiting to be deleted (see below) and for an account that needs a new one.
+    wrapped_data_key          text,
+    recovery_hash             bytea,                  -- SHA-256 of the recovery proof
+    recovery_wrapped_data_key text,                   -- the data key, encrypted for the recovery code
+    -- Set by a password reset without the recovery code: the backups are deleted at this time, unless the code turns
+    -- up first. Until then nothing can replace or delete them.
+    backups_delete_at         timestamptz,
+    created_at                timestamptz NOT NULL DEFAULT now(),
+    last_used_at              timestamptz NOT NULL DEFAULT now(), -- updated on each upload
+    CONSTRAINT owners_recovery_both CHECK ((recovery_hash IS NULL) = (recovery_wrapped_data_key IS NULL)),
+    CONSTRAINT owners_key_has_recovery CHECK (wrapped_data_key IS NULL OR recovery_hash IS NOT NULL),
+    CONSTRAINT owners_delete_means_locked
+      CHECK (backups_delete_at IS NULL OR (wrapped_data_key IS NULL AND recovery_hash IS NOT NULL))
   );
+  CREATE UNIQUE INDEX owners_username ON owners (lower(username));
+  CREATE UNIQUE INDEX owners_email ON owners (lower(email));
+
+  -- One row per logged-in browser. Only the token's SHA-256 is stored.
+  CREATE TABLE sessions (
+    token_hash   bytea PRIMARY KEY,
+    owner_id     uuid NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX sessions_owner ON sessions (owner_id);
+
+  -- The tokens in emailed links. Each works once, until it expires.
+  CREATE TABLE email_tokens (
+    token_hash bytea PRIMARY KEY,
+    owner_id   uuid NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+    purpose    text NOT NULL CHECK (purpose IN ('verify', 'reset')),
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX email_tokens_owner ON email_tokens (owner_id);
 
   CREATE TABLE campaigns (
     owner_id          uuid NOT NULL REFERENCES owners (id) ON DELETE CASCADE,

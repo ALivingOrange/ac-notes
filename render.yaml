@@ -20,9 +20,15 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: NODE_ENV # With this, the server refuses to start without the email relay below.
+        value: production
       - key: DATABASE_URL # Neon connection string (with sslmode=require)
         sync: false
       - key: CLIENT_ORIGIN # The app's URL on Vercel, e.g. https://ac-notes.vercel.app
+        sync: false
+      - key: EMAIL_RELAY_URL # The email relay's web app URL (server/email-relay/Code.gs; see docs/deployment.md)
+        sync: false
+      - key: EMAIL_RELAY_SECRET # The relay's SECRET script property
         sync: false
       # Optional: keep map images in Cloudflare R2 (all four, or leave all empty). See docs/deployment.md.
       - key: R2_ACCOUNT_ID

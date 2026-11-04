@@ -4,11 +4,11 @@
 import { strToU8, zipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { backupFromZip, backupToZip } from '../src/backupFormat.js';
-import { ORPHAN_MIN_AGE_MS, sweepOrphans } from '../src/db.js';
+import { ORPHAN_MIN_AGE_MS, purgeDueBackups, sweepOrphans } from '../src/db.js';
 import { createMemoryStore, MissingImageError, type ImageStore } from '../src/imageStore.js';
-import { encryptedSampleZip, makeBackup, unpack, useTestApp } from './helpers.js';
+import { encryptedSampleZip, loginSecretOf, makeBackup, unpack, useTestApp } from './helpers.js';
 
-const { pool, makeApp, newKey, requestWith } = useTestApp();
+const { pool, makeApp, newAccount, requestWith, postJson } = useTestApp();
 
 const sampleId = backupFromZip(encryptedSampleZip()).campaign.id;
 
@@ -20,7 +20,7 @@ let key: string;
 beforeEach(async () => {
   memory = createMemoryStore();
   store = memory.store;
-  key = await newKey();
+  key = await newAccount();
 });
 
 /** An app that keeps images in `store` (looked up on each call, so tests can swap it). */
@@ -100,9 +100,9 @@ describe('images in an image store', () => {
     expect(unpack(await download(other.campaign.id))).toEqual(unpack(backupToZip(other)));
   });
 
-  it('are deleted with their backup key', async () => {
+  it('are deleted with their account', async () => {
     await put(sampleId, encryptedSampleZip());
-    const response = await requestWith(key, '/api/owners/me', { method: 'DELETE' }, app);
+    const response = await postJson('/api/accounts/me', { loginSecret: loginSecretOf() }, key, 'DELETE', app);
     expect(response.status).toBe(204);
     expect(storedKeys()).toEqual([]);
   });
@@ -239,5 +239,26 @@ describe('hostile uploads', () => {
     expect(response.status).toBe(400);
     expect(storedKeys()).toEqual([]);
     expect(await imageRows()).toEqual([]);
+  });
+});
+
+describe('backups whose wait for deletion ran out', () => {
+  it('take their images out of the store, and leave other accounts’ alone', async () => {
+    const other = await newAccount();
+    const otherBackup = makeBackup();
+    const init = { method: 'PUT', body: backupToZip(otherBackup), headers: { 'Content-Type': 'application/zip' } };
+    expect((await requestWith(other, `/api/campaigns/${otherBackup.campaign.id}`, init, app)).status).toBe(200);
+    expect((await put(sampleId, encryptedSampleZip())).status).toBe(200);
+    expect(storedKeys()).toHaveLength(5);
+
+    await pool.query(
+      `UPDATE owners SET wrapped_data_key = NULL, backups_delete_at = now() - interval '1 second'
+       WHERE id IN (SELECT owner_id FROM campaigns WHERE id = $1)`,
+      [sampleId],
+    );
+    expect(await purgeDueBackups(pool, store)).toBe(1);
+
+    expect(storedKeys()).toHaveLength(2);
+    expect(await purgeDueBackups(pool, store)).toBe(0);
   });
 });

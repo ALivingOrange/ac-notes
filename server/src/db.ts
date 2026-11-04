@@ -1,8 +1,7 @@
 // The server's repository layer: every database query is in this file, except
 // for the schema changes in migrate.ts. The routes in app.ts only call these
-// functions. Every campaign belongs to an owner (a backup key, which the
-// server knows only by its login token's hash), and every campaign query is
-// limited to one owner.
+// functions. Every campaign belongs to an owner (an account), and every
+// campaign query is limited to one owner.
 //
 // Image bytes are kept in the images table, or, when the functions are given an
 // ImageStore (R2, see imageStore.ts), in the store, with the object's name in
@@ -14,7 +13,8 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import type { Campaign, CampaignBackup, CampaignMap, Image, Note, Pin, TemplateType } from './backupFormat.js';
 import { forEachLimited, imageObjectKey, MissingImageError, type ImageStore } from './imageStore.js';
-import { hashLoginToken } from './loginToken.js';
+import { clientSecretMatches, hashClientSecret } from './clientSecret.js';
+import { generateToken, hashToken } from './tokens.js';
 
 /** How long a request waits for a database connection, including a sleeping database waking up. */
 const CONNECTION_WAIT_MS = 20_000;
@@ -60,11 +60,44 @@ export class RecordsTakenError extends Error {
   }
 }
 
-/** Thrown when a new owner's login token already belongs to an owner. */
-export class TokenTakenError extends Error {
-  name = 'TokenTakenError';
+/** Thrown when another account already has the username or email. */
+export class AccountTakenError extends Error {
+  name = 'AccountTakenError';
+  readonly field: 'username' | 'email';
+  constructor(field: 'username' | 'email') {
+    super(
+      field === 'username'
+        ? 'That username is taken. Try another one.'
+        : 'An account already uses this email. Log in, or reset your password if you forgot it.',
+    );
+    this.field = field;
+  }
+}
+
+/** Thrown when something would change backups that are waiting to be deleted. */
+export class BackupsLockedError extends Error {
+  name = 'BackupsLockedError';
+  constructor(deleteAt: Date) {
+    super(
+      `Your online backups can’t be changed: they’ll be deleted on ${deleteAt.toISOString().slice(0, 10)}, because ` +
+        'your password was reset without the recovery code. Enter your recovery code to keep them.',
+    );
+  }
+}
+
+/** Thrown when an account's encryption keys aren't in the state a request assumed. */
+export class KeyStateError extends Error {
+  name = 'KeyStateError';
   constructor() {
-    super('This backup key is already in use. Reload the app, then try again.');
+    super('Your encryption key has changed since this page opened. Reload the app and try again.');
+  }
+}
+
+/** Thrown when a recovery proof isn't the account's. */
+export class WrongRecoveryCodeError extends Error {
+  name = 'WrongRecoveryCodeError';
+  constructor() {
+    super('That recovery code isn’t right.');
   }
 }
 
@@ -146,55 +179,149 @@ export function inRequestTransaction<T>(pool: pg.Pool, run: (client: pg.PoolClie
 }
 
 // ---------------------------------------------------------------------------
-// Owners (backup keys)
+// Accounts (owners)
 // ---------------------------------------------------------------------------
 
-/**
- * Makes a new owner, known by `loginToken` (only its hash is stored), with the
- * app's encrypted data key. Throws a TokenTakenError if an owner has the token.
- */
-export async function createOwner(pool: pg.Pool, loginToken: string, wrappedDataKey: string): Promise<string> {
+/** How the app makes a login secret and wrap key from the password. */
+export interface PasswordSettings {
+  loginSecret: string;
+  kdfSalt: string;
+  kdfIterations: number;
+}
+
+/** A new data key's copies, and the recovery code's proof. */
+export interface NewDataKey {
+  wrappedDataKey: string;
+  recoveryProof: string;
+  recoveryWrappedDataKey: string;
+}
+
+/** Makes a new account, and returns its id. Throws an AccountTakenError if the username or email is taken. */
+export async function createAccount(
+  pool: pg.Pool,
+  account: { username: string; email: string } & PasswordSettings & NewDataKey,
+): Promise<string> {
   const ownerId = randomUUID();
   try {
-    await pool.query('INSERT INTO owners (id, key_hash, wrapped_data_key) VALUES ($1, $2, $3)', [
-      ownerId,
-      hashLoginToken(loginToken),
-      wrappedDataKey,
-    ]);
+    await pool.query(
+      `INSERT INTO owners (id, username, email, login_hash, kdf_salt, kdf_iterations,
+                           wrapped_data_key, recovery_hash, recovery_wrapped_data_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        ownerId,
+        account.username,
+        account.email,
+        hashClientSecret(account.loginSecret),
+        account.kdfSalt,
+        account.kdfIterations,
+        account.wrappedDataKey,
+        hashClientSecret(account.recoveryProof),
+        account.recoveryWrappedDataKey,
+      ],
+    );
   } catch (error) {
-    if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) throw new TokenTakenError();
+    if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) {
+      throw new AccountTakenError(error.constraint === 'owners_username' ? 'username' : 'email');
+    }
     throw error;
   }
   return ownerId;
 }
 
-/** The owner of a login token, or undefined if no owner has it. */
-export async function findOwner(pool: pg.Pool, loginToken: string): Promise<string | undefined> {
-  const result = await pool.query<{ id: string }>('SELECT id FROM owners WHERE key_hash = $1', [
-    hashLoginToken(loginToken),
-  ]);
-  return result.rows[0]?.id;
+export interface LoginCandidate {
+  ownerId: string;
+  username: string;
+  email: string;
+  loginHash: Buffer;
+  kdfSalt: string;
+  kdfIterations: number;
 }
 
-export interface OwnerUsage {
-  /** When the key was made (ISO 8601). */
+/**
+ * The account a login form names: by email if `login` has an @ (usernames
+ * can't), else by username. Undefined if there is none.
+ */
+export async function findAccountForLogin(pool: pg.Pool, login: string): Promise<LoginCandidate | undefined> {
+  const column = login.includes('@') ? 'email' : 'username';
+  const result = await pool.query<{
+    id: string;
+    username: string;
+    email: string;
+    login_hash: Buffer;
+    kdf_salt: string;
+    kdf_iterations: number;
+  }>(`SELECT id, username, email, login_hash, kdf_salt, kdf_iterations FROM owners WHERE lower(${column}) = lower($1)`, [
+    login,
+  ]);
+  const [row] = result.rows;
+  return (
+    row && {
+      ownerId: row.id,
+      username: row.username,
+      email: row.email,
+      loginHash: row.login_hash,
+      kdfSalt: row.kdf_salt,
+      kdfIterations: row.kdf_iterations,
+    }
+  );
+}
+
+/** Whether `loginSecret` is the account's. */
+export async function loginSecretMatches(pool: pg.Pool, ownerId: string, loginSecret: string): Promise<boolean> {
+  const result = await pool.query<{ login_hash: Buffer }>('SELECT login_hash FROM owners WHERE id = $1', [ownerId]);
+  const stored = result.rows[0]?.login_hash;
+  return stored !== undefined && clientSecretMatches(loginSecret, stored);
+}
+
+export async function markEmailVerified(pool: pg.Pool, ownerId: string): Promise<void> {
+  await pool.query('UPDATE owners SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [ownerId]);
+}
+
+/**
+ * What can be done with an account's backups.
+ *   ready:  it has a data key, and backs up as usual.
+ *   locked: the password was reset without the recovery code. Nothing can
+ *           change the backups, and they are deleted at backupsDeleteAt unless
+ *           the code turns up first.
+ *   none:   it has no data key and no backups. The app makes a new key.
+ */
+export type BackupState = 'ready' | 'locked' | 'none';
+
+function backupState(row: { wrapped_data_key: string | null; backups_delete_at: Date | null }): BackupState {
+  if (row.backups_delete_at !== null) return 'locked';
+  return row.wrapped_data_key === null ? 'none' : 'ready';
+}
+
+/** What the app shows about the logged-in account. */
+export interface Account {
+  username: string;
+  email: string;
+  emailVerified: boolean;
+  /** When the account was made (ISO 8601). */
   createdAt: string;
-  /** Bytes the owner's backups take up together. */
+  /** Bytes the account's backups take up together. */
   usedBytes: number;
   campaignCount: number;
-  /** The owner's data key, encrypted by the app. The app needs it to decrypt backups on another computer. */
-  wrappedDataKey: string;
+  /** The data key, encrypted by the app. The app needs it to decrypt backups on another computer. */
+  wrappedDataKey: string | null;
+  backupState: BackupState;
+  /** When locked backups will be deleted (ISO 8601). */
+  backupsDeleteAt: string | null;
 }
 
-export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<OwnerUsage | undefined> {
+export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Account | undefined> {
   const result = await pool.query<{
+    username: string;
+    email: string;
+    email_verified_at: Date | null;
     created_at: Date;
     used_bytes: number;
     campaign_count: number;
-    wrapped_data_key: string;
+    wrapped_data_key: string | null;
+    backups_delete_at: Date | null;
   }>(
-    `SELECT o.created_at, o.wrapped_data_key, coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
-            count(c.id)::int AS campaign_count
+    `SELECT o.username, o.email, o.email_verified_at, o.created_at, o.wrapped_data_key, o.backups_delete_at,
+            coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes, count(c.id)::int AS campaign_count
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
      GROUP BY o.id`,
@@ -203,23 +330,366 @@ export async function getOwnerUsage(pool: pg.Pool, ownerId: string): Promise<Own
   const [row] = result.rows;
   return (
     row && {
+      username: row.username,
+      email: row.email,
+      emailVerified: row.email_verified_at !== null,
       createdAt: row.created_at.toISOString(),
       usedBytes: row.used_bytes,
       campaignCount: row.campaign_count,
       wrappedDataKey: row.wrapped_data_key,
+      backupState: backupState(row),
+      backupsDeleteAt: row.backups_delete_at?.toISOString() ?? null,
     }
   );
 }
 
-/** Deletes an owner with all of their backups, so their key stops working. */
+/**
+ * Deletes an account with all of their backups and sessions. Throws a
+ * BackupsLockedError while the backups are waiting to be deleted: whoever
+ * reset the password may not be the account's owner.
+ */
 export async function deleteOwner(pool: pg.Pool, ownerId: string, store?: ImageStore): Promise<void> {
   const objectKeys = await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
+    await requireUnlocked(client, ownerId);
     const keys = await objectKeysWhere(client, 'owner_id = $1', [ownerId]);
     await client.query('DELETE FROM owners WHERE id = $1', [ownerId]);
     return keys;
   });
   if (store) await deleteQuietly(store, objectKeys);
+}
+
+/** Sets the login secret and how it was made, on a row the caller has locked. */
+async function setPasswordSettings(client: pg.PoolClient, ownerId: string, settings: PasswordSettings) {
+  await client.query('UPDATE owners SET login_hash = $2, kdf_salt = $3, kdf_iterations = $4 WHERE id = $1', [
+    ownerId,
+    hashClientSecret(settings.loginSecret),
+    settings.kdfSalt,
+    settings.kdfIterations,
+  ]);
+}
+
+/**
+ * Changes the password, and logs out every browser but the one with
+ * `keepToken`. `wrappedDataKey` is the data key wrapped for the new password,
+ * or null for an account with no such copy. Throws a KeyStateError if that
+ * doesn't match the account.
+ */
+export async function changePassword(
+  pool: pg.Pool,
+  ownerId: string,
+  settings: PasswordSettings,
+  wrappedDataKey: string | null,
+  keepToken: string,
+): Promise<void> {
+  await inRequestTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    const current = await client.query('SELECT wrapped_data_key FROM owners WHERE id = $1', [ownerId]);
+    if ((current.rows[0]?.wrapped_data_key === null) !== (wrappedDataKey === null)) throw new KeyStateError();
+    await setPasswordSettings(client, ownerId, settings);
+    await client.query('UPDATE owners SET wrapped_data_key = $2 WHERE id = $1', [ownerId, wrappedDataKey]);
+    await deleteOtherSessions(client, ownerId, keepToken);
+    await client.query("DELETE FROM email_tokens WHERE owner_id = $1 AND purpose = 'reset'", [ownerId]);
+  });
+}
+
+/** Gives an account with no data key a new one. Throws a KeyStateError if it isn't in that state. */
+export async function setNewDataKey(pool: pg.Pool, ownerId: string, key: NewDataKey): Promise<void> {
+  const result = await pool.query(
+    `UPDATE owners SET wrapped_data_key = $2, recovery_hash = $3, recovery_wrapped_data_key = $4
+     WHERE id = $1 AND wrapped_data_key IS NULL AND backups_delete_at IS NULL`,
+    [ownerId, key.wrappedDataKey, hashClientSecret(key.recoveryProof), key.recoveryWrappedDataKey],
+  );
+  if (result.rowCount !== 1) throw new KeyStateError();
+}
+
+/** Replaces the recovery code. Throws a BackupsLockedError or KeyStateError unless the account is ready. */
+export async function replaceRecoveryCode(
+  pool: pg.Pool,
+  ownerId: string,
+  recoveryProof: string,
+  recoveryWrappedDataKey: string,
+): Promise<void> {
+  await inRequestTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    await requireUnlocked(client, ownerId, true);
+    await client.query('UPDATE owners SET recovery_hash = $2, recovery_wrapped_data_key = $3 WHERE id = $1', [
+      ownerId,
+      hashClientSecret(recoveryProof),
+      recoveryWrappedDataKey,
+    ]);
+  });
+}
+
+/** The data key wrapped for the recovery code. Throws a WrongRecoveryCodeError unless the proof is the account's. */
+export async function getRecoveryWrappedKey(pool: pg.Pool, ownerId: string, recoveryProof: string): Promise<string> {
+  const result = await pool.query<{ recovery_hash: Buffer | null; recovery_wrapped_data_key: string | null }>(
+    'SELECT recovery_hash, recovery_wrapped_data_key FROM owners WHERE id = $1',
+    [ownerId],
+  );
+  const [row] = result.rows;
+  if (!row?.recovery_hash || !row.recovery_wrapped_data_key || !clientSecretMatches(recoveryProof, row.recovery_hash)) {
+    throw new WrongRecoveryCodeError();
+  }
+  return row.recovery_wrapped_data_key;
+}
+
+/**
+ * Stops the deletion of locked backups, with the data key wrapped again for the
+ * current password. The proof is what makes this safe: the server can't tell a
+ * wrapped key from noise, so without it, someone who took over the account
+ * could unlock the backups with noise and then delete them. Logs out every
+ * browser but the one with `keepToken`. Throws a WrongRecoveryCodeError, or a
+ * KeyStateError if the backups aren't locked.
+ */
+export async function cancelBackupDeletion(
+  pool: pg.Pool,
+  ownerId: string,
+  recoveryProof: string,
+  wrappedDataKey: string,
+  keepToken: string,
+): Promise<void> {
+  await inRequestTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    const result = await client.query<{ recovery_hash: Buffer | null; backups_delete_at: Date | null }>(
+      'SELECT recovery_hash, backups_delete_at FROM owners WHERE id = $1',
+      [ownerId],
+    );
+    const [row] = result.rows;
+    if (!row?.backups_delete_at) throw new KeyStateError();
+    if (!row.recovery_hash || !clientSecretMatches(recoveryProof, row.recovery_hash)) throw new WrongRecoveryCodeError();
+    await client.query('UPDATE owners SET wrapped_data_key = $2, backups_delete_at = NULL WHERE id = $1', [
+      ownerId,
+      wrappedDataKey,
+    ]);
+    await deleteOtherSessions(client, ownerId, keepToken);
+  });
+}
+
+/** How a password reset treats the backups. */
+export type ResetKeys =
+  /** Keeps them: the proof of the recovery code, and the data key wrapped for the new password. */
+  | { kind: 'recovery'; recoveryProof: string; wrappedDataKey: string }
+  /** Without the code. They wait to be deleted (see cancelBackupDeletion). */
+  | { kind: 'giveUp' };
+
+/**
+ * Uses up a reset link: sets the new password, and logs out everywhere. Returns
+ * undefined, changing nothing, if the link stopped working. Otherwise returns
+ * when the backups will be deleted, if they will. Throws a WrongRecoveryCodeError,
+ * changing nothing, so the link can be tried again.
+ *
+ * Without the code, an account with no backups goes straight to needing a new
+ * data key, and one with backups gets a date. Another reset without the code
+ * keeps the date, so the wait can't be put off for ever, or used against the owner.
+ */
+export async function completePasswordReset(
+  pool: pg.Pool,
+  token: string,
+  ownerId: string,
+  settings: PasswordSettings,
+  keys: ResetKeys,
+  deleteAfterDays: number,
+): Promise<{ backupsDeleteAt: Date | null } | undefined> {
+  return inRequestTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    if ((await useEmailToken(client, token, 'reset')) !== ownerId) return undefined;
+
+    if (keys.kind === 'recovery') {
+      const stored = await client.query<{ recovery_hash: Buffer | null }>(
+        'SELECT recovery_hash FROM owners WHERE id = $1',
+        [ownerId],
+      );
+      const hash = stored.rows[0]?.recovery_hash;
+      if (!hash || !clientSecretMatches(keys.recoveryProof, hash)) throw new WrongRecoveryCodeError();
+      await client.query('UPDATE owners SET wrapped_data_key = $2, backups_delete_at = NULL WHERE id = $1', [
+        ownerId,
+        keys.wrappedDataKey,
+      ]);
+    } else {
+      const backups = await client.query('SELECT 1 FROM campaigns WHERE owner_id = $1 LIMIT 1', [ownerId]);
+      if (backups.rowCount === 0) {
+        await client.query(
+          `UPDATE owners SET wrapped_data_key = NULL, recovery_hash = NULL, recovery_wrapped_data_key = NULL,
+                             backups_delete_at = NULL
+           WHERE id = $1`,
+          [ownerId],
+        );
+      } else {
+        await client.query(
+          `UPDATE owners SET wrapped_data_key = NULL,
+                             backups_delete_at = coalesce(backups_delete_at, now() + $2 * interval '1 day')
+           WHERE id = $1`,
+          [ownerId, deleteAfterDays],
+        );
+      }
+    }
+    await setPasswordSettings(client, ownerId, settings);
+    // Opening the emailed link proves the address works.
+    await client.query('UPDATE owners SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [ownerId]);
+    await deleteOtherSessions(client, ownerId);
+    await client.query("DELETE FROM email_tokens WHERE owner_id = $1 AND purpose = 'reset'", [ownerId]);
+    const after = await client.query<{ backups_delete_at: Date | null }>(
+      'SELECT backups_delete_at FROM owners WHERE id = $1',
+      [ownerId],
+    );
+    return { backupsDeleteAt: after.rows[0]?.backups_delete_at ?? null };
+  });
+}
+
+/**
+ * Deletes the backups whose date has come, with `ownerId`'s only if given, and
+ * leaves those accounts needing a new data key. Returns how many accounts'
+ * backups it deleted.
+ */
+export async function purgeDueBackups(pool: pg.Pool, store?: ImageStore, ownerId?: string): Promise<number> {
+  const due = await pool.query<{ id: string }>(
+    'SELECT id FROM owners WHERE backups_delete_at <= now() AND ($1::uuid IS NULL OR id = $1)',
+    [ownerId ?? null],
+  );
+  let purged = 0;
+  for (const { id } of due.rows) {
+    const objectKeys = await inRequestTransaction(pool, async (client) => {
+      await lockOwner(client, id);
+      // Checked again under the lock: the recovery code may have turned up just now.
+      const still = await client.query('SELECT 1 FROM owners WHERE id = $1 AND backups_delete_at <= now()', [id]);
+      if (still.rowCount === 0) return undefined;
+      const keys = await objectKeysWhere(client, 'owner_id = $1', [id]);
+      await client.query('DELETE FROM campaigns WHERE owner_id = $1', [id]);
+      await client.query(
+        `UPDATE owners SET recovery_hash = NULL, recovery_wrapped_data_key = NULL, backups_delete_at = NULL
+         WHERE id = $1`,
+        [id],
+      );
+      return keys;
+    });
+    if (objectKeys === undefined) continue;
+    purged += 1;
+    if (store) await deleteQuietly(store, objectKeys);
+  }
+  return purged;
+}
+
+// ---------------------------------------------------------------------------
+// Sessions
+// ---------------------------------------------------------------------------
+
+/** A session ends after this long without being used. */
+export const SESSION_IDLE_DAYS = 90;
+
+/** Logs the account in: makes a session, and returns its token. */
+export async function createSession(pool: pg.Pool, ownerId: string): Promise<string> {
+  const token = generateToken();
+  // A good moment to forget this account's sessions that ran out.
+  await pool.query(
+    `DELETE FROM sessions WHERE owner_id = $1 AND last_used_at < now() - interval '${SESSION_IDLE_DAYS} days'`,
+    [ownerId],
+  );
+  await pool.query('INSERT INTO sessions (token_hash, owner_id) VALUES ($1, $2)', [hashToken(token), ownerId]);
+  return token;
+}
+
+export interface Session {
+  ownerId: string;
+  emailVerified: boolean;
+  /** When the account's backups will be deleted, if they will. */
+  backupsDeleteAt: Date | null;
+}
+
+/** The session a token belongs to, unless it ran out. Using it counts as using it (it lasts longer). */
+export async function findSession(pool: pg.Pool, token: string): Promise<Session | undefined> {
+  const result = await pool.query<{
+    owner_id: string;
+    email_verified_at: Date | null;
+    backups_delete_at: Date | null;
+  }>(
+    `UPDATE sessions s SET last_used_at = now()
+     FROM owners o
+     WHERE s.token_hash = $1 AND o.id = s.owner_id AND s.last_used_at >= now() - interval '${SESSION_IDLE_DAYS} days'
+     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at`,
+    [hashToken(token)],
+  );
+  const [row] = result.rows;
+  return (
+    row && {
+      ownerId: row.owner_id,
+      emailVerified: row.email_verified_at !== null,
+      backupsDeleteAt: row.backups_delete_at,
+    }
+  );
+}
+
+/** Logs out the browser that has `token`. */
+export async function deleteSession(pool: pg.Pool, token: string): Promise<void> {
+  await pool.query('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
+}
+
+/** Logs the account out everywhere, except the browser with `keepToken` if given. */
+async function deleteOtherSessions(client: pg.PoolClient, ownerId: string, keepToken?: string): Promise<void> {
+  await client.query('DELETE FROM sessions WHERE owner_id = $1 AND token_hash IS DISTINCT FROM $2', [
+    ownerId,
+    keepToken === undefined ? null : hashToken(keepToken),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Email tokens (the links in confirmation and password reset emails)
+// ---------------------------------------------------------------------------
+
+export type EmailPurpose = 'verify' | 'reset';
+
+/** Makes a token for a link that works once, for `lifetimeMinutes`. */
+export async function createEmailToken(
+  pool: pg.Pool,
+  ownerId: string,
+  purpose: EmailPurpose,
+  lifetimeMinutes: number,
+): Promise<string> {
+  const token = generateToken();
+  await pool.query('DELETE FROM email_tokens WHERE owner_id = $1 AND expires_at < now()', [ownerId]);
+  await pool.query(
+    `INSERT INTO email_tokens (token_hash, owner_id, purpose, expires_at)
+     VALUES ($1, $2, $3, now() + $4 * interval '1 minute')`,
+    [hashToken(token), ownerId, purpose, lifetimeMinutes],
+  );
+  return token;
+}
+
+/** How many emails the account was sent in the last hour (each one made a token). */
+export async function countRecentEmails(pool: pg.Pool, ownerId: string): Promise<number> {
+  const result = await pool.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM email_tokens WHERE owner_id = $1 AND created_at > now() - interval '1 hour'",
+    [ownerId],
+  );
+  return result.rows[0]?.count ?? 0;
+}
+
+/** The account a link's token is for, without using it up. Undefined if it is unknown, expired, or for another purpose. */
+export async function findEmailToken(pool: pg.Pool, token: string, purpose: EmailPurpose): Promise<string | undefined> {
+  const result = await pool.query<{ owner_id: string }>(
+    'SELECT owner_id FROM email_tokens WHERE token_hash = $1 AND purpose = $2 AND expires_at > now()',
+    [hashToken(token), purpose],
+  );
+  return result.rows[0]?.owner_id;
+}
+
+/**
+ * Uses up a token from an emailed link: it stops working, and the account it
+ * was for is returned. Undefined if it is unknown, used, expired, or for
+ * another purpose.
+ */
+export async function useEmailToken(
+  db: pg.Pool | pg.PoolClient,
+  token: string,
+  purpose: EmailPurpose,
+): Promise<string | undefined> {
+  const result = await db.query<{ owner_id: string; valid: boolean }>(
+    `DELETE FROM email_tokens WHERE token_hash = $1 AND purpose = $2
+     RETURNING owner_id, expires_at > now() AS valid`,
+    [hashToken(token), purpose],
+  );
+  const [row] = result.rows;
+  return row?.valid ? row.owner_id : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -534,6 +1004,22 @@ async function lockOwner(client: pg.PoolClient, ownerId: string): Promise<void> 
 }
 
 /**
+ * Throws a BackupsLockedError if the owner's backups are waiting to be deleted,
+ * which must be checked under the owner's lock, so a request already under way
+ * can't get past a password reset. With `needsKey`, also throws a KeyStateError
+ * if the owner has no data key, since nothing could open what it stored.
+ */
+async function requireUnlocked(client: pg.PoolClient, ownerId: string, needsKey = false): Promise<void> {
+  const result = await client.query<{ backups_delete_at: Date | null; wrapped_data_key: string | null }>(
+    'SELECT backups_delete_at, wrapped_data_key FROM owners WHERE id = $1',
+    [ownerId],
+  );
+  const [row] = result.rows;
+  if (row?.backups_delete_at) throw new BackupsLockedError(row.backups_delete_at);
+  if (needsKey && !row?.wrapped_data_key) throw new KeyStateError();
+}
+
+/**
  * Throws a QuotaExceededError or a ServerFullError unless there is room for a
  * backup of `sizeBytes`, not counting the copy of the campaign it replaces.
  */
@@ -581,8 +1067,9 @@ async function deleteQuietly(store: ImageStore, keys: string[]): Promise<void> {
  * Stores a backup for its owner, replacing everything they stored for that
  * campaign before. All or nothing: if any part fails, the old copy stays as it
  * was. Throws a QuotaExceededError or a ServerFullError if there is no room
- * for it, and a RecordsTakenError if a record's id belongs to another of the
- * owner's campaigns.
+ * for it, a RecordsTakenError if a record's id belongs to another of the
+ * owner's campaigns, and a BackupsLockedError or KeyStateError if the owner
+ * can't back up now.
  *
  * With a store, the images are uploaded first, under names no row uses yet;
  * the transaction then points the rows at them, and after it commits the old
@@ -620,6 +1107,7 @@ export async function saveCampaignBackup(
       // owners uploading at once could together go a little over the server-wide cap; it leaves room
       // under the database's real limit for that.)
       await lockOwner(client, ownerId);
+      await requireUnlocked(client, ownerId, true);
       await checkRoom(client, ownerId, campaign.id, sizeBytes, limits);
 
       // The objects of the copy being replaced, to delete once this commits.
@@ -710,10 +1198,15 @@ export async function saveCampaignBackup(
   if (store) await deleteQuietly(store, replacedKeys);
 }
 
-/** Deletes one of the owner's campaigns and everything stored with it. False if they had no such campaign. */
+/**
+ * Deletes one of the owner's campaigns and everything stored with it. False if
+ * they had no such campaign. Throws a BackupsLockedError while their backups
+ * are waiting to be deleted.
+ */
 export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string, store?: ImageStore): Promise<boolean> {
   const objectKeys = await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
+    await requireUnlocked(client, ownerId);
     const keys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, id]);
     const result = await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);
     return (result.rowCount ?? 0) > 0 ? keys : undefined;
