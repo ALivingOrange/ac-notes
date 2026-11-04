@@ -1,7 +1,8 @@
 // The API against a real Postgres database (TEST_DATABASE_URL).
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { unzipSync, zipSync } from 'fflate';
+import pg from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES, type Limits } from '../src/app.js';
 import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, storedBytes, type CampaignBackup } from '../src/backupFormat.js';
@@ -515,6 +516,42 @@ describe('storage quotas', () => {
       campaignCount: 2,
       wrappedDataKey: WRAPPED_DATA_KEY,
     });
+  });
+});
+
+describe('reading images in pieces', () => {
+  const MB = 1024 * 1024;
+
+  it.each([
+    ['empty', 0],
+    ['smaller than a piece', 1000],
+    ['exactly one piece', MB],
+    ['one byte over a piece', MB + 1],
+    ['several pieces', 2 * MB + 12345],
+  ])('gives back an image that is %s, byte for byte', async (_name, size) => {
+    const backup = makeBackup();
+    backup.images[0]!.bytes = randomBytes(size);
+    const zip = backupToZip(backup);
+    expect((await put(backup.campaign.id, zip)).status).toBe(200);
+
+    const restored = backupFromZip(await download(backup.campaign.id));
+    expect(Buffer.compare(restored.images[0]!.bytes, backup.images[0]!.bytes)).toBe(0);
+    expect(Buffer.compare(restored.images[1]!.bytes, backup.images[1]!.bytes)).toBe(0);
+  });
+
+  it('never asks Postgres for more than a piece of an image at once', async () => {
+    const backup = makeBackup();
+    backup.images[0]!.bytes = randomBytes(3 * MB);
+    expect((await put(backup.campaign.id, backupToZip(backup))).status).toBe(200);
+    const inserted = await pool.query('SELECT max(octet_length(bytes))::int AS largest FROM images');
+    expect(inserted.rows[0].largest).toBe(3 * MB);
+
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    await download(backup.campaign.id);
+    const asked = spy.mock.calls.map(([query]) => (typeof query === 'string' ? query : '')).join('\n');
+    spy.mockRestore();
+    expect(asked).toContain('substring(bytes FROM');
+    expect(asked).not.toMatch(/SELECT[^;]*\bbytes,/);
   });
 });
 

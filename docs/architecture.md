@@ -221,6 +221,8 @@ is loaded from, and the page leaves itself out of the browser history.
   485 MB of Render's 512 MB. Both answer 429, before the body is read, so a refused upload costs no memory. A client
   that stalls mid-upload holds the turn until Node's five-minute request timeout, which blocks other uploads and
   restores but nothing else.
+- Images in Postgres are read a megabyte at a time (`readImageBytes`). Postgres sends bytes as text at twice their
+  size and the driver holds a whole answer in memory, so reading a 49 MB image in one query stops a 512 MB server.
 - A request waits at most 20 seconds for a database connection. Its transactions have time limits (30 seconds for a
   lock, a minute for a statement), set with `SET LOCAL`, since Neon's pooled connections refuse them as connection
   settings. Migrations don't have them.
@@ -322,5 +324,3 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
   (`owners.last_used_at` is there for that).
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.
-- Restoring a large backup with its images in Postgres can run a 512 MB server out of memory: the driver receives
-  image bytes as text at twice their size, all at once.

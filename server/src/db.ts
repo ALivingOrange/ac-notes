@@ -322,7 +322,7 @@ interface ImageRow {
   id: string;
   mime: string;
   /** Null when the bytes are in the image store. */
-  bytes: Buffer | null;
+  byte_size: number | null;
   object_key: string | null;
 }
 
@@ -382,8 +382,33 @@ function toPin(row: PinRow): Pin {
   return pin;
 }
 
-/** The image's bytes, from its row or from the store. */
-async function readImage(row: ImageRow, store: ImageStore | undefined): Promise<Image> {
+/** How much of an image's bytes to ask Postgres for at a time. */
+const IMAGE_CHUNK_BYTES = 1024 * 1024;
+
+/**
+ * An image's bytes from its row, a piece at a time. Postgres sends bytes as
+ * text at twice their size, and the driver holds a whole answer in memory, so
+ * reading a 49 MB image in one query runs a 512 MB server out of memory.
+ */
+async function readImageBytes(client: pg.PoolClient, ownerId: string, id: string, size: number): Promise<Uint8Array> {
+  const bytes = new Uint8Array(size);
+  for (let offset = 0; offset < size; offset += IMAGE_CHUNK_BYTES) {
+    const result = await client.query<{ chunk: Buffer }>(
+      'SELECT substring(bytes FROM $3 FOR $4) AS chunk FROM images WHERE owner_id = $1 AND id = $2',
+      [ownerId, id, offset + 1, IMAGE_CHUNK_BYTES],
+    );
+    const chunk = result.rows[0]?.chunk;
+    if (!chunk) throw new Error(`The image ${id} is missing its bytes.`);
+    bytes.set(chunk, offset);
+  }
+  return bytes;
+}
+
+/** The image's bytes, already read from its row, or from the store. */
+async function readImage(
+  row: ImageRow & { bytes: Uint8Array | null },
+  store: ImageStore | undefined,
+): Promise<Image> {
   if (row.bytes !== null) return { id: row.id, type: row.mime, bytes: row.bytes };
   if (row.object_key === null) throw new Error(`The image ${row.id} has neither bytes nor an object.`);
   if (!store) {
@@ -445,23 +470,29 @@ async function readCampaignBackup(
         params,
       );
       const images = await client.query<ImageRow>(
-        'SELECT id, mime, bytes, object_key FROM images WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id',
+        `SELECT id, mime, octet_length(bytes) AS byte_size, object_key
+         FROM images WHERE owner_id = $1 AND campaign_id = $2 ORDER BY id`,
         params,
       );
+      const imageRows = [];
+      for (const row of images.rows) {
+        const bytes = row.byte_size === null ? null : await readImageBytes(client, ownerId, row.id, row.byte_size);
+        imageRows.push({ ...row, bytes });
+      }
       return {
         exportedAt: campaign.exported_at?.toISOString() ?? '',
         campaign: toCampaign(campaign),
         notes: notes.rows.map(toNote),
         maps: maps.rows.map(toMap),
         pins: pins.rows.map(toPin),
-        imageRows: images.rows,
+        imageRows,
       };
     },
     'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',
   );
   if (!stored) return undefined;
 
-  // The images are fetched after the transaction, so it isn't held open while the store answers.
+  // Images in the store are fetched after the transaction, so it isn't held open while the store answers.
   const { imageRows, ...records } = stored;
   const images: Image[] = new Array(imageRows.length);
   await forEachLimited([...imageRows.entries()], async ([index, row]) => {

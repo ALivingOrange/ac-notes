@@ -181,6 +181,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Requests at once: one change per key, and one upload or restore on the whole server (429, checked before the body is
   read, since the largest upload peaks near Render's 512 MB). Request transactions set time limits with `SET LOCAL`
   (`inRequestTransaction`), not connection settings, which Neon's pooled connections refuse; migrations don't use them.
+  Image bytes are read from Postgres 1 MB at a time (`readImageBytes`), never with a plain `SELECT bytes`.
 - Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, optional `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `KEYS_PER_HOUR`,
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`

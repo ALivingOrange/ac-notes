@@ -227,7 +227,7 @@ export function createApp({
     const id = c.req.param('id');
     const backup = isUuid(id) ? await getCampaignBackup(pool, c.var.ownerId, id, imageStore) : undefined;
     if (!backup) return errorResponse(c, 404, NO_BACKUP);
-    return c.body(new Uint8Array(backupToZip(backup)), 200, { 'Content-Type': 'application/zip' });
+    return c.body(backupToZip(backup), 200, { 'Content-Type': 'application/zip' });
   });
 
   app.put(

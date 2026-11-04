@@ -172,7 +172,7 @@ function imageZipLevel(type: string): 0 | 6 {
 }
 
 /** The backup as the bytes of a .zip file, laid out the way the app writes it. */
-export function backupToZip(backup: CampaignBackup): Uint8Array {
+export function backupToZip(backup: CampaignBackup): Uint8Array<ArrayBuffer> {
   const imageFiles: Zippable = {};
   const images: ManifestImage[] = [];
   for (const image of backup.images) {
@@ -182,7 +182,8 @@ export function backupToZip(backup: CampaignBackup): Uint8Array {
   }
 
   const manifest: Manifest = { format: BACKUP_FORMAT, version: BACKUP_VERSION, ...backup, images };
-  return zipSync({ [MANIFEST_FILE]: strToU8(JSON.stringify(manifest, null, 2)), ...imageFiles });
+  // fflate makes its output in a plain ArrayBuffer; its types don't say so.
+  return zipSync({ [MANIFEST_FILE]: strToU8(JSON.stringify(manifest, null, 2)), ...imageFiles }) as Uint8Array<ArrayBuffer>;
 }
 
 // ---------------------------------------------------------------------------
