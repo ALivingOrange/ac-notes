@@ -29,6 +29,11 @@ export default defineConfig({
     // Shown in bug reports. Vercel sets this variable when it builds.
     'import.meta.env.VITE_BUILD_ID': JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'),
   },
+  build: {
+    // The licenses of bundled dependencies ask that their notices ship with the app.
+    // The service worker is built separately: public/service-worker-licenses.md covers it.
+    license: { fileName: 'third-party-licenses.md' },
+  },
   plugins: [
     contentSecurityPolicy(),
     react(),
@@ -56,7 +61,8 @@ export default defineConfig({
       },
       workbox: {
         // Precache everything the app needs so it works fully offline after first load.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // That includes the license notices (md), which installed copies must carry too.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,md}'],
       },
     }),
   ],

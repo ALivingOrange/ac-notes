@@ -110,3 +110,15 @@ A Vite + React + TypeScript app that keeps everything in the browser's IndexedDB
 (Node, Hono, Postgres) that stores online backups. See [docs/architecture.md](docs/architecture.md) for the design,
 [docs/development.md](docs/development.md) to run and test it, and [docs/deployment.md](docs/deployment.md) for
 hosting, CI, and CD.
+
+## License
+
+Copyright (C) 2026 ALivingOrange
+
+AC Notes is free software under the [GNU Affero General Public License, version 3](LICENSE) only (`AGPL-3.0-only`).
+In short, you may use, change, and share it, but if you share it, or let people use a changed version over a network,
+you must offer them its source code under the same license. It comes with no warranty. [LICENSE](LICENSE) has the
+full terms.
+
+Licenses for the third-party code bundled into the app ship with every build, as `third-party-licenses.md` and
+`service-worker-licenses.md`.

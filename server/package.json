@@ -1,6 +1,7 @@
 {
   "name": "ac-notes-server",
   "private": true,
+  "license": "AGPL-3.0-only",
   "version": "0.0.0",
   "description": "Cloud backup server for AC Notes: stores campaign backups in Postgres.",
   "type": "module",
