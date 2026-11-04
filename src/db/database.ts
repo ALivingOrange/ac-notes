@@ -3,7 +3,7 @@
 // through the functions there. The records' types are in schema.ts.
 
 import Dexie, { type Table } from 'dexie';
-import type { Campaign, CampaignMap, LinkIndexEntry, LinkIndexKey, Note, Pin, StoredImage } from './schema';
+import type { Campaign, CampaignMap, LinkIndexEntry, LinkIndexKey, Note, Pin, StoredDataKey, StoredImage } from './schema';
 
 export class AppDB extends Dexie {
   declare campaigns: Table<Campaign, string>;
@@ -12,6 +12,7 @@ export class AppDB extends Dexie {
   declare pins: Table<Pin, string>;
   declare images: Table<StoredImage, string>;
   declare linkIndex: Table<LinkIndexEntry, LinkIndexKey>;
+  declare dataKeys: Table<StoredDataKey, string>;
 
   /** `name` is only changed by tests that need a separate database. */
   constructor(name = 'ac-notes') {
@@ -41,6 +42,8 @@ export class AppDB extends Dexie {
             campaign.recentNoteIds ??= [];
           }),
       );
+    // Version 3 adds the key that opens online backups in this browser (dataKeyStore.ts).
+    this.version(3).stores({ dataKeys: 'id' });
   }
 }
 

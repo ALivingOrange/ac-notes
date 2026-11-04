@@ -97,7 +97,7 @@ export async function encryptBackup(backup: CampaignBackup, dataKey: CryptoKey):
 
 /** Every way decrypting can fail, as one message for the user. */
 const CANT_OPEN =
-  'This online backup can’t be opened with this backup key. It may have been changed on the server. ' +
+  'This online backup can’t be opened with your password. It may have been changed on the server. ' +
   'Nothing was restored.';
 
 /** The text, decrypted. The encrypted backup's type says string, but anything may have come from the server. */

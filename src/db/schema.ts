@@ -154,6 +154,15 @@ export interface StoredImage {
   blob: Blob;
 }
 
+/** The key that opens online backups in this browser (see dataKeyStore.ts). Not campaign data, and never exported. */
+export interface StoredDataKey {
+  id: string;
+  /** The session it belongs to. It isn't used for any other. */
+  sessionToken: string;
+  /** Can't be read out of the browser. */
+  key: CryptoKey;
+}
+
 export interface UrlTarget {
   kind: 'url';
   url: string;

@@ -10,7 +10,7 @@ export interface LoggedError {
   name: string;
   message: string;
   stack?: string;
-  /** The kind of page that was open. Never its link, which can hold an id or a backup key. */
+  /** The kind of page that was open. Never its link, which can hold an id or a token. */
   page: Route['page'];
   /** How many times it has happened. */
   count: number;

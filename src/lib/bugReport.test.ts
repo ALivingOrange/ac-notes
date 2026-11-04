@@ -19,15 +19,25 @@ const INPUT: BugReportInput = {
 };
 
 describe('redactSecrets', () => {
-  it('removes backup keys however they are written', () => {
+  it('removes recovery codes however they are written', () => {
     for (const key of [KEY, KEY.replaceAll('-', ''), KEY.replaceAll('-', ' '), KEY.toLowerCase()]) {
-      expect(redactSecrets(`the key is ${key}.`)).toBe('the key is [removed key].');
+      expect(redactSecrets(`the code is ${key}.`)).toBe('the code is [removed code].');
     }
   });
 
-  it('removes backup key links, even when what follows is not a valid key', () => {
-    expect(redactSecrets(`at https://example.test/#/backup-key/${KEY} now`)).toBe('at https://example.test/#/backup-key/[removed] now');
-    expect(redactSecrets('#/backup-key/not-a-key')).toBe('#/backup-key/[removed]');
+  it('removes the tokens in emailed links, even when what follows is not a valid token', () => {
+    const link = 'kQ2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-0';
+    expect(redactSecrets(`at https://example.test/#/reset-password/${link} now`)).toBe(
+      'at https://example.test/#/reset-password/[removed] now',
+    );
+    expect(redactSecrets(`#/verify-email/${link}`)).toBe('#/verify-email/[removed]');
+    expect(redactSecrets('#/reset-password/not-a-token')).toBe('#/reset-password/[removed]');
+  });
+
+  it('removes session tokens, wherever they are', () => {
+    for (const token of ['kQ2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-0', '-Q2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-_']) {
+      expect(redactSecrets(`Bearer ${token}.`)).toBe('Bearer [removed token].');
+    }
   });
 
   it('removes login tokens and ids', () => {
@@ -66,7 +76,7 @@ describe('buildReport', () => {
     const report = buildReport({
       ...INPUT,
       description: `I pasted ${KEY}`,
-      errors: [loggedError({ message: `failed for ${TOKEN}`, stack: `at #/backup-key/${KEY}\nNote ${NOTE_ID}` })],
+      errors: [loggedError({ message: `failed for ${TOKEN}`, stack: `at #/reset-password/${KEY}\nNote ${NOTE_ID}` })],
     });
     for (const secret of [KEY, TOKEN, NOTE_ID]) expect(report).not.toContain(secret);
   });

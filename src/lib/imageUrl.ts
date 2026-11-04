@@ -1,7 +1,7 @@
 // URLs for showing stored images. Images come from imported files, so they are
 // untrusted: the user can open any <img> in its own tab ("Open image in new
 // tab"), where the browser treats the file as a page. A blob: URL has the app's
-// origin, so a script in that page could read every note and the backup key.
+// origin, so a script in that page could read every note and the login.
 
 import { toBase64 } from './encryption';
 

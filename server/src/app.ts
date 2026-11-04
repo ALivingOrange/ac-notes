@@ -12,7 +12,7 @@
 //   DELETE /api/accounts/me                  delete the account and its backups { loginSecret }
 //   POST   /api/accounts/me/password         change the password { currentLoginSecret, <password settings>,
 //                                            wrappedDataKey (unless the account has no such copy) }
-//   POST   /api/accounts/me/data-key         give an account with none a new one { <new data key> }
+//   POST   /api/accounts/me/data-key         give an account with none a new one { loginSecret, <new data key> }
 //   POST   /api/accounts/me/recovery-key     the data key wrapped for the recovery code { recoveryProof }:
 //                                            { recoveryWrappedDataKey }
 //   POST   /api/accounts/me/recover          keep backups waiting to be deleted { loginSecret, recoveryProof,
@@ -553,8 +553,12 @@ export function createApp({
   });
 
   app.post('/api/accounts/me/data-key', async (c) => {
+    const form = await readForm(c);
+    // The app wraps the new key with this password, so a mistyped one would lock the owner out of later backups.
+    const refused = await checkPassword(c, form, 'loginSecret');
+    if (refused) return refused;
     await purgeDueBackups(pool, imageStore, c.var.ownerId);
-    await setNewDataKey(pool, c.var.ownerId, readNewDataKey(await readForm(c)));
+    await setNewDataKey(pool, c.var.ownerId, readNewDataKey(form));
     return c.body(null, 204);
   });
 

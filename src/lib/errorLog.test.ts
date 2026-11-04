@@ -35,11 +35,11 @@ describe('errorLog', () => {
   });
 
   it('notes the kind of page, never its link', () => {
-    vi.stubGlobal('location', { hash: '#/backup-key/7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ' });
+    vi.stubGlobal('location', { hash: '#/reset-password/kQ2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-0' });
     recordError(new Error('boom'), 'test');
     vi.unstubAllGlobals();
-    expect(recentErrors()[0]?.page).toBe('backupKey');
-    expect(JSON.stringify(recentErrors())).not.toContain('7KQ2');
+    expect(recentErrors()[0]?.page).toBe('resetPassword');
+    expect(JSON.stringify(recentErrors())).not.toContain('kQ2m9');
   });
 
   it('gives React a new list only when something changed, and tells listeners', () => {

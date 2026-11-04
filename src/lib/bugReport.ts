@@ -20,10 +20,12 @@ export function appBuildId(): string {
  */
 export function redactSecrets(text: string): string {
   return text
-    .replace(/#\/backup-key\/\S*/g, '#/backup-key/[removed]')
+    .replace(/#\/(verify-email|reset-password)\/\S*/g, '#/$1/[removed]')
     .replace(/\b[0-9a-f]{64}\b/gi, '[removed token]')
+    // Session tokens and the tokens in emailed links. Base64url, so they can start or end with - or _.
+    .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[removed token]')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[id]')
-    .replace(/\b[0-9a-z]{4}(?:[- ]?[0-9a-z]{4}){7}\b/gi, '[removed key]');
+    .replace(/\b[0-9a-z]{4}(?:[- ]?[0-9a-z]{4}){7}\b/gi, '[removed code]');
 }
 
 export interface BugReportInput {

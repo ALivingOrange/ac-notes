@@ -566,7 +566,11 @@ describe('resetting without the recovery code', () => {
     // It can't back up until it has one, since nothing could open what it stored.
     expect((await put(body.token)).status).toBe(409);
     const newKey = { ...NEW_DATA_KEY, wrappedDataKey: NEW_WRAPPED_KEY };
-    expect((await postJson('/api/accounts/me/data-key', newKey, body.token)).status).toBe(204);
+    const wrong = { loginSecret: loginSecretOf('a mistyped password'), ...newKey };
+    expect((await postJson('/api/accounts/me/data-key', wrong, body.token)).status).toBe(403);
+    expect((await me(body.token)).backupState).toBe('none');
+    const right = { loginSecret: loginSecretOf('a brand new password'), ...newKey };
+    expect((await postJson('/api/accounts/me/data-key', right, body.token)).status).toBe(204);
     expect(await me(body.token)).toMatchObject({ backupState: 'ready', wrappedDataKey: NEW_WRAPPED_KEY });
     expect((await put(body.token)).status).toBe(200);
   });
@@ -614,7 +618,8 @@ describe('resetting without the recovery code', () => {
     const newCode = { loginSecret: secret, recoveryProof: loginSecretOf('a new code'), recoveryWrappedDataKey: NEW_WRAPPED_KEY };
     await stillLocked(await postJson('/api/accounts/me/recovery-code', newCode, token));
 
-    expect((await postJson('/api/accounts/me/data-key', NEW_DATA_KEY, token)).status).toBe(409);
+    const newKey = { loginSecret: secret, ...NEW_DATA_KEY };
+    expect((await postJson('/api/accounts/me/data-key', newKey, token)).status).toBe(409);
     expect(await campaignCount()).toBe(1);
     expect(await me(token)).toMatchObject({ backupState: 'locked' });
     // The recovery code still opens them.
@@ -725,7 +730,8 @@ describe('resetting without the recovery code', () => {
       const stored = await pool.query('SELECT recovery_hash, recovery_wrapped_data_key FROM owners WHERE username = $1', ['Volo']);
       expect(stored.rows).toEqual([{ recovery_hash: null, recovery_wrapped_data_key: null }]);
 
-      expect((await postJson('/api/accounts/me/data-key', NEW_DATA_KEY, token)).status).toBe(204);
+      const newKey = { loginSecret: loginSecretOf('a brand new password'), ...NEW_DATA_KEY };
+      expect((await postJson('/api/accounts/me/data-key', newKey, token)).status).toBe(204);
       expect((await put(token)).status).toBe(200);
     });
 
@@ -765,7 +771,8 @@ describe('resetting without the recovery code', () => {
 describe('giving a new data key', () => {
   it('is refused for an account that has one, so a session alone can’t replace it', async () => {
     const token = await signUpVolo();
-    const response = await postJson('/api/accounts/me/data-key', { ...NEW_DATA_KEY, wrappedDataKey: NEW_WRAPPED_KEY }, token);
+    const form = { loginSecret: loginSecretOf(), ...NEW_DATA_KEY, wrappedDataKey: NEW_WRAPPED_KEY };
+    const response = await postJson('/api/accounts/me/data-key', form, token);
     expect(response.status).toBe(409);
     expect((await me(token)).wrappedDataKey).toBe(WRAPPED_DATA_KEY);
   });
