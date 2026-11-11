@@ -9,6 +9,36 @@
   cursor: pointer;
 }
 
+/* A set of radio buttons, one per line. */
+.settings-choice {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: none;
+}
+
+.settings-choice legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+
+.settings-choice .settings-check {
+  align-items: baseline;
+  margin-bottom: 0.3rem;
+}
+
+.settings-choice-hint {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.settings-section .settings-choice-note {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 /* Text with hover text: a dotted underline and the help cursor. */
 .has-hint {
   text-decoration: underline dotted;

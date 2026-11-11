@@ -54,16 +54,20 @@ works offline.
 - Or draft one in the app (**Draft one**): rectangles, freehand areas, and lines (hold Shift for straight ones) and
   text labels, in fixed styles such as grass, forest, water, building, road, river, and wall. Optional grid to snap
   rectangles to, select and move, undo and redo. Edit the drawing later with **Edit drawing**; pins stay put.
-- Pan by dragging and zoom with the scroll wheel.
+- Pan by dragging and zoom with the scroll wheel, or use the **+**, **−**, and **Fit to screen** buttons in the
+  corner, or the keys + / − / 0 and the arrow keys.
+- On a trackpad, choose **Pan (trackpad)** in Settings: two-finger scrolling moves the map and pinching zooms.
 - Add a pin by clicking the map and searching for a note or map, or by dragging a note or map from the sidebar
   onto the map.
 - Drag pins to move them. Right-click a pin to give it a label, change what it points to, delete it, or stop
   scrolling from opening it.
+- Moved or deleted a pin by mistake? Click **Undo** in the message that appears, or press Ctrl+Z.
 - Hover a pin to preview its note; a pin to another map opens a round preview of that map.
 - Click a pin to open its note over the map; close it (Esc) to go back to the map.
 - Nest maps: zoom into a pinned map by scrolling in past the closest zoom (or scrolling on its preview), and zoom
-  back out by scrolling out, pressing Esc, clicking the blurred parent map around the edge, or using the
-  breadcrumbs. Choose which map a map zooms out to, or leave it automatic.
+  back out by scrolling out, pressing Esc (or the key you chose in Settings; the hint under the map shows it),
+  clicking the blurred parent map around the edge, or using the breadcrumbs. Choose which map a map zooms out to, or
+  leave it automatic.
 - Create a note from a pin, and its location is filled in from the map's location.
 - When a location gets a region map while it's pinned on other maps, the app asks whether those pins should open
   the new map instead.

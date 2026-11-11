@@ -427,6 +427,103 @@
   pointer-events: none;
 }
 
+/* "Pin moved · Undo", just above the hint. */
+.map-toast {
+  position: absolute;
+  bottom: 2.6rem;
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.8);
+  color: #ffffff;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+.map-toast-undo {
+  padding: 0.15rem 0.5rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: #9cc0ff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-toast-undo:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
+/* The zoom-out shortcut, from Settings. */
+.map-hint kbd {
+  font-size: 0.9em;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* Zoom in, zoom out, and fit, stacked in the top-right corner. */
+.map-controls {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  overflow: hidden;
+}
+
+.map-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-control + .map-control {
+  border-top: 1px solid var(--border);
+}
+
+.map-control:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.map-control:disabled {
+  color: var(--text-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.map-control svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* An action on the map failed (see useActionError). */
 .map-error {
   position: absolute;

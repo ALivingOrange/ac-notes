@@ -118,17 +118,11 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 ## Maps (beyond the bubble)
 
 ### Rough edges
-- [ ] The map hint always says "Esc" (`.map-hint` in `MapViewer.tsx`), even when the zoom-out shortcut was changed
-  in Settings. Use `ShortcutKeys`, as the home page does.
-- [ ] Zooming works only with the mouse wheel. There are no zoom buttons, no button to fit the whole map, and no
-  keys (+/−/arrows). On a trackpad, a two-finger scroll zooms instead of panning, because `useMapGestures`
-  reads only `deltaY`.
 - [ ] A map's image is fixed once the map is made (`imageCache.ts` relies on this). Pins are percentages, so they
   would stay in place on a redrawn image of the same shape. A "Replace image" button would be cheap.
 - [x] Images are stored at full size. (Done: `NewMapDialog` offers a smaller copy of a big image; see
   `src/lib/imageShrink.ts`.)
 - [ ] Labels of pins that sit close together overlap.
-- [ ] Moving or deleting a pin can't be undone.
 - [ ] The sidebar's Maps list is flat. Showing it as a tree by zoom-out parent would match how maps are navigated.
 
 ### Not yet checked

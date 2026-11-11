@@ -109,11 +109,28 @@ export async function updatePin(id: string, changes: PinChanges): Promise<Pin> {
   });
 }
 
-export async function deletePin(id: string): Promise<void> {
-  await db.transaction('rw', db.pins, db.linkIndex, async () => {
+/** Deletes the pin and returns it as it was stored (undefined if it was already gone), so it can be restored. */
+export async function deletePin(id: string): Promise<Pin | undefined> {
+  return db.transaction('rw', db.pins, db.linkIndex, async () => {
     const pin = await db.pins.get(id);
-    if (!pin) return;
+    if (!pin) return undefined;
     await db.pins.delete(id);
+    await refreshPinLinks(pin.mapId);
+    return pin;
+  });
+}
+
+/**
+ * Puts a deleted pin back exactly as it was: same id, place, target, and
+ * label, so the links it made come back too (undo). Fails if its map is gone.
+ */
+export async function restorePin(pin: Pin): Promise<void> {
+  assertPercentage('x', pin.x);
+  assertPercentage('y', pin.y);
+  await db.transaction('rw', db.maps, db.pins, db.linkIndex, async () => {
+    const map = await db.maps.get(pin.mapId);
+    if (!map) throw new Error(`Map not found: ${pin.mapId}`);
+    await db.pins.put(pin);
     await refreshPinLinks(pin.mapId);
   });
 }

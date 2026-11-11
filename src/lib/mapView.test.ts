@@ -9,6 +9,13 @@ import {
   minScale,
   nearestPinWithin,
   panBy,
+  panStep,
+  PAN_STEP_PX,
+  PINCH_DELTA_FACTOR,
+  wheelAction,
+  wheelZoomFactor,
+  ZOOM_STEP_FACTOR,
+  zoomStep,
   percentToPixel,
   percentToViewport,
   pixelToPercent,
@@ -147,5 +154,68 @@ describe('zooming in on a pin', () => {
     expect(zoomedIn.scale).toBeCloseTo(maxScale(viewport, image));
     expect(isZoomedIn(zoomedIn, viewport, image)).toBe(true);
     expect(isZoomedIn(fitView(viewport, image), viewport, image)).toBe(false);
+  });
+});
+
+describe('zoom buttons, keys, and the wheel', () => {
+  const viewport = { width: 1000, height: 800 };
+  const image = { width: 2000, height: 1000 };
+  const center = { x: 500, y: 400 };
+
+  it('zooms one step about the middle of the viewport', () => {
+    const fitted = fitView(viewport, image);
+    const before = viewportToPercent(center, image, fitted);
+    const zoomed = zoomStep(fitted, 'in', viewport, image);
+    expect(zoomed.scale).toBeCloseTo(fitted.scale * ZOOM_STEP_FACTOR);
+    const after = viewportToPercent(center, image, zoomed);
+    expect(after?.x).toBeCloseTo(before?.x ?? NaN);
+    expect(after?.y).toBeCloseTo(before?.y ?? NaN);
+    expect(zoomStep(zoomed, 'out', viewport, image).scale).toBeCloseTo(fitted.scale);
+  });
+
+  it('stops at the zoom limits', () => {
+    const fitted = fitView(viewport, image);
+    expect(zoomStep(fitted, 'out', viewport, image)).toEqual(fitted);
+    let view = fitted;
+    for (let step = 0; step < 20; step++) view = zoomStep(view, 'in', viewport, image);
+    expect(view.scale).toBeCloseTo(maxScale(viewport, image));
+    expect(isZoomedIn(view, viewport, image)).toBe(true);
+  });
+
+  it('pans one arrow step, moving the image the other way, and stops at the edges', () => {
+    const zoomed = zoomAt(fitView(viewport, image), 3, center, viewport, image);
+    expect(panStep(zoomed, 'right', viewport, image).x).toBeCloseTo(zoomed.x - PAN_STEP_PX);
+    expect(panStep(zoomed, 'left', viewport, image).x).toBeCloseTo(zoomed.x + PAN_STEP_PX);
+    expect(panStep(zoomed, 'down', viewport, image).y).toBeCloseTo(zoomed.y - PAN_STEP_PX);
+    expect(panStep(zoomed, 'up', viewport, image).y).toBeCloseTo(zoomed.y + PAN_STEP_PX);
+    let view = zoomed;
+    for (let step = 0; step < 100; step++) view = panStep(view, 'left', viewport, image);
+    expect(view.x).toBeCloseTo(FIT_PADDING_PX);
+    // Fitted, the image is centered and doesn't move.
+    const fitted = fitView(viewport, image);
+    expect(panStep(fitted, 'up', viewport, image)).toEqual(fitted);
+  });
+
+  it('zooms with every wheel event in zoom mode', () => {
+    const wheel = { deltaX: 30, deltaY: 100, deltaMode: 0, ctrlKey: false };
+    expect(wheelAction(wheel, 'zoom', viewport)).toEqual({ kind: 'zoom', amount: 100 });
+    expect(wheelAction({ ...wheel, ctrlKey: true }, 'zoom', viewport)).toEqual({ kind: 'zoom', amount: 100 });
+    expect(wheelAction({ ...wheel, deltaY: 3, deltaMode: 1 }, 'zoom', viewport)).toEqual({ kind: 'zoom', amount: 48 });
+    expect(wheelAction({ ...wheel, deltaY: 1, deltaMode: 2 }, 'zoom', viewport)).toEqual({ kind: 'zoom', amount: 800 });
+  });
+
+  it('pans along both axes in pan mode, and zooms on a pinch (Ctrl+wheel)', () => {
+    const wheel = { deltaX: 30, deltaY: -20, deltaMode: 0, ctrlKey: false };
+    expect(wheelAction(wheel, 'pan', viewport)).toEqual({ kind: 'pan', dx: -30, dy: 20 });
+    expect(wheelAction({ ...wheel, ctrlKey: true }, 'pan', viewport)).toEqual({
+      kind: 'zoom',
+      amount: -20 * PINCH_DELTA_FACTOR,
+    });
+  });
+
+  it('zooms out for positive amounts and in for negative ones', () => {
+    expect(wheelZoomFactor(0)).toBe(1);
+    expect(wheelZoomFactor(100)).toBeLessThan(1);
+    expect(wheelZoomFactor(-100)).toBeCloseTo(1 / wheelZoomFactor(100));
   });
 });

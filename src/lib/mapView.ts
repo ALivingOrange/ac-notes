@@ -151,3 +151,92 @@ export function nearestPinWithin<T extends Point>(
 export function panBy(view: View, dx: number, dy: number, viewport: Size, image: Size): View {
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, viewport, image);
 }
+
+/** How much one press of a zoom button or the + / − keys zooms. */
+export const ZOOM_STEP_FACTOR = 1.5;
+
+/** How far one press of an arrow key moves the map, in pixels. */
+export const PAN_STEP_PX = 80;
+
+/** The middle of the viewport. */
+export function viewportCenter(viewport: Size): Point {
+  return { x: viewport.width / 2, y: viewport.height / 2 };
+}
+
+/** One step in or out, about the middle of the viewport. Stops at the zoom limits. */
+export function zoomStep(view: View, direction: 'in' | 'out', viewport: Size, image: Size): View {
+  const factor = direction === 'in' ? ZOOM_STEP_FACTOR : 1 / ZOOM_STEP_FACTOR;
+  return zoomAt(view, factor, viewportCenter(viewport), viewport, image);
+}
+
+export type PanDirection = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * One arrow-key step: the view moves that way over the map, so the image
+ * moves the other way on screen. Stops at the edges (see clampView).
+ */
+export function panStep(view: View, direction: PanDirection, viewport: Size, image: Size): View {
+  const dx = direction === 'left' ? PAN_STEP_PX : direction === 'right' ? -PAN_STEP_PX : 0;
+  const dy = direction === 'up' ? PAN_STEP_PX : direction === 'down' ? -PAN_STEP_PX : 0;
+  return panBy(view, dx, dy, viewport, image);
+}
+
+// ---------------------------------------------------------------------------
+// The scroll wheel
+// ---------------------------------------------------------------------------
+
+/** What scrolling does on a map (the Maps setting `scrollMode`). */
+export type ScrollMode = 'zoom' | 'pan';
+
+/** The parts of a WheelEvent used here, so this can be tested without the DOM. */
+export interface WheelLike {
+  deltaX: number;
+  deltaY: number;
+  /** 0: pixels, 1: lines, 2: pages (WheelEvent.DOM_DELTA_*). */
+  deltaMode: number;
+  /** Set by a held Ctrl key, and by browsers for a trackpad pinch. */
+  ctrlKey: boolean;
+}
+
+/** How many pixels one line of wheel scrolling counts as. */
+const LINE_PX = 16;
+
+/**
+ * A pinch arrives as Ctrl+wheel events with much smaller deltas than a mouse
+ * wheel's, so in pan mode (where Ctrl+wheel means a pinch) they count this
+ * many times over, for the zoom and for scrolling past its limits alike.
+ */
+export const PINCH_DELTA_FACTOR = 6;
+
+/** How much the map zooms per pixel of zoom scrolling. */
+const ZOOM_PER_PIXEL = 0.0015;
+
+/** A wheel delta in pixels; it comes in pixels, lines, or pages depending on the device. */
+export function deltaPixels(delta: number, deltaMode: number, pageSize: number): number {
+  if (deltaMode === 1) return delta * LINE_PX;
+  if (deltaMode === 2) return delta * pageSize;
+  return delta;
+}
+
+/**
+ * What a wheel event does: zoom by `amount` pixels of scrolling (positive
+ * zooms out), or pan by (`dx`, `dy`) pixels, to add to the view.
+ */
+export type WheelAction = { kind: 'zoom'; amount: number } | { kind: 'pan'; dx: number; dy: number };
+
+/**
+ * Zoom mode: every wheel event zooms. Pan mode: Ctrl+wheel (a pinch) zooms,
+ * and plain scrolling pans along both axes. Nothing guesses the device.
+ */
+export function wheelAction(event: WheelLike, mode: ScrollMode, viewport: Size): WheelAction {
+  const dy = deltaPixels(event.deltaY, event.deltaMode, viewport.height);
+  if (mode === 'zoom') return { kind: 'zoom', amount: dy };
+  if (event.ctrlKey) return { kind: 'zoom', amount: dy * PINCH_DELTA_FACTOR };
+  const dx = deltaPixels(event.deltaX, event.deltaMode, viewport.width);
+  return { kind: 'pan', dx: -dx, dy: -dy };
+}
+
+/** The zoom factor for `amount` pixels of zoom scrolling (positive zooms out). */
+export function wheelZoomFactor(amount: number): number {
+  return Math.exp(-amount * ZOOM_PER_PIXEL);
+}
