@@ -1324,3 +1324,47 @@ button:disabled {
   flex-shrink: 0;
   margin: 0.4rem 0 0;
 }
+
+/* Offer to shrink a big image (NewMapDialog) */
+
+.shrink-offer-note {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+}
+
+.shrink-offer-checking {
+  animation: shrink-offer-appear 0s linear 300ms both;
+}
+
+@keyframes shrink-offer-appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+.shrink-offer {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+}
+
+.shrink-offer legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.shrink-offer p {
+  margin: 0 0 0.2rem;
+  font-size: 0.8rem;
+}
+
+.shrink-offer label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}

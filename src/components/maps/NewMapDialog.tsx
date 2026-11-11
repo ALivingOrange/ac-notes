@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type 
 import { drawingToBlob, emptyDrawing, type Drawing } from '../../lib/drawing';
 import { recordError } from '../../lib/errorLog';
 import { createImageUrl } from '../../lib/imageUrl';
+import { formatImageSize, shrinkImage, type ShrinkCheck } from '../../lib/imageShrink';
+import { formatBytes } from '../../lib/storage';
 import { DrawingEditor } from './DrawingEditor';
 
 /** What the dialog was opened for. */
@@ -45,6 +47,10 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
   const [busy, setBusy] = useState(false);
   /** Set while drawing the map instead of choosing an image. */
   const [drawing, setDrawing] = useState<Drawing>();
+  /** Whether the chosen image is big and has a smaller copy; undefined while it is checked. */
+  const [shrinkCheck, setShrinkCheck] = useState<ShrinkCheck>();
+  /** Whether to use the smaller copy, if there is one. */
+  const [useShrunk, setUseShrunk] = useState(true);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -61,6 +67,20 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
       dialog.close();
     }
   }, [request]);
+
+  // A big image gets an offer to use a smaller copy (rules in imageShrink.ts).
+  useEffect(() => {
+    setShrinkCheck(undefined);
+    setUseShrunk(true);
+    if (!image) return;
+    let cancelled = false;
+    void shrinkImage(image).then((check) => {
+      if (!cancelled) setShrinkCheck(check);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [image]);
 
   useEffect(() => {
     if (!image) {
@@ -107,8 +127,9 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const chosen = drawing ? drawingToBlob(drawing) : image;
-    if (!chosen || busy) return;
+    const shrunk = shrinkCheck?.kind === 'offer' && useShrunk ? shrinkCheck.result : undefined;
+    const chosen = drawing ? drawingToBlob(drawing) : (shrunk ?? image);
+    if (!chosen || busy || checking) return;
     setBusy(true);
     try {
       await onCreate(title.trim() || 'Untitled map', chosen);
@@ -119,6 +140,9 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
       setBusy(false);
     }
   }
+
+  /** Whether the chosen image is still being checked for size. */
+  const checking = !drawing && image !== undefined && shrinkCheck === undefined;
 
   /** Whether closing now would throw away a drawing; asks first if so. */
   function keepDrawing(): boolean {
@@ -195,6 +219,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
               }}
             />
             {image && <p className="muted drop-zone-name">{image.name || 'Pasted image'}</p>}
+            {image && <ShrinkOffer image={image} check={shrinkCheck} useShrunk={useShrunk} onChange={setUseShrunk} />}
             <p className="new-map-draw">
               No map yet?{' '}
               <button type="button" className="small-button" onClick={() => setDrawing(emptyDrawing())}>
@@ -222,11 +247,48 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
           <button type="button" className="small-button" onClick={() => !keepDrawing() && onClose()}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={(!image && !drawing) || busy}>
+          <button type="submit" className="primary-button" disabled={(!image && !drawing) || busy || checking}>
             Create map
           </button>
         </div>
       </form>
     </dialog>
+  );
+}
+
+interface ShrinkOfferProps {
+  image: Blob;
+  /** Undefined while the image is being checked. */
+  check: ShrinkCheck | undefined;
+  useShrunk: boolean;
+  onChange: (useShrunk: boolean) => void;
+}
+
+/** The choice between a big image and its smaller copy. Shows nothing for a small image. */
+function ShrinkOffer({ image, check, useShrunk, onChange }: ShrinkOfferProps) {
+  // Shown only if checking takes a moment (see .shrink-offer-checking).
+  if (!check) return <p className="muted shrink-offer-note shrink-offer-checking">Checking the image size…</p>;
+  if (check.kind === 'none') return null;
+  const original = `${formatImageSize(check.original)}, ${formatBytes(image.size)}`;
+  if (check.kind === 'notSmaller') {
+    return (
+      <p className="muted shrink-offer-note">
+        This image is large ({original}), but a smaller copy would hardly save any space, so it is kept as it is.
+      </p>
+    );
+  }
+  return (
+    <fieldset className="shrink-offer">
+      <legend>This image is large ({original})</legend>
+      <p className="muted">Large images fill up online backup space faster and make backups slower.</p>
+      <label>
+        <input type="radio" name="new-map-shrink" checked={useShrunk} onChange={() => onChange(true)} />
+        Shrink to {formatImageSize(check.resultSize)} (about {formatBytes(check.result.size)})
+      </label>
+      <label>
+        <input type="radio" name="new-map-shrink" checked={!useShrunk} onChange={() => onChange(false)} />
+        Keep original
+      </label>
+    </fieldset>
   );
 }
