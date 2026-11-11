@@ -51,6 +51,24 @@
   white-space: nowrap;
 }
 
+/* Body text around a match: up to two lines, the matched words marked. */
+.suggestion-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.suggestion-snippet mark {
+  background: var(--warning-soft);
+  color: var(--text);
+  font-weight: 600;
+  border-radius: 2px;
+}
+
 .palette-empty {
   margin: 0.75rem 0.5rem 0;
   color: var(--text-muted);
