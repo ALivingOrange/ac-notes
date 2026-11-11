@@ -56,6 +56,8 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
   a deliberate choice, so it stays out of "Needs a template"
 - blank: no fields
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
+Changing the template keeps the other templates' field values, hidden and not indexed; the editor says so in one muted
+line naming them and the templates that show them (`hiddenFieldsHint`, `src/lib/hiddenFields.ts`).
 
 ## Deterministic automation
 Rules live in `src/lib/automation.ts` and are applied by `createNote` in the repository.

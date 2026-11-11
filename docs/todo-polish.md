@@ -94,9 +94,9 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 - [x] New note saves the note right away with an empty title, so backing out leaves an "Untitled" note behind.
   A fixed rule would fix this and stay deterministic: delete a note that is still completely empty (no title,
   aliases, fields, or body) when its editor closes.
-- [ ] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
+- [x] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
   (`linksFromNote`). Switching back brings them back, but nothing says so. A hint such as "2 hidden fields from NPC"
-  would explain it.
+  would explain it. (Done: `hiddenFieldsHint` in `src/lib/hiddenFields.ts`.)
 - [ ] Switching between Write and Preview always takes a click. Add a fixed key, or a configurable one in
   `shortcuts.ts`.
 - [x] Deleting a note goes to the home page (`goHome`). Going back, or to the note's location, would keep the

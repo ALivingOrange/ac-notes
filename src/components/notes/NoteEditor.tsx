@@ -19,6 +19,7 @@ import type { NoteLookup } from '../../hooks/useCampaignData';
 import { isUnwrittenBody, newRegionMapId } from '../../lib/automation';
 import { recordError } from '../../lib/errorLog';
 import { brokenLinksWarning } from '../../lib/format';
+import { hiddenFieldsHint } from '../../lib/hiddenFields';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
 import { isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
@@ -92,6 +93,9 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
     setDraft(next);
     autosave.schedule(next);
   }
+
+  // Values kept from an earlier template; not shown or indexed until the note is switched back.
+  const hiddenHint = hiddenFieldsHint(draft.template, draft.fields);
 
   const storedBody = useMemo(() => toStorage(draft.bodyText, lookup.nameIndex), [draft.bodyText, lookup.nameIndex]);
 
@@ -260,6 +264,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
           />
         </div>
         {TEMPLATES[draft.template].map(renderField)}
+        {hiddenHint && <p className="hidden-fields-hint">{hiddenHint}</p>}
       </div>
 
       <section className="note-body" aria-label="Body">
