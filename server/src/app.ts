@@ -2,13 +2,15 @@
 // directly, without opening a port.
 //
 //   GET    /api/health                       { ok: true }
+//   GET    /api/status                       { slotsLeft, quotaBytes }: whether a new account would get online storage
 //   POST   /api/accounts                     sign up { username, email, <password settings>, <new data key> }:
-//                                            201 { token, account }
+//                                            201 { token, account, emailSent }
 //   POST   /api/sessions/salt                how to stretch a login's password { login }: { kdfSalt, kdfIterations }
 //   POST   /api/sessions                     log in { login (username or email), loginSecret }: { token, account }
 //   DELETE /api/sessions/current             log out
 //   GET    /api/accounts/me                  the account: { username, email, emailVerified, createdAt, usedBytes,
-//                                            quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt }
+//                                            quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt,
+//                                            storageGranted }
 //   DELETE /api/accounts/me                  delete the account and its backups { loginSecret }
 //   POST   /api/accounts/me/password         change the password { currentLoginSecret, <password settings>,
 //                                            wrappedDataKey (unless the account has no such copy) }
@@ -30,7 +32,7 @@
 //   GET    /api/campaigns                    summaries of the account's stored campaigns
 //   GET    /api/campaigns/:id                the campaign's backup zip
 //   PUT    /api/campaigns/:id                store an encrypted backup zip (replaces what was stored); needs a
-//                                            confirmed email
+//                                            confirmed email and a free slot
 //   DELETE /api/campaigns/:id                delete the stored copy
 //
 // <password settings> are { loginSecret, kdfSalt, kdfIterations }, and <new data
@@ -79,6 +81,9 @@ import {
   findEmailToken,
   findSession,
   getAccount,
+  grantFreeSlots,
+  hasStorage,
+  countSlotsLeft,
   getCampaignBackup,
   getCampaignSummary,
   getRecoveryWrappedKey,
@@ -93,6 +98,7 @@ import {
   saveCampaignBackup,
   ServerFullError,
   setNewDataKey,
+  tryRecordEmail,
   useEmailToken,
   WrongRecoveryCodeError,
   type EmailPurpose,
@@ -117,18 +123,28 @@ const MB = 1024 * 1024;
 export interface Limits extends StorageLimits {
   /** Most accounts the server makes in any hour, for everyone together. */
   signupsPerHour: number;
-  /** Most emails the server sends in any day, for everyone together (a free Gmail account's relay allows 100). */
+  /**
+   * Most emails the server sends in any day, for everyone together (a free Gmail account's relay allows 100).
+   * Counted in the database, so a restart doesn't start the count over.
+   */
   emailsPerDay: number;
+  /** How many accounts get online storage (see grantFreeSlots in db.ts). The rest wait for a slot. */
+  freeSlots: number;
   /** Most uploads and restores running at once, for everyone together. */
   transfersAtOnce: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
-  ownerQuotaBytes: 100 * MB,
+  ownerQuotaBytes: 40 * MB,
   // Under the 0.5 GB that Neon's free plan allows, leaving room for indexes.
   totalQuotaBytes: 400 * MB,
+  // Records always go to Postgres, even when images go to R2 (whose cap is far larger).
+  ownerRecordsQuotaBytes: 10 * MB,
+  recordsQuotaBytes: 400 * MB,
   signupsPerHour: 60,
   emailsPerDay: 90,
+  // As many as there is room for: every account with a slot can fill its quota.
+  freeSlots: 10,
   // The largest upload peaks at about 485 MB of the 512 MB on Render's free plan, so one at a time. The
   // rest are told to try again, rather than waiting with their bodies in memory.
   transfersAtOnce: 1,
@@ -156,7 +172,6 @@ const RESET_LINK_MINUTES = 60;
 export const BACKUP_DELETE_DELAY_DAYS = 30;
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
 
 export interface AppOptions {
   pool: pg.Pool;
@@ -176,7 +191,13 @@ export interface AppOptions {
 
 /** What the routes behind requireSession can read from the context. */
 interface Env {
-  Variables: { ownerId: string; emailVerified: boolean; backupsDeleteAt: Date | null; token: string };
+  Variables: {
+    ownerId: string;
+    emailVerified: boolean;
+    backupsDeleteAt: Date | null;
+    storageGranted: boolean;
+    token: string;
+  };
 }
 
 type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 423 | 429 | 500 | 507;
@@ -198,6 +219,9 @@ const BAD_LINK = 'This link has expired or was already used. Ask for a new one.'
 const TOO_MANY_SIGNUPS = 'Sorry, server’s busy. If this keeps happening the dev will get a thicker server. Try again later.';
 const EMAIL_FAILED = 'The email couldn’t be sent. Try again later.';
 const UNREADABLE = 'The backup server couldn’t read that. Reload the app, then try again.';
+const WAITING_FOR_SLOT =
+  'Free online backup is full right now, so this account is waiting for a spot. ' +
+  'You can still export your campaign to a file.';
 
 /**
  * Allows at most `limit` events in any `windowMs`, counted for the whole
@@ -316,7 +340,7 @@ export function createApp({
 }: AppOptions): Hono<Env> {
   const limits: Limits = { ...DEFAULT_LIMITS, ...limitOptions };
   const tryMakeAccount = slidingWindow(limits.signupsPerHour, HOUR_MS, now);
-  const trySendEmail = slidingWindow(limits.emailsPerDay, DAY_MS, now);
+  const trySendEmail = () => tryRecordEmail(pool, new Date(now()), limits.emailsPerDay);
   const loginFailures = failureCounter(LOGIN_FAILURES, LOGIN_WINDOW_MS, now);
   const app = new Hono<Env>();
 
@@ -326,7 +350,11 @@ export function createApp({
    */
   async function accountView(ownerId: string) {
     await purgeDueBackups(pool, imageStore, ownerId);
-    const account = await getAccount(pool, ownerId);
+    let account = await getAccount(pool, ownerId);
+    // A safety net: slots are given when they free up, but if one is free, a waiting account gets it now.
+    if (account?.emailVerified && !account.storageGranted && (await grantFreeSlots(pool, limits.freeSlots)) > 0) {
+      account = await getAccount(pool, ownerId);
+    }
     return account && { ...account, quotaBytes: limits.ownerQuotaBytes };
   }
 
@@ -340,7 +368,7 @@ export function createApp({
     purpose: EmailPurpose,
     write: (link: string) => { subject: string; text: string },
   ): Promise<boolean> {
-    if ((await countRecentEmails(pool, ownerId)) >= EMAILS_PER_ACCOUNT_HOUR || !trySendEmail()) return false;
+    if ((await countRecentEmails(pool, ownerId)) >= EMAILS_PER_ACCOUNT_HOUR || !(await trySendEmail())) return false;
     const minutes = purpose === 'verify' ? VERIFY_LINK_MINUTES : RESET_LINK_MINUTES;
     const token = await createEmailToken(pool, ownerId, purpose, minutes);
     const page = purpose === 'verify' ? 'verify-email' : 'reset-password';
@@ -364,7 +392,7 @@ export function createApp({
 
   /** Tells the owner their backups will be deleted, in case it wasn't them who reset the password. */
   async function sendDeletionNotice(username: string, email: string, deleteAt: Date) {
-    if (!trySendEmail()) return;
+    if (!(await trySendEmail())) return;
     const date = deleteAt.toISOString().slice(0, 10);
     try {
       await mailer.send({
@@ -411,6 +439,7 @@ export function createApp({
     c.set('ownerId', session.ownerId);
     c.set('emailVerified', session.emailVerified);
     c.set('backupsDeleteAt', session.backupsDeleteAt);
+    c.set('storageGranted', session.storageGranted);
     c.set('token', token);
     await next();
   });
@@ -458,10 +487,20 @@ export function createApp({
       return errorResponse(c, 403, 'Confirm your email first: open the link we emailed you (check your spam folder too).');
     }
     if (c.var.backupsDeleteAt) return errorResponse(c, 423, new BackupsLockedError(c.var.backupsDeleteAt).message);
+    // A slot is never taken back, so this needn't be checked again under the owner's lock.
+    if (!c.var.storageGranted) {
+      await grantFreeSlots(pool, limits.freeSlots); // in case one is free; usually none is
+      if (!(await hasStorage(pool, c.var.ownerId))) return errorResponse(c, 403, WAITING_FOR_SLOT);
+    }
     await next();
   });
 
   app.get('/api/health', (c) => c.json({ ok: true }));
+
+  // Read by the sign-up form, so it can say before anyone fills it in that a new account would wait for a slot.
+  app.get('/api/status', async (c) =>
+    c.json({ slotsLeft: await countSlotsLeft(pool, limits.freeSlots), quotaBytes: limits.ownerQuotaBytes }),
+  );
 
   // --- Signing up and logging in -------------------------------------------
 
@@ -482,10 +521,10 @@ export function createApp({
       if (error instanceof AccountTakenError) return errorResponse(c, 409, error.message);
       throw error;
     }
-    // If the email can't be sent now, the app offers to send it again.
-    await sendVerification(ownerId, username, email);
+    // If the email can't be sent now, the app says so and offers to send it again.
+    const emailSent = await sendVerification(ownerId, username, email);
     const token = await createSession(pool, ownerId);
-    return c.json({ token, account: await accountView(ownerId) }, 201);
+    return c.json({ token, account: await accountView(ownerId), emailSent }, 201);
   });
 
   app.post('/api/sessions/salt', async (c) => {
@@ -540,6 +579,8 @@ export function createApp({
     const refused = await checkPassword(c, form, 'loginSecret');
     if (refused) return refused;
     await deleteOwner(pool, c.var.ownerId, imageStore);
+    // Its slot is free: the account that has waited longest gets it.
+    await grantFreeSlots(pool, limits.freeSlots);
     return c.body(null, 204);
   });
 
@@ -614,6 +655,7 @@ export function createApp({
     const ownerId = isToken(token) ? await useEmailToken(pool, token, 'verify') : undefined;
     if (!ownerId) return errorResponse(c, 400, BAD_LINK);
     await markEmailVerified(pool, ownerId);
+    await grantFreeSlots(pool, limits.freeSlots);
     return c.body(null, 204);
   });
 
@@ -666,6 +708,8 @@ export function createApp({
 
     const result = await completePasswordReset(pool, token, ownerId, settings, keys, BACKUP_DELETE_DELAY_DAYS);
     if (!result) return errorResponse(c, 400, BAD_LINK);
+    // The reset confirms the email if it wasn't yet, which may give the account a slot.
+    await grantFreeSlots(pool, limits.freeSlots);
     const sessionToken = await createSession(pool, ownerId);
     const account = await accountView(ownerId);
     if (!account) return errorResponse(c, 400, BAD_LINK);

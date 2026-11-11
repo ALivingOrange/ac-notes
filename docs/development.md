@@ -70,9 +70,12 @@ The tests empty the database in `TEST_DATABASE_URL`, so never point it at real d
 | Server | `PORT` | Port to listen on. Render sets it; 8787 by default. |
 | Server (production) | `EMAIL_RELAY_URL`, `EMAIL_RELAY_SECRET` | The email relay (`server/email-relay/Code.gs`). Unset: emails print to the console, which is enough locally. With `NODE_ENV=production`, the server won't start without them. |
 | Server (optional) | `APP_URL` | Where the links in emails point. The first `CLIENT_ORIGIN` by default. |
-| Server (optional) | `OWNER_QUOTA_MB` | Storage per account. 100 by default. |
+| Server (optional) | `OWNER_QUOTA_MB` | Storage per account. 40 by default. |
 | Server (optional) | `TOTAL_QUOTA_MB` | Storage for all accounts together; keep it under the database's (or bucket's) limit. 400 by default, 8000 with R2. |
+| Server (optional) | `FREE_SLOTS` | How many accounts get online storage; the rest wait for a slot. By default `TOTAL_QUOTA_MB / OWNER_QUOTA_MB` rounded down (10, or 200 with R2), so every slot's quota exists. |
+| Server (optional) | `OWNER_RECORDS_QUOTA_MB` | Records (everything but images) per account, which always go to Postgres. 10 by default. |
+| Server (optional) | `RECORDS_QUOTA_MB` | Bytes kept in Postgres for all accounts together (records, and images when there's no R2). 400 by default. |
 | Server (optional) | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Keep map images in a Cloudflare R2 bucket instead of Postgres. All four or none. |
 | Server (optional) | `SIGNUPS_PER_HOUR` | New accounts per hour, for everyone together. 60 by default. |
-| Server (optional) | `EMAILS_PER_DAY` | Emails per day, for everyone together. 90 by default. |
+| Server (optional) | `EMAILS_PER_DAY` | Emails per day, for everyone together, counted in the database so restarts don't reset it. 90 by default. |
 | Server tests | `TEST_DATABASE_URL` | A Postgres database the tests may empty. |

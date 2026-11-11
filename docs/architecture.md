@@ -222,14 +222,25 @@ an emailed link before backing up.
   way it is tested.
 - Every query is limited to the caller's owner. Another account's campaign is "not found" (404), so the server never
   reveals that it exists.
-- Because anyone can make an account, the server enforces **quotas**: 100 MB per account (413) and 400 MB for the whole
-  server (507, under Neon's free 0.5 GB). Quota checks run under a per-owner advisory lock, so one owner's uploads
-  can't race past the limit. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
+- Because anyone can make an account, the server enforces **quotas**: 40 MB per account (413) and 400 MB for the whole
+  server (507, under Neon's free 0.5 GB; 8000 MB with images in R2). Records always live in Postgres, which is far smaller
+  than R2, so they have caps of their own: 10 MB of records per account (413, "too much text") and 400 MB kept in
+  Postgres for the whole server (507). Quota checks run under a per-owner advisory lock, so one owner's uploads
+  can't race past the limit.
+- Only **`FREE_SLOTS`** accounts get online storage (by default as many as the server-wide cap holds at the full quota
+  each: 10, or 200 with R2), so every account that has a slot can really fill its quota. A slot goes to a confirmed account
+  as soon as one is free, the one confirmed longest ago first (`grantFreeSlots`, under a server-wide advisory lock): on
+  start, when an email is confirmed, when an account is deleted, and when an account is loaded. There's no timer, since the
+  free server sleeps, and no holding a slot for whoever is first in line, since an account that never comes back would hold
+  up everyone behind it. A waiting account can log in, list, restore, and delete, but a PUT answers 403. An account keeps
+  its slot until it is deleted, locked or not. `GET /api/status` tells the sign-up form how many slots are left.
+  `owners.storage_granted_at` (when an account got its slot) is something the server can see. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
   address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
   Quotas count what storing a backup takes (`storedBytes`: its images and its records), not the size of the zip, which
   can be a thousandth of that.
 - Guessing is limited: 10 wrong passwords per username or email in 15 minutes. Emails are limited too: 5 per account per
-  hour, and 90 per day overall, under the 100 a free Gmail account's script may send.
+  hour, and 90 per day overall, under the 100 a free Gmail account's script may send. The daily count is kept in the
+  database (`emails_sent`, times only), since Render restarts the server often and Gmail's count doesn't start over.
 - A zip can unpack to far more than its own size, so the server unzips an upload a slice at a time and stops (413)
   once it passes 100 MB. It counts the bytes that come out, not the sizes the zip claims, and skips files that a
   backup doesn't have without unpacking them.
@@ -342,7 +353,8 @@ to 1800 characters by whole characters; the order of the report keeps the descri
   time, and fixed test vectors for the login secret and recovery proof (if they changed, nobody could log in or open backups).
 - **Server** (Vitest, real Postgres): every route, including accounts and sessions (only hashes are stored; 401 for
   missing or unknown tokens), reset links, the lock on backups (with an upload caught in the middle) and the deletion at
-  its date, refusing plain-text uploads, isolation between accounts, quotas, the rate limits (with a fake clock), migrations (they are never edited, destroy no data, and keep
+  its date, refusing plain-text uploads, isolation between accounts, quotas and the records caps, free slots (including two
+  confirmations racing for the last one), the email cap across a restart, the rate limits (with a fake clock), migrations (they are never edited, destroy no data, and keep
   rows stored at the first version), CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
@@ -377,7 +389,8 @@ CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.y
   the backups. They can't read or destroy the backups.
 - Backups are deleted when the server starts or the owner returns, not on a timer, so they can outlast their date. They
   can't be opened after it.
-- Each account may store 100 MB, and the server 400 MB in all. Accounts that are never used again aren't cleaned up yet
-  (`owners.last_used_at` is there for that).
+- Each account may store 40 MB, and only `FREE_SLOTS` accounts get storage at all; the rest wait. Accounts that are never
+  used again keep their slot, since nothing cleans them up yet (`owners.last_used_at` is there for that, and
+  `npm run stats` shows the oldest).
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.

@@ -55,7 +55,9 @@ All of these services have free plans; choose the free one at every step (for Re
 ## Keeping images in R2 (optional)
 
 Neon's free plan holds 0.5 GB, and map images take up most of a backup. With an R2 bucket (free up to 10 GB), the
-images go there and Postgres keeps only the records; the server-wide cap rises from 400 MB to 8000 MB.
+images go there and Postgres keeps only the records; the server-wide cap rises from 400 MB to 8000 MB, and with it the
+number of free slots, from 10 accounts to 200 (40 MB each). Records stay capped at 400 MB in Postgres for everyone
+together (`RECORDS_QUOTA_MB`) and 10 MB per account (`OWNER_RECORDS_QUOTA_MB`).
 
 1. In the Cloudflare dashboard, open **R2**, and create a bucket (e.g. `ac-notes-images`). Leave public access off:
    only the server reads it.
@@ -71,3 +73,17 @@ no backup uses (left by an upload that was cut off), if they are more than an ho
 Render's free server sleeps after about 15 minutes without requests, so the first request after that takes up to a
 minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them
 unless they're added to `CLIENT_ORIGIN`.
+
+## How full is the server?
+
+`npm run stats` (in `server/`) prints counts, and never a username, an email, or anything a user wrote: accounts,
+confirmed accounts, slots used out of `FREE_SLOTS` and how many accounts wait for one, locked accounts, campaigns, bytes
+in Postgres, bytes in R2 (from the database; it doesn't call R2), emails sent in the last 24 hours, and the oldest last
+upload among accounts with a slot. To run it against the live database, pass Neon's connection string, and the slot total
+the server uses. That total is worked out from the limits, as on the server, so set `FREE_SLOTS` to what Render has
+(200 with R2 and the default limits; 10 without):
+
+```sh
+cd server
+DATABASE_URL='postgres://…neon.tech/…?sslmode=require' FREE_SLOTS=200 npm run stats
+```

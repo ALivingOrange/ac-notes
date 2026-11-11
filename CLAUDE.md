@@ -175,7 +175,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   backing up; logging in takes the username or the email. A session token (random, sent as a Bearer token, kept in
   localStorage; the server stores its SHA-256) lasts until 90 days unused. Password rules live only in the app
   (`src/lib/accountRules.ts`), since the server never sees the password. Rate limits: 10 wrong passwords per login in
-  15 minutes, 5 emails per account per hour, `EMAILS_PER_DAY` overall. Emails go through a Google Apps Script relay
+  15 minutes, 5 emails per account per hour, `EMAILS_PER_DAY` overall (counted in the `emails_sent` table, times only,
+  so a restart doesn't reset it). `POST /api/accounts` says whether the confirmation went (`emailSent`). Emails go through a Google Apps Script relay
   (`server/email-relay/Code.gs`, `server/src/mailer.ts`), since Render's free plan blocks SMTP. Without a relay they
   print to the console, and with `NODE_ENV=production` the server refuses to start, so reset links never reach its logs.
 - **Recovery code**: 160 random bits in Crockford base32, shown as 8 groups of 4 (`src/lib/recoveryCode.ts`). Shown once,
@@ -197,8 +198,15 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   upload objects → transaction → delete the replaced ones (on failure, delete the new ones). Deletes note the objects
   under the owner's lock and remove them after commit. Failed object deletes are logged; `sweepOrphans` (on start)
   removes objects no row names that are over an hour old. Rows with `bytes` still read; they move on the next PUT.
-- Tables (`server/src/migrate.ts`): owners, campaigns, notes, maps, pins, images. Columns mirror the data model plus
-  `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
+- **Free slots**: only `FREE_SLOTS` accounts get online storage (default `TOTAL_QUOTA_MB / OWNER_QUOTA_MB` rounded down,
+  at least 1: 10, or 200 with R2), so every slot's quota exists. `owners.storage_granted_at` (null = waiting; visible to
+  the server) is set by `grantFreeSlots` (`server/src/db.ts`, under a server-wide advisory lock): confirmed accounts,
+  longest-confirmed first, while slots are free. It runs on start, after an email is confirmed (link or reset), after an
+  account is deleted, and when a waiting account is loaded or tries to back up; no timer (the server sleeps), and no
+  holding a slot for an absent account. A waiting account's PUT is 403; listing, restoring, and deleting still work.
+  Locked and `none` accounts keep their slot; deleting the account frees it. `account.storageGranted` says which.
+- Tables (`server/src/migrate.ts`): owners, campaigns (with `size_bytes`, `record_bytes`, `postgres_bytes`), notes,
+  maps, pins, images, and `emails_sent`. Columns mirror the data model plus `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
   owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
   transaction under an advisory lock, run on startup; the server won't start on a database newer than it knows. Migration 1
@@ -206,9 +214,12 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   hold a hash of each), destroy nothing (tested), the previous server and cached apps must keep working, never touch
   encrypted values, forward only.
 - Every query is scoped to the caller's owner; another owner's campaign is 404, never revealed.
-- Quotas: 100 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), counting bytes as stored (`storedBytes`), not the zip, and checked under a per-owner advisory lock; at most
-  60 new accounts per hour, one global in-memory sliding window (not per IP).
-- API: `GET /api/health`; `POST /api/accounts`; `POST /api/sessions/salt`, `POST /api/sessions`,
+- Quotas: 40 MB per owner (413) and 400 MB for the server (8000 MB with R2) (507), counting bytes as stored (`storedBytes`), not the zip, and checked under a per-owner advisory lock.
+  Records (everything but images) always live in Postgres, so they have their own caps: 10 MB per owner (413, "too much
+  text") and 400 MB kept in Postgres for the server (507; records plus images not in R2). At most
+  60 new accounts per hour, one global in-memory sliding window (not per IP). `npm run stats` (in `server/`) prints
+  counts only (accounts, slots, bytes, emails), never names or user content.
+- API: `GET /api/health`; `GET /api/status` (no session: `{ slotsLeft, quotaBytes }`, for the sign-up form); `POST /api/accounts`; `POST /api/sessions/salt`, `POST /api/sessions`,
   `DELETE /api/sessions/current`; `GET|DELETE /api/accounts/me`; `POST /api/accounts/me/` + `password`, `data-key`,
   `recovery-key`, `recover`, `recovery-code`, `verification`; `POST /api/email-verifications`; `POST /api/password-resets`
   and its `/recovery-key` and `/complete`; `GET /api/campaigns`; `GET|PUT|DELETE /api/campaigns/:id`. `/me`,
@@ -221,7 +232,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   read, since the largest upload peaks near Render's 512 MB). Request transactions set time limits with `SET LOCAL`
   (`inRequestTransaction`), not connection settings, which Neon's pooled connections refuse; migrations don't use them.
   Image bytes are read from Postgres 1 MB at a time (`readImageBytes`), never with a plain `SELECT bytes`.
-- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `EMAIL_RELAY_URL` and `EMAIL_RELAY_SECRET` (needed in production), optional `APP_URL`, `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `SIGNUPS_PER_HOUR`, `EMAILS_PER_DAY`,
+- Env: server `PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `EMAIL_RELAY_URL` and `EMAIL_RELAY_SECRET` (needed in production), optional `APP_URL`, `OWNER_QUOTA_MB`, `TOTAL_QUOTA_MB`, `OWNER_RECORDS_QUOTA_MB`, `RECORDS_QUOTA_MB`, `FREE_SLOTS`, `SIGNUPS_PER_HOUR`, `EMAILS_PER_DAY`,
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).

@@ -46,7 +46,7 @@ function readPositive(env: Record<string, string | undefined>, name: string, fal
 }
 
 /** The R2 settings if all of them are set, undefined if none are. */
-function readR2(env: Record<string, string | undefined>): R2Config | undefined {
+export function readR2(env: Record<string, string | undefined>): R2Config | undefined {
   const missing = R2_SETTINGS.filter((name) => !env[name]?.trim());
   if (missing.length === R2_SETTINGS.length) return undefined;
   if (missing.length > 0) {
@@ -58,6 +58,27 @@ function readR2(env: Record<string, string | undefined>): R2Config | undefined {
     accessKeyId: value('R2_ACCESS_KEY_ID'),
     secretAccessKey: value('R2_SECRET_ACCESS_KEY'),
     bucket: value('R2_BUCKET'),
+  };
+}
+
+/** The limits, from their optional settings. `r2` says whether images go to R2, which raises the server-wide cap. */
+export function readLimits(env: Record<string, string | undefined>, r2: boolean): Limits {
+  const defaultTotalBytes = r2 ? R2_TOTAL_QUOTA_BYTES : DEFAULT_LIMITS.totalQuotaBytes;
+  const ownerQuotaBytes = readPositive(env, 'OWNER_QUOTA_MB', DEFAULT_LIMITS.ownerQuotaBytes / MB) * MB;
+  const totalQuotaBytes = readPositive(env, 'TOTAL_QUOTA_MB', defaultTotalBytes / MB) * MB;
+  // By default, only as many slots as the server has room for at the full quota each (but at least one, so a
+  // small test server still backs up; its server-wide cap still holds).
+  const defaultSlots = Math.max(1, Math.floor(totalQuotaBytes / ownerQuotaBytes));
+  return {
+    ownerQuotaBytes,
+    totalQuotaBytes,
+    ownerRecordsQuotaBytes:
+      readPositive(env, 'OWNER_RECORDS_QUOTA_MB', DEFAULT_LIMITS.ownerRecordsQuotaBytes / MB) * MB,
+    recordsQuotaBytes: readPositive(env, 'RECORDS_QUOTA_MB', DEFAULT_LIMITS.recordsQuotaBytes / MB) * MB,
+    signupsPerHour: readPositive(env, 'SIGNUPS_PER_HOUR', DEFAULT_LIMITS.signupsPerHour, true),
+    emailsPerDay: readPositive(env, 'EMAILS_PER_DAY', DEFAULT_LIMITS.emailsPerDay, true),
+    freeSlots: readPositive(env, 'FREE_SLOTS', defaultSlots, true),
+    transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce,
   };
 }
 
@@ -87,14 +108,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   }
 
   const r2 = readR2(env);
-  const defaultTotalBytes = r2 ? R2_TOTAL_QUOTA_BYTES : DEFAULT_LIMITS.totalQuotaBytes;
-  const limits: Limits = {
-    ownerQuotaBytes: readPositive(env, 'OWNER_QUOTA_MB', DEFAULT_LIMITS.ownerQuotaBytes / MB) * MB,
-    totalQuotaBytes: readPositive(env, 'TOTAL_QUOTA_MB', defaultTotalBytes / MB) * MB,
-    signupsPerHour: readPositive(env, 'SIGNUPS_PER_HOUR', DEFAULT_LIMITS.signupsPerHour, true),
-    emailsPerDay: readPositive(env, 'EMAILS_PER_DAY', DEFAULT_LIMITS.emailsPerDay, true),
-    transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce,
-  };
+  const limits = readLimits(env, r2 !== undefined);
 
   const config: Config = { port, databaseUrl: env.DATABASE_URL?.trim() ?? '', clientOrigins, appUrl, email, limits };
   if (r2) config.r2 = r2;

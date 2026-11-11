@@ -61,14 +61,41 @@ describe('readConfig', () => {
   });
 
   it('reads optional limits', () => {
-    const config = readConfig({ ...valid, OWNER_QUOTA_MB: '20', TOTAL_QUOTA_MB: '0.5', SIGNUPS_PER_HOUR: '5', EMAILS_PER_DAY: '50' });
+    const config = readConfig({
+      ...valid,
+      OWNER_QUOTA_MB: '20',
+      TOTAL_QUOTA_MB: '0.5',
+      OWNER_RECORDS_QUOTA_MB: '2.5',
+      RECORDS_QUOTA_MB: '300',
+      SIGNUPS_PER_HOUR: '5',
+      EMAILS_PER_DAY: '50',
+      FREE_SLOTS: '7',
+    });
     expect(config.limits).toEqual({
       ownerQuotaBytes: 20 * MB,
       totalQuotaBytes: 0.5 * MB,
+      ownerRecordsQuotaBytes: 2.5 * MB,
+      recordsQuotaBytes: 300 * MB,
       signupsPerHour: 5,
       emailsPerDay: 50,
+      freeSlots: 7,
       transfersAtOnce: DEFAULT_LIMITS.transfersAtOnce,
     });
+  });
+
+  it('gives each account 40 MB, and as many slots as the server has room for', () => {
+    expect(DEFAULT_LIMITS).toMatchObject({
+      ownerQuotaBytes: 40 * MB,
+      totalQuotaBytes: 400 * MB,
+      ownerRecordsQuotaBytes: 10 * MB,
+      recordsQuotaBytes: 400 * MB,
+      freeSlots: 10,
+    });
+    expect(readConfig(valid).limits.freeSlots).toBe(10);
+    expect(readConfig({ ...valid, OWNER_QUOTA_MB: '30' }).limits.freeSlots).toBe(13); // 400 / 30, rounded down
+    expect(readConfig({ ...valid, TOTAL_QUOTA_MB: '1000', OWNER_QUOTA_MB: '100' }).limits.freeSlots).toBe(10);
+    // Never none, so a small test server still backs up.
+    expect(readConfig({ ...valid, TOTAL_QUOTA_MB: '10' }).limits.freeSlots).toBe(1);
   });
 
   it('reads the R2 settings, which raise the server-wide cap', () => {
@@ -81,6 +108,10 @@ describe('readConfig', () => {
     const config = readConfig({ ...valid, ...r2 });
     expect(config.r2).toEqual({ accountId: 'acct', accessKeyId: 'AKID', secretAccessKey: 'secret', bucket: 'ac-notes-images' });
     expect(config.limits.totalQuotaBytes).toBe(R2_TOTAL_QUOTA_BYTES);
+    // Records stay in Postgres, so their cap doesn't grow with R2.
+    expect(config.limits.recordsQuotaBytes).toBe(400 * MB);
+    expect(config.limits.freeSlots).toBe(200);
+    expect(readConfig({ ...valid, ...r2, FREE_SLOTS: '250' }).limits.freeSlots).toBe(250);
     expect(readConfig({ ...valid, ...r2, TOTAL_QUOTA_MB: '50' }).limits.totalQuotaBytes).toBe(50 * MB);
     expect(readConfig(valid)).not.toHaveProperty('r2');
   });
@@ -97,6 +128,12 @@ describe('readConfig', () => {
     expect(() => readConfig({ ...valid, TOTAL_QUOTA_MB: 'lots' })).toThrow('TOTAL_QUOTA_MB');
     expect(() => readConfig({ ...valid, SIGNUPS_PER_HOUR: '2.5' })).toThrow(
       'SIGNUPS_PER_HOUR must be a positive whole number',
+    );
+    expect(() => readConfig({ ...valid, FREE_SLOTS: '0' })).toThrow('FREE_SLOTS must be a positive whole number');
+    expect(() => readConfig({ ...valid, FREE_SLOTS: '1.5' })).toThrow('FREE_SLOTS must be a positive whole number');
+    expect(() => readConfig({ ...valid, RECORDS_QUOTA_MB: 'none' })).toThrow('RECORDS_QUOTA_MB must be a positive number');
+    expect(() => readConfig({ ...valid, OWNER_RECORDS_QUOTA_MB: '-5' })).toThrow(
+      'OWNER_RECORDS_QUOTA_MB must be a positive number',
     );
   });
 });

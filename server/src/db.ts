@@ -47,6 +47,14 @@ export interface StorageLimits {
   ownerQuotaBytes: number;
   /** Most bytes all backups on the server may take up together. */
   totalQuotaBytes: number;
+  /**
+   * Most bytes of records (notes, maps, pins, and the campaign, without the
+   * images) one owner's backups may take up together. Records always go to
+   * Postgres, which is much smaller than R2.
+   */
+  ownerRecordsQuotaBytes: number;
+  /** Most bytes all backups may keep in Postgres together: the records, and images that aren't in R2. */
+  recordsQuotaBytes: number;
 }
 
 /** Thrown when a backup has records that already belong to another of the owner's campaigns. */
@@ -101,11 +109,16 @@ export class WrongRecoveryCodeError extends Error {
   }
 }
 
-/** Thrown when a backup would take the owner past their quota. */
+/** Thrown when a backup would take the owner past their quota, of everything or of records alone. */
 export class QuotaExceededError extends Error {
   name = 'QuotaExceededError';
-  constructor(quotaBytes: number) {
-    super(`Your online backups are full (${formatBytes(quotaBytes)}). Delete some backups to make room.`);
+  constructor(quotaBytes: number, of: 'all' | 'records' = 'all') {
+    super(
+      of === 'all'
+        ? `Your online backups are full (${formatBytes(quotaBytes)}). Delete some backups to make room.`
+        : `Your online backups have too much text (${formatBytes(quotaBytes)}, not counting map images). ` +
+            'Delete some backups or notes to make room.',
+    );
   }
 }
 
@@ -307,6 +320,8 @@ export interface Account {
   backupState: BackupState;
   /** When locked backups will be deleted (ISO 8601). */
   backupsDeleteAt: string | null;
+  /** Whether the account has one of the free slots of online storage (see grantFreeSlots). */
+  storageGranted: boolean;
 }
 
 export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Account | undefined> {
@@ -319,8 +334,10 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
     campaign_count: number;
     wrapped_data_key: string | null;
     backups_delete_at: Date | null;
+    storage_granted_at: Date | null;
   }>(
     `SELECT o.username, o.email, o.email_verified_at, o.created_at, o.wrapped_data_key, o.backups_delete_at,
+            o.storage_granted_at,
             coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes, count(c.id)::int AS campaign_count
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
@@ -339,6 +356,7 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
       wrappedDataKey: row.wrapped_data_key,
       backupState: backupState(row),
       backupsDeleteAt: row.backups_delete_at?.toISOString() ?? null,
+      storageGranted: row.storage_granted_at !== null,
     }
   );
 }
@@ -571,6 +589,58 @@ export async function purgeDueBackups(pool: pg.Pool, store?: ImageStore, ownerId
 }
 
 // ---------------------------------------------------------------------------
+// Free slots of online storage
+//
+// A fixed number of accounts (FREE_SLOTS) get online storage, so every one of
+// them can really use its quota. The others wait without storage. A slot is
+// given as soon as there is one and a confirmed account waiting, rather than
+// on a timer (the free server sleeps) or by holding it for whoever is first in
+// line (an account that never comes back would hold up everyone behind it).
+// An account keeps its slot until it is deleted.
+// ---------------------------------------------------------------------------
+
+/** Key of the advisory lock taken while giving slots, so two requests can't both give the last one. */
+const SLOT_LOCK = 4800_2027;
+
+/**
+ * Gives free slots to waiting accounts with a confirmed email, those confirmed
+ * longest ago first, until no slot or no such account is left. Run wherever
+ * the answer may change: on start, when an email is confirmed, and when an
+ * account is deleted. Returns how many it gave.
+ */
+export async function grantFreeSlots(pool: pg.Pool, freeSlots: number): Promise<number> {
+  return inRequestTransaction(pool, async (client) => {
+    // Taken before the count below, so the count sees every slot given by a request that held the lock earlier.
+    await client.query('SELECT pg_advisory_xact_lock($1)', [SLOT_LOCK]);
+    const result = await client.query(
+      `UPDATE owners SET storage_granted_at = now()
+       WHERE id IN (
+         SELECT id FROM owners
+         WHERE storage_granted_at IS NULL AND email_verified_at IS NOT NULL
+         ORDER BY email_verified_at, id
+         LIMIT greatest(0, $1 - (SELECT count(*) FROM owners WHERE storage_granted_at IS NOT NULL))
+       )`,
+      [freeSlots],
+    );
+    return result.rowCount ?? 0;
+  });
+}
+
+/** How many free slots no account has, never fewer than none (FREE_SLOTS may have been lowered). */
+export async function countSlotsLeft(pool: pg.Pool, freeSlots: number): Promise<number> {
+  const result = await pool.query<{ used: number }>(
+    'SELECT count(*)::int AS used FROM owners WHERE storage_granted_at IS NOT NULL',
+  );
+  return Math.max(0, freeSlots - (result.rows[0]?.used ?? 0));
+}
+
+/** Whether the account has a slot. */
+export async function hasStorage(pool: pg.Pool, ownerId: string): Promise<boolean> {
+  const result = await pool.query('SELECT 1 FROM owners WHERE id = $1 AND storage_granted_at IS NOT NULL', [ownerId]);
+  return result.rowCount === 1;
+}
+
+// ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
 
@@ -594,6 +664,8 @@ export interface Session {
   emailVerified: boolean;
   /** When the account's backups will be deleted, if they will. */
   backupsDeleteAt: Date | null;
+  /** Whether the account has a free slot of online storage. */
+  storageGranted: boolean;
 }
 
 /** The session a token belongs to, unless it ran out. Using it counts as using it (it lasts longer). */
@@ -602,11 +674,12 @@ export async function findSession(pool: pg.Pool, token: string): Promise<Session
     owner_id: string;
     email_verified_at: Date | null;
     backups_delete_at: Date | null;
+    storage_granted_at: Date | null;
   }>(
     `UPDATE sessions s SET last_used_at = now()
      FROM owners o
      WHERE s.token_hash = $1 AND o.id = s.owner_id AND s.last_used_at >= now() - interval '${SESSION_IDLE_DAYS} days'
-     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at`,
+     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at, o.storage_granted_at`,
     [hashToken(token)],
   );
   const [row] = result.rows;
@@ -615,6 +688,7 @@ export async function findSession(pool: pg.Pool, token: string): Promise<Session
       ownerId: row.owner_id,
       emailVerified: row.email_verified_at !== null,
       backupsDeleteAt: row.backups_delete_at,
+      storageGranted: row.storage_granted_at !== null,
     }
   );
 }
@@ -662,6 +736,27 @@ export async function countRecentEmails(pool: pg.Pool, ownerId: string): Promise
     [ownerId],
   );
   return result.rows[0]?.count ?? 0;
+}
+
+/** Key of the advisory lock taken while counting emails, so two requests can't both send the last one. */
+const EMAIL_LOCK = 4800_2028;
+
+/**
+ * Counts an email the server is about to send, unless `perDay` were already
+ * sent in the day before `now`; returns whether it may be sent. Kept in the
+ * database, not in memory, since the free server restarts often and the
+ * relay's daily limit doesn't. Counted before sending, so an email that then
+ * fails still counts, as it may have reached the relay.
+ */
+export async function tryRecordEmail(pool: pg.Pool, now: Date, perDay: number): Promise<boolean> {
+  return inRequestTransaction(pool, async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [EMAIL_LOCK]);
+    await client.query("DELETE FROM emails_sent WHERE sent_at <= $1::timestamptz - interval '1 day'", [now]);
+    const result = await client.query<{ count: number }>('SELECT count(*)::int AS count FROM emails_sent');
+    if ((result.rows[0]?.count ?? 0) >= perDay) return false;
+    await client.query('INSERT INTO emails_sent (sent_at) VALUES ($1)', [now]);
+    return true;
+  });
 }
 
 /** The account a link's token is for, without using it up. Undefined if it is unknown, expired, or for another purpose. */
@@ -1019,27 +1114,52 @@ async function requireUnlocked(client: pg.PoolClient, ownerId: string, needsKey 
   if (needsKey && !row?.wrapped_data_key) throw new KeyStateError();
 }
 
+/** How much room a backup takes, in bytes (see the campaigns table). */
+interface BackupSize {
+  /** Everything, as storedBytes counts it. */
+  size: number;
+  /** The records alone, without the images. */
+  records: number;
+  /** What is kept in Postgres: the records, and the images unless they go to the image store. */
+  postgres: number;
+}
+
 /**
  * Throws a QuotaExceededError or a ServerFullError unless there is room for a
- * backup of `sizeBytes`, not counting the copy of the campaign it replaces.
+ * backup of `size`, not counting the copy of the campaign it replaces.
  */
 async function checkRoom(
   db: pg.Pool | pg.PoolClient,
   ownerId: string,
   campaignId: string,
-  sizeBytes: number,
+  size: BackupSize,
   limits: StorageLimits,
 ): Promise<void> {
-  const usage = await db.query<{ owner_bytes: number; total_bytes: number }>(
+  const usage = await db.query<{
+    owner_bytes: number;
+    owner_record_bytes: number;
+    total_bytes: number;
+    postgres_bytes: number;
+  }>(
     `SELECT coalesce(sum(size_bytes) FILTER (WHERE owner_id = $1), 0)::double precision AS owner_bytes,
-            coalesce(sum(size_bytes), 0)::double precision AS total_bytes
+            coalesce(sum(record_bytes) FILTER (WHERE owner_id = $1), 0)::double precision AS owner_record_bytes,
+            coalesce(sum(size_bytes), 0)::double precision AS total_bytes,
+            coalesce(sum(postgres_bytes), 0)::double precision AS postgres_bytes
      FROM campaigns
      WHERE NOT (owner_id = $1 AND id = $2)`,
     [ownerId, campaignId],
   );
-  const { owner_bytes: ownerBytes = 0, total_bytes: totalBytes = 0 } = usage.rows[0] ?? {};
-  if (ownerBytes + sizeBytes > limits.ownerQuotaBytes) throw new QuotaExceededError(limits.ownerQuotaBytes);
-  if (totalBytes + sizeBytes > limits.totalQuotaBytes) throw new ServerFullError();
+  const [row] = usage.rows;
+  const ownerBytes = row?.owner_bytes ?? 0;
+  const ownerRecordBytes = row?.owner_record_bytes ?? 0;
+  const totalBytes = row?.total_bytes ?? 0;
+  const postgresBytes = row?.postgres_bytes ?? 0;
+  if (ownerBytes + size.size > limits.ownerQuotaBytes) throw new QuotaExceededError(limits.ownerQuotaBytes);
+  if (ownerRecordBytes + size.records > limits.ownerRecordsQuotaBytes) {
+    throw new QuotaExceededError(limits.ownerRecordsQuotaBytes, 'records');
+  }
+  if (totalBytes + size.size > limits.totalQuotaBytes) throw new ServerFullError();
+  if (postgresBytes + size.postgres > limits.recordsQuotaBytes) throw new ServerFullError();
 }
 
 /** The store objects named by the image rows that match `where` (in the images table's columns). */
@@ -1092,12 +1212,18 @@ export async function saveCampaignBackup(
     objectKey: store ? imageObjectKey(ownerId, campaign.id, uploadId, image.id) : null,
   }));
   const newKeys = images.flatMap(({ objectKey }) => (objectKey === null ? [] : [objectKey]));
+  const imageBytes = backup.images.reduce((total, image) => total + image.bytes.byteLength, 0);
+  const size: BackupSize = {
+    size: sizeBytes,
+    records: sizeBytes - imageBytes,
+    postgres: store ? sizeBytes - imageBytes : sizeBytes,
+  };
 
   let replacedKeys: string[];
   try {
     if (store) {
       // Checked again in the transaction; this only saves uploading images that won't fit.
-      await checkRoom(pool, ownerId, campaign.id, sizeBytes, limits);
+      await checkRoom(pool, ownerId, campaign.id, size, limits);
       await forEachLimited(images, async ({ image, objectKey }) => {
         if (objectKey !== null) await store.put(objectKey, image.bytes, image.type);
       });
@@ -1108,7 +1234,7 @@ export async function saveCampaignBackup(
       // under the database's real limit for that.)
       await lockOwner(client, ownerId);
       await requireUnlocked(client, ownerId, true);
-      await checkRoom(client, ownerId, campaign.id, sizeBytes, limits);
+      await checkRoom(client, ownerId, campaign.id, size, limits);
 
       // The objects of the copy being replaced, to delete once this commits.
       const oldKeys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, campaign.id]);
@@ -1118,8 +1244,8 @@ export async function saveCampaignBackup(
 
       await client.query(
         `INSERT INTO campaigns (owner_id, id, name, favorite_note_ids, recent_note_ids, active_session_id,
-                                exported_at, size_bytes, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())`,
+                                exported_at, size_bytes, record_bytes, postgres_bytes, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())`,
         [
           ownerId,
           campaign.id,
@@ -1128,7 +1254,9 @@ export async function saveCampaignBackup(
           campaign.recentNoteIds,
           campaign.activeSessionId ?? null,
           parseDate(backup.exportedAt),
-          sizeBytes,
+          size.size,
+          size.records,
+          size.postgres,
         ],
       );
       await insertRows(
@@ -1214,6 +1342,75 @@ export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string,
   if (objectKeys === undefined) return false;
   if (store) await deleteQuietly(store, objectKeys);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Numbers for the owner (npm run stats)
+// ---------------------------------------------------------------------------
+
+/** Counts only: nothing here names an account or holds what anyone wrote. */
+export interface ServerStats {
+  accounts: number;
+  confirmedAccounts: number;
+  /** Accounts with a free slot. */
+  slotsUsed: number;
+  /** Confirmed accounts waiting for a slot. */
+  waitingAccounts: number;
+  lockedAccounts: number;
+  campaigns: number;
+  /** Bytes backups keep in Postgres (see the campaigns table). */
+  postgresBytes: number;
+  /** Bytes of images backups keep in the image store (R2). */
+  imageStoreBytes: number;
+  /** Emails sent in the day before `now`. */
+  emailsLastDay: number;
+  /** The longest time since an account with a slot backed up (or was made, if it never has). */
+  oldestLastUsedAt: Date | null;
+}
+
+export async function getServerStats(pool: pg.Pool, now = new Date()): Promise<ServerStats> {
+  const result = await pool.query<{
+    accounts: number;
+    confirmed_accounts: number;
+    slots_used: number;
+    waiting_accounts: number;
+    locked_accounts: number;
+    oldest_last_used_at: Date | null;
+    campaigns: number;
+    postgres_bytes: number;
+    image_store_bytes: number;
+    emails_last_day: number;
+  }>(
+    `SELECT o.*, c.*,
+            (SELECT count(*) FROM emails_sent WHERE sent_at > $1::timestamptz - interval '1 day')::int AS emails_last_day
+     FROM (SELECT count(*)::int AS accounts,
+                  count(*) FILTER (WHERE email_verified_at IS NOT NULL)::int AS confirmed_accounts,
+                  count(*) FILTER (WHERE storage_granted_at IS NOT NULL)::int AS slots_used,
+                  count(*) FILTER (WHERE storage_granted_at IS NULL AND email_verified_at IS NOT NULL)::int
+                    AS waiting_accounts,
+                  count(*) FILTER (WHERE backups_delete_at IS NOT NULL)::int AS locked_accounts,
+                  min(last_used_at) FILTER (WHERE storage_granted_at IS NOT NULL) AS oldest_last_used_at
+           FROM owners) o,
+          (SELECT count(*)::int AS campaigns,
+                  coalesce(sum(postgres_bytes), 0)::double precision AS postgres_bytes,
+                  coalesce(sum(size_bytes - postgres_bytes), 0)::double precision AS image_store_bytes
+           FROM campaigns) c`,
+    [now],
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error('The stats query returned no row.');
+  return {
+    accounts: row.accounts,
+    confirmedAccounts: row.confirmed_accounts,
+    slotsUsed: row.slots_used,
+    waitingAccounts: row.waiting_accounts,
+    lockedAccounts: row.locked_accounts,
+    campaigns: row.campaigns,
+    postgresBytes: row.postgres_bytes,
+    imageStoreBytes: row.image_store_bytes,
+    emailsLastDay: row.emails_last_day,
+    oldestLastUsedAt: row.oldest_last_used_at,
+  };
 }
 
 // ---------------------------------------------------------------------------

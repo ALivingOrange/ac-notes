@@ -126,8 +126,9 @@ describe('signing up', () => {
   it('makes an account, logs it in, and emails a confirmation link', async () => {
     const response = await signUp(' Volo ', ' volo@example.com ');
     expect(response.status).toBe(201);
-    const body = (await response.json()) as { token: string; account: unknown };
+    const body = (await response.json()) as { token: string; account: unknown; emailSent: boolean };
     expect(body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(body.emailSent).toBe(true);
     expect(body.account).toEqual({
       username: 'Volo',
       email: 'volo@example.com',
@@ -139,6 +140,8 @@ describe('signing up', () => {
       wrappedDataKey: WRAPPED_DATA_KEY,
       backupState: 'ready',
       backupsDeleteAt: null,
+      // Until the email is confirmed.
+      storageGranted: false,
     });
     expect((await requestWith(body.token, '/api/accounts/me')).status).toBe(200);
 
@@ -238,6 +241,7 @@ describe('signing up', () => {
     const broken = makeApp(undefined, undefined, { send: () => Promise.reject(new Error('the relay is down')) });
     const response = await signUp('Volo', 'volo@example.com', broken);
     expect(response.status).toBe(201);
+    expect(await response.clone().json()).toMatchObject({ emailSent: false });
 
     const token = await tokenOf(response);
     const resend = await requestWith(token, '/api/accounts/me/verification', { method: 'POST' }, broken);

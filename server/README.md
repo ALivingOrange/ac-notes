@@ -22,6 +22,7 @@ How to run it locally, the environment variables, and how it's deployed are in [
 | `src/imageStore.ts` | Where images go when R2 is set up: the R2 store (S3 API, signed with `aws4fetch`), and an in-memory one for tests. |
 | `src/migrate.ts` | The tables, as numbered migrations. Safe to run again; runs on every start. |
 | `src/backupFormat.ts` | Reads, checks, and writes the backup zip, compatibly with the app's `src/db/backup.ts`, and checks that its text is encrypted. |
+| `scripts/stats.ts` | `npm run stats`: how full the server is, as counts only (see docs/deployment.md). |
 | `test/` | Vitest tests. `api.test.ts` runs against a real Postgres (`TEST_DATABASE_URL`). |
 
 ## Accounts
@@ -38,9 +39,17 @@ and change that account's backups, and nobody else's.
   reset links, which last an hour).
 - Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another account's
   campaign is simply "not found".
-- Anyone can sign up, so the server limits how much they can store, counted unzipped: 100 MB per account, 400 MB for the whole
-  server (under Neon's free 0.5 GB; 8000 MB with images in R2), 60 new accounts per hour for everyone together, and 90
-  emails per day. See `.env.example` to change them.
+- Anyone can sign up, so the server limits how much they can store, counted unzipped: 40 MB per account, 400 MB for the whole
+  server (under Neon's free 0.5 GB; 8000 MB with images in R2). Records (everything but images) always go to Postgres, so
+  they are also capped at 10 MB per account and 400 MB kept in Postgres in all. It also allows 60 new accounts per hour for
+  everyone together, and 90 emails per day (counted in `emails_sent`, so a restart doesn't reset it). See `.env.example`
+  to change them.
+- Only `FREE_SLOTS` accounts get online storage: by default as many as the server-wide cap holds at the full quota each
+  (10, or 200 with R2). `owners.storage_granted_at` says when an account got its slot; until then it waits, and may log in,
+  list, restore, and delete, but not back up. `grantFreeSlots` (in `db.ts`, under a server-wide advisory lock) gives free
+  slots to confirmed accounts, those confirmed longest ago first. It runs on start, after an email is confirmed (by its link
+  or a password reset), after an account is deleted, and when a waiting account is loaded or tries to back up. Locked and
+  `none` accounts keep their slot; only deleting the account frees it.
 
 ## End-to-end encryption
 
@@ -56,7 +65,7 @@ is in the app (`src/lib/encryption.ts`, `src/db/backupEncryption.ts`, Web Crypto
   (link fields too); map titles; pin labels and web links; and image bytes. Text is stored as `e1:` + base64; an
   image is stored as its encrypted bytes. Each value is encrypted for its place (say, the body of note `<id>`), so
   swapping ciphertexts between rows or columns makes the restore fail instead of mixing data up.
-- Still readable here: the username and email, ids, timestamps, templates, field names, pin positions and the notes or maps pins point to,
+- Still readable here: the username and email, whether and when an account got a free slot, ids, timestamps, templates, field names, pin positions and the notes or maps pins point to,
   favorite/recent/active-session ids, image types, sizes, and counts. The tables and the zip format are the same as
   before encryption; only those values became ciphertext.
 - **A PUT with plain text is refused (400).** `checkEncrypted` (in `backupFormat.ts`) checks that every value the
@@ -89,12 +98,13 @@ Errors are JSON: `{ "error": "<message for the user>" }`. "Session" below means 
 | Method | Path | Session | Request | Response |
 |---|---|---|---|---|
 | GET | `/api/health` | | | `{ "ok": true }` |
-| POST | `/api/accounts` | | `{ username, email, <password>, <new key> }` | 201 `{ token, account }`, and emails a confirmation link. 400 if malformed, 409 if the username or email is taken, 429 past the hourly limit |
+| GET | `/api/status` | | | `{ slotsLeft, quotaBytes }`: free slots no account has yet (never below 0), and each account's quota in bytes |
+| POST | `/api/accounts` | | `{ username, email, <password>, <new key> }` | 201 `{ token, account, emailSent }`, and emails a confirmation link (`emailSent` says whether it went). 400 if malformed, 409 if the username or email is taken, 429 past the hourly limit |
 | POST | `/api/sessions/salt` | | `{ login }` | `{ kdfSalt, kdfIterations }`, made up for a login with no account |
 | POST | `/api/sessions` | | `{ login, loginSecret }` | `{ token, account }`. 401 if wrong, 429 after 10 wrong tries in 15 minutes |
 | DELETE | `/api/sessions/current` | ✓ | | 204: logs out |
-| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt }` |
-| DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups. 403 if wrong, 423 if locked |
+| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted }` |
+| DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups, and gives its slot to the account that has waited longest. 403 if wrong, 423 if locked |
 | POST | `/api/accounts/me/password` | ✓ | `{ currentLoginSecret, <password>, wrappedDataKey }` (no key if the account has none) | 204: logs out other browsers. 403 if wrong, 409 if the key doesn't match the account's state |
 | POST | `/api/accounts/me/data-key` | ✓ | `{ loginSecret, <new key> }` | 204. 403 if wrong, 409 unless the state is `none` |
 | POST | `/api/accounts/me/recovery-key` | ✓ | `{ recoveryProof }` | `{ recoveryWrappedDataKey }`. 403 if wrong |
@@ -119,11 +129,11 @@ A PUT replaces everything the account stored for that campaign, in one transacti
 - **400** if two images in it name the same file
 - **413** if it is larger than 50 MB, unzips to more than 100 MB, has more than 1000 images or 40,000 notes, maps, and pins,
   has a `campaign.json` that unzips to more than 8 MB,
-  or would take the account past its quota
-- **403** if the email isn't confirmed
+  or would take the account past its quota, or its records (without images) past theirs
+- **403** if the email isn't confirmed, or the account is waiting for a free slot
 - **423** if the backups are locked (see "Backup states")
 - **429** if the account is busy with another change, or the server with another upload or restore (restores too)
-- **507** if it would take the whole server past its storage cap
+- **507** if it would take the whole server past its storage cap, or what it keeps in Postgres past that cap
 
 ## Database migrations
 

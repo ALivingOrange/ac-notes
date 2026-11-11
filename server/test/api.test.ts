@@ -370,7 +370,7 @@ describe('storage quotas', () => {
 
   it('say how big the quota is', () => {
     expect(new QuotaExceededError(DEFAULT_LIMITS.ownerQuotaBytes).message).toBe(
-      'Your online backups are full (100 MB). Delete some backups to make room.',
+      'Your online backups are full (40 MB). Delete some backups to make room.',
     );
   });
 
@@ -533,7 +533,7 @@ describe('migrations', () => {
    * that migration has not reached `main` yet. A new migration adds its hash here.
    */
   const MIGRATION_HASHES = [
-    '794c79d8e52187dc6c9a466dc93b91a7b14fa727119b278a4f0e5ac3455e80a1',
+    '2392d7eea2d9435cbae64c6008b94f6676f21aa1cabecebcf5544c0d9f0ae208',
   ];
 
   /**
@@ -550,7 +550,7 @@ describe('migrations', () => {
   }
 
   async function dropAllTables() {
-    await pool.query('DROP TABLE IF EXISTS schema_version, owners, sessions, email_tokens, campaigns, notes, maps, pins, images CASCADE');
+    await pool.query('DROP TABLE IF EXISTS schema_version, owners, sessions, email_tokens, campaigns, notes, maps, pins, images, emails_sent CASCADE');
   }
 
   it('are never edited once written', () => {
@@ -595,8 +595,9 @@ describe('migrations', () => {
     );
     await pool.query('INSERT INTO sessions (token_hash, owner_id) VALUES ($1, $2)', [hashToken(token), owner]);
     await pool.query(
-      `INSERT INTO campaigns (owner_id, id, name, favorite_note_ids, recent_note_ids, size_bytes, updated_at)
-       VALUES ($1, $2, $3, '{}', '{}', 100, $4)`,
+      `INSERT INTO campaigns (owner_id, id, name, favorite_note_ids, recent_note_ids, size_bytes, record_bytes,
+                              postgres_bytes, updated_at)
+       VALUES ($1, $2, $3, '{}', '{}', 100, 97, 100, $4)`,
       [owner, campaign, fakeEncrypt('Campaign'), at],
     );
     await pool.query(

@@ -4,7 +4,7 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { ConfigError, readConfig, type Config } from './config.js';
-import { createPool, purgeDueBackups, sweepOrphans } from './db.js';
+import { createPool, grantFreeSlots, purgeDueBackups, sweepOrphans } from './db.js';
 import { createR2Store } from './imageStore.js';
 import { consoleMailer, relayMailer } from './mailer.js';
 import { migrate } from './migrate.js';
@@ -38,6 +38,12 @@ if (imageStore) {
 void purgeDueBackups(pool, imageStore).then(
   (count) => count > 0 && console.log(`Deleted the backups of ${count} accounts, after their wait ran out.`),
   (error: unknown) => console.error('Could not delete backups whose wait ran out:', error),
+);
+
+// Slots that came free while the server was down, or because FREE_SLOTS was raised. Not awaited either.
+void grantFreeSlots(pool, config.limits.freeSlots).then(
+  (count) => count > 0 && console.log(`Gave ${count} waiting accounts a slot of online storage.`),
+  (error: unknown) => console.error('Could not give waiting accounts their slots:', error),
 );
 
 const mailer = config.email ? relayMailer(config.email.relayUrl, config.email.relaySecret) : consoleMailer;

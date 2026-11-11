@@ -1,5 +1,5 @@
 {
-  // Type-checks the server and its tests. `npm run build` uses tsconfig.build.json,
+  // Type-checks the server, its tests, and its scripts. `npm run build` uses tsconfig.build.json,
   // which compiles only src/.
   "compilerOptions": {
     "target": "es2023",
@@ -22,5 +22,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "scripts", "vitest.config.ts"]
 }

@@ -230,7 +230,7 @@ export function useTestApp() {
   beforeAll(() => migrate(pool));
   beforeEach(async () => {
     // Every campaign, record, session, and token belongs to an owner, so this empties every table.
-    await pool.query('TRUNCATE owners CASCADE');
+    await pool.query('TRUNCATE owners, emails_sent CASCADE');
     sent.length = 0;
     // A day later, so earlier tests' accounts and emails don't count towards the rate limits.
     clock.now += 24 * 60 * 60 * 1000;
@@ -263,7 +263,8 @@ export function useTestApp() {
 
   /**
    * Signs up a new account and returns its session token. Its email is
-   * confirmed (through the emailed link) unless `verified` is false.
+   * confirmed (through the emailed link, on `target`, which gives it a slot if
+   * `target` has one free) unless `verified` is false.
    */
   async function newAccount({ verified = true, target = app } = {}): Promise<string> {
     accountCount++;
@@ -273,7 +274,7 @@ export function useTestApp() {
     if (response.status !== 201) throw new Error(`POST /api/accounts answered ${response.status}`);
     const { token } = (await response.json()) as { token: string };
     if (verified) {
-      const confirmed = await postJson('/api/email-verifications', { token: linkToken(email) });
+      const confirmed = await postJson('/api/email-verifications', { token: linkToken(email) }, undefined, 'POST', target);
       if (confirmed.status !== 204) throw new Error(`POST /api/email-verifications answered ${confirmed.status}`);
     }
     return token;

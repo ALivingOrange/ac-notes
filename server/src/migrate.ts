@@ -46,6 +46,9 @@ export const MIGRATIONS: string[] = [
     -- Set by a password reset without the recovery code: the backups are deleted at this time, unless the code turns
     -- up first. Until then nothing can replace or delete them.
     backups_delete_at         timestamptz,
+    -- When the account got one of the free slots of online storage (FREE_SLOTS). Null while it waits for one: it
+    -- may log in and restore, but not back up. See grantFreeSlots in db.ts.
+    storage_granted_at        timestamptz,
     created_at                timestamptz NOT NULL DEFAULT now(),
     last_used_at              timestamptz NOT NULL DEFAULT now(), -- updated on each upload
     CONSTRAINT owners_recovery_both CHECK ((recovery_hash IS NULL) = (recovery_wrapped_data_key IS NULL)),
@@ -84,6 +87,8 @@ export const MIGRATIONS: string[] = [
     active_session_id uuid,                  -- the session note being played, if any
     exported_at       timestamptz,           -- when the app made the backup
     size_bytes        integer NOT NULL,      -- bytes as stored, which quotas count
+    record_bytes      integer NOT NULL,      -- of those, the records (everything but the images)
+    postgres_bytes    integer NOT NULL,      -- of those, what is kept in Postgres (images in R2 aren't)
     updated_at        timestamptz NOT NULL,  -- when it was uploaded
     PRIMARY KEY (owner_id, id)
   );
@@ -150,6 +155,13 @@ export const MIGRATIONS: string[] = [
     FOREIGN KEY (owner_id, campaign_id) REFERENCES campaigns (owner_id, id) ON DELETE CASCADE
   );
   CREATE INDEX images_campaign ON images (owner_id, campaign_id);
+
+  -- One row per email the server sent in the last day or so, to keep under the relay's daily limit across restarts.
+  -- Holds nothing about whom it went to.
+  CREATE TABLE emails_sent (
+    sent_at timestamptz NOT NULL
+  );
+  CREATE INDEX emails_sent_at ON emails_sent (sent_at);
   `,
 ];
 
