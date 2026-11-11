@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { ServerStatus } from '../../db/cloudSync';
+import type { LoginResult, ServerStatus } from '../../db/cloudSync';
 import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
 import { formatBytes } from '../../lib/storage';
 import type { Message } from './MessageText';
@@ -14,7 +14,7 @@ interface LoggedOutFormsProps {
   /** Runs one action at a time (see CampaignPage), showing its result in the Online backup section. */
   run: (action: () => Promise<Message | undefined>) => void;
   /** Called after signing up or logging in, once this browser has the session, with the recovery code if one was made. */
-  onLoggedIn: (recoveryCode: string | undefined) => void;
+  onLoggedIn: (result: LoginResult) => void;
 }
 
 /** A labelled input, one per line. */
@@ -89,21 +89,22 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
     if (mode === 'logIn') {
       run(async () => {
         const { logIn } = await loadCloudSync();
-        const { account, recoveryCode } = await logIn(login, password);
+        const result = await logIn(login, password);
         setPassword('');
-        onLoggedIn(recoveryCode);
-        return { kind: 'info', text: `Logged in as ${account.username}.` };
+        onLoggedIn(result);
+        return { kind: 'info', text: `Logged in as ${result.account.username}.` };
       });
     } else if (mode === 'signUp') {
       run(async () => {
         const { signUp } = await loadCloudSync();
-        const { account, recoveryCode, emailSent } = await signUp({ username, email, password });
+        const result = await signUp({ username, email, password });
+        const { account, emailSent } = result;
         setPassword('');
-        onLoggedIn(recoveryCode);
+        onLoggedIn(result);
         return {
           kind: 'info',
           text: emailSent
-            ? `Welcome, ${account.username}! We emailed a link to ${account.email}. Open it to turn on online backup.`
+            ? `Welcome, ${account.username}! Your account is ready. Follow the steps above to back up.`
             : `Welcome, ${account.username}! Your account is made, but the confirmation email couldn’t be sent right now. Press “Send the email again” in a while.`,
         };
       });

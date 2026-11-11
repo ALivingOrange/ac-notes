@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN_HREF, mapHref, noteHref, parseRoute, REPORT_BUG_HREF, SETTINGS_HREF } from './routes';
+import { CAMPAIGN_HREF, mapHref, noteHref, ONLINE_BACKUP_HREF, parseRoute, REPORT_BUG_HREF, SETTINGS_HREF } from './routes';
 
 describe('routes', () => {
   it('round-trips note and map links', () => {
@@ -11,6 +11,11 @@ describe('routes', () => {
     expect(parseRoute(CAMPAIGN_HREF)).toEqual({ page: 'campaign' });
     expect(parseRoute(SETTINGS_HREF)).toEqual({ page: 'settings' });
     expect(parseRoute(REPORT_BUG_HREF)).toEqual({ page: 'reportBug' });
+  });
+
+  it('parses the link to the Online backup section of the campaign page', () => {
+    expect(parseRoute(ONLINE_BACKUP_HREF)).toStrictEqual({ page: 'campaign', section: 'onlineBackup' });
+    expect(parseRoute(CAMPAIGN_HREF)).toStrictEqual({ page: 'campaign' });
   });
 
   it('parses the links in emails, keeping the token as written', () => {

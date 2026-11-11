@@ -169,6 +169,17 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up
   online") or pulls ("Restore") with a button; nothing syncs in the background. The UI calls it "online backup" and avoids
   jargon (no tokens or env var names); code names (`cloudSync`) stay.
+- The Online backup section comes right after Campaigns on `#/campaign`. `#/campaign/online-backup`
+  (`ONLINE_BACKUP_HREF`) opens the page scrolled to it; the sidebar footer links there, and so does the home page of an
+  empty campaign while logged out ("Already backed up online?"). Both only when the build has a server.
+- Until its email is confirmed, an account is shown as numbered steps (`AccountSetupSteps`), one open at a time: 1 save
+  the recovery code, 2 confirm the email, 3 back up. After that the section is as usual, except that a waiting account
+  (no storage granted) sees the "Free online backup is full" notice with Check again in place of Back up.
+- Before backing up, the section shows the campaign's estimated stored size (`estimateStoredBytes`,
+  `src/lib/backupSize.ts`: the plain records plus what encrypting adds, not encrypted for real) and the account's usage
+  once known. `backupRoom` subtracts the campaign's online copy (best case if the list wasn't fetched); a backup that
+  clearly won't fit disables Back up with the reason, and pressing Back up checks again before uploading.
+  Only the overall quota is checked: the records cap lives in server config, and the account response doesn't give it.
 - **The wire format is the backup zip** above, with what the user wrote encrypted (see "End-to-end encryption").
   Push: `readCampaignBackup` → `encryptBackup` → `backupToZip` → PUT. PUT unpacks it into tables; GET rebuilds a zip,
   which the client reads with `backupFromZip` → `decryptBackup` → `importCampaign` (same confirm-before-replace as

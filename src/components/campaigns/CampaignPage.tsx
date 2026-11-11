@@ -8,12 +8,12 @@ import { downloadFile } from '../../lib/download';
 import { recordError } from '../../lib/errorLog';
 import { plural } from '../../lib/format';
 import type { VaultImportResult } from '../../lib/obsidianImport';
-import { goHome } from '../../lib/routes';
+import { goHome, type CampaignSection } from '../../lib/routes';
 import { formatBytes } from '../../lib/storage';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { confirmImport } from './confirmImport';
 import { CONNECTING, MessageText, type Message } from './MessageText';
-import { OnlineBackupSection } from './OnlineBackupSection';
+import { ONLINE_BACKUP_SECTION_ID, OnlineBackupSection } from './OnlineBackupSection';
 import { VaultImportDialog, type PendingVault } from './VaultImportDialog';
 
 /** Where a message is shown: under the page title, or in the Online backup section it is about. */
@@ -24,6 +24,8 @@ interface CampaignPageProps {
   noteCount: number;
   mapCount: number;
   storage: StorageStatus;
+  /** The section the link named, scrolled to when the page opens. */
+  section?: CampaignSection;
   /** Makes another campaign the open one (or this one again, after it was replaced). */
   onSwitchCampaign: (campaignId: string) => void;
 }
@@ -50,7 +52,7 @@ function describeError(error: unknown): string {
  * Campaign settings: rename, switch to or create another campaign, back up
  * and restore, check storage, and delete. Mount with `key={campaign.id}`.
  */
-export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchCampaign }: CampaignPageProps) {
+export function CampaignPage({ campaign, noteCount, mapCount, storage, section, onSwitchCampaign }: CampaignPageProps) {
   const campaigns = useLiveQuery(listCampaigns, [], []);
   const [name, setName] = useState(campaign.name);
   const [newName, setNewName] = useState('');
@@ -62,6 +64,11 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
 
   // React has no prop for choosing a folder, so the attribute is set directly.
   useEffect(() => folderInputRef.current?.setAttribute('webkitdirectory', ''), []);
+
+  // The page opens again for each link (App keys it by the URL), so this runs once per link.
+  useEffect(() => {
+    if (section === 'onlineBackup') document.getElementById(ONLINE_BACKUP_SECTION_ID)?.scrollIntoView({ block: 'start' });
+  }, [section]);
 
   const autosave = useAutosave(async (value: string) => {
     await renameCampaign(campaign.id, value.trim());
@@ -239,6 +246,15 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
         </p>
       </section>
 
+      <OnlineBackupSection
+        campaign={campaign}
+        busy={busy}
+        message={message?.place === 'cloud' ? message : undefined}
+        run={runCloud}
+        flushEdits={autosave.flush}
+        onRestored={openCampaign}
+      />
+
       <section className="settings-section" aria-labelledby="backup-heading">
         <h2 id="backup-heading">Backup</h2>
         <p>
@@ -291,15 +307,6 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, onSwitchC
         />
         <VaultImportDialog vault={pendingVault} onImport={importVaultResult} onClose={() => setPendingVault(null)} />
       </section>
-
-      <OnlineBackupSection
-        campaign={campaign}
-        busy={busy}
-        message={message?.place === 'cloud' ? message : undefined}
-        run={runCloud}
-        flushEdits={autosave.flush}
-        onRestored={openCampaign}
-      />
 
       <section className="settings-section" aria-labelledby="storage-heading">
         <h2 id="storage-heading">Storage</h2>

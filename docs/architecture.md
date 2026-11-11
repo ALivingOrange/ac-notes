@@ -254,7 +254,12 @@ an emailed link before backing up.
   `owners.storage_granted_at` (when an account got its slot) is something the server can see. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
   address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
   Quotas count what storing a backup takes (`storedBytes`: its images and its records), not the size of the zip, which
-  can be a thousandth of that.
+  can be a thousandth of that. The app works out the same number before uploading (`estimateStoredBytes` in
+  `src/lib/backupSize.ts`), from the plain campaign plus what encrypting adds, without encrypting it: each text becomes
+  `e1:` + base64 of a 12-byte IV, the ciphertext, and a 16-byte tag, and each image gains those 28 bytes. A test checks it
+  against an encrypted export. `backupRoom` then compares it with the account's `usedBytes` and `quotaBytes`, less the
+  campaign's own online copy (which the upload replaces; when the list of backups wasn't fetched, it assumes the best
+  case), so the app refuses up front only what is sure not to fit, and the server stays the judge.
 - Guessing is limited: 10 wrong passwords per username or email in 15 minutes. Emails are limited too: 5 per account per
   hour, and 90 per day overall, under the 100 a free Gmail account's script may send. The daily count is kept in the
   database (`emails_sent`, times only), since Render restarts the server often and Gmail's count doesn't start over.

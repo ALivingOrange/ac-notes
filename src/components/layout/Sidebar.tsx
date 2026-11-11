@@ -2,6 +2,7 @@ import { useId, useMemo, type DragEvent, type ReactNode } from 'react';
 import { TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Note } from '../../db/schema';
 import { usePreference } from '../../hooks/usePreference';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
+import { syncServerUrl } from '../../lib/cloudSettings';
 import {
   GROUP_BY_EMPTY,
   GROUP_BY_HINTS,
@@ -12,7 +13,7 @@ import {
   type GroupBy,
 } from '../../lib/groups';
 import { setLinkDragData } from '../../lib/linkDrag';
-import { CAMPAIGN_HREF, mapHref, noteHref, REPORT_BUG_HREF, SETTINGS_HREF } from '../../lib/routes';
+import { CAMPAIGN_HREF, mapHref, noteHref, ONLINE_BACKUP_HREF, REPORT_BUG_HREF, SETTINGS_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
@@ -147,6 +148,7 @@ export function Sidebar({
         <a href={CAMPAIGN_HREF} data-tour="campaigns">
           Campaigns &amp; Backups
         </a>
+        {syncServerUrl() && <a href={ONLINE_BACKUP_HREF}>Online backup</a>}
         <a href={SETTINGS_HREF}>Settings</a>
         <a href={REPORT_BUG_HREF}>Report a bug</a>
         <button type="button" className="link-button" onClick={onReplayTutorial}>

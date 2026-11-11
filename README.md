@@ -75,7 +75,12 @@ works offline.
 - Export a campaign to a .zip file and import it again, here or in another browser.
 - Make an account to **back up online** and **restore** on another computer. Online backups are encrypted in your
   browser before they're sent, so nobody else can read them, not even whoever runs the server. Your password never
-  leaves your browser.
+  leaves your browser. **Online backup** in the sidebar footer takes you there, and on a new computer the home page
+  points you to it to log in and restore your campaigns.
+- After signing up, three numbered steps get you to your first backup: save your recovery code, confirm your email,
+  back up.
+- Before backing up, see about how much room the campaign takes and how much of your online storage is used. If it
+  won't fit, the app says so before uploading anything.
 - A free account holds 40 MB of online backups. When all the free spots are taken, new accounts wait in line until
   one opens up.
 - Save your **recovery code** when you sign up: if you forget your password, it's the only way to keep your online

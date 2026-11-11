@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { CloudAccount, CloudCampaign } from '../../db/cloudSync';
+import type { CloudAccount, CloudCampaign, LoginResult } from '../../db/cloudSync';
 import { loadDataKey } from '../../db/dataKeyStore';
 import type { Campaign } from '../../db/schema';
 import { useOnline } from '../../hooks/useOnline';
 import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
+import { backupRoom } from '../../lib/backupSize';
 import {
   accountNotice,
   lastBackupTime,
@@ -16,6 +17,7 @@ import { compareNames } from '../../lib/compare';
 import { formatDate, plural } from '../../lib/format';
 import { formatBytes } from '../../lib/storage';
 import { Field, LoggedOutForms } from './AccountForms';
+import { AccountSetupSteps } from './AccountSetupSteps';
 import { LockedBackupsPanel, UnlockPanel } from './BackupLockPanels';
 import { confirmImport } from './confirmImport';
 import { MessageText, type Message } from './MessageText';
@@ -36,6 +38,9 @@ interface OnlineBackupSectionProps {
   flushEdits: () => Promise<void>;
   onRestored: (campaign: Campaign) => void;
 }
+
+/** The id of the section's element, which ONLINE_BACKUP_HREF scrolls to. */
+export const ONLINE_BACKUP_SECTION_ID = 'online-backup';
 
 /** The account form that is open, if any. */
 type AccountForm = 'password' | 'recoveryCode' | 'delete' | undefined;
@@ -61,6 +66,26 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   const [newRecoveryCode, setNewRecoveryCode] = useState<string>();
   /** Whether this browser has the key that opens the backups. Undefined until checked. */
   const [hasDataKey, setHasDataKey] = useState<boolean>();
+  /** About how much room the campaign's backup would take. Undefined until worked out. */
+  const [campaignBytes, setCampaignBytes] = useState<number>();
+
+  // Reads this browser's database, not the server. `campaign` is live, so a rename works it out again.
+  useEffect(() => {
+    let current = true;
+    if (syncServerUrl()) {
+      void loadCloudSync()
+        .then(({ estimateBackupBytes }) => estimateBackupBytes(campaign.id))
+        .then((bytes) => {
+          if (current) setCampaignBytes(bytes);
+        })
+        .catch(() => {
+          // Only the size is missing; backing up says if anything is wrong.
+        });
+    }
+    return () => {
+      current = false;
+    };
+  }, [campaign]);
 
   // Asks this browser's database, not the server. Runs after each action, which gives a new session object.
   useEffect(() => {
@@ -84,6 +109,16 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   const canOpenBackups = !locked && hasDataKey === true;
   const campaignName = campaign.name || 'Untitled campaign';
   const lastBackup = lastBackupTime(campaign.id);
+  const notice = session && accountNotice(session);
+  /** A new account, until its email is confirmed: shown as steps (AccountSetupSteps). */
+  const settingUp = notice === 'confirmEmail';
+  const room = account && campaignBytes !== undefined ? backupRoom(campaignBytes, account, onlineCopyBytes()) : undefined;
+
+  /** The size of this campaign's online copy (0 if there is none), or undefined if not known. */
+  function onlineCopyBytes(list = cloudCampaigns, usage = account): number | undefined {
+    if (list) return list.find((entry) => entry.id === campaign.id)?.sizeBytes ?? 0;
+    return usage?.campaignCount === 0 ? 0 : undefined;
+  }
 
   /**
    * Shows the login as it is stored now. Any request can change it (a 401
@@ -113,11 +148,18 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   function backUp() {
     runLoggedIn(async () => {
       await flushEdits();
-      const { getAccount, pushCampaign } = await loadCloudSync();
+      const { estimateBackupBytes, getAccount, pushCampaign } = await loadCloudSync();
+      // Refuse up front what clearly won't fit, rather than uploading it for the server to refuse.
+      const bytes = await estimateBackupBytes(campaign.id);
+      setCampaignBytes(bytes);
+      const usage = account ?? (await getAccount());
+      setAccount(usage);
+      const fit = usage && backupRoom(bytes, usage, onlineCopyBytes(cloudCampaigns, usage));
+      if (fit && !fit.fits) return { kind: 'error', text: tooBigText(bytes, fit.freeBytes) };
       const saved = await pushCampaign(campaign.id);
-      // Show the new copy in the list, and the new usage, if they are open.
+      // Show the new copy in the list, if it is open, and the new usage.
       setCloudCampaigns((list) => list && sortByName([...list.filter((other) => other.id !== saved.id), saved]));
-      if (account) setAccount(await getAccount());
+      setAccount(await getAccount());
       const contents = `${plural(saved.noteCount, 'note')} and ${plural(saved.mapCount, 'map')}`;
       return { kind: 'info', text: `Backed up ${contents} online (${formatBytes(saved.sizeBytes)}).` };
     });
@@ -251,7 +293,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   }
 
   return (
-    <section className="settings-section" aria-labelledby="online-backup-heading">
+    <section id={ONLINE_BACKUP_SECTION_ID} className="settings-section" aria-labelledby="online-backup-heading">
       <h2 id="online-backup-heading">Online backup</h2>
       <p>
         Whoa wao we have cloud sync. The web server won’t even look at your data unless you press buttons here.
@@ -279,28 +321,33 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <p className="storage-warning">You’re offline. Connect to backup or restore.</p>
       )}
 
-      {newRecoveryCode && (
+      {newRecoveryCode && !settingUp && (
         <RecoveryCodeNotice code={newRecoveryCode} onDone={() => setNewRecoveryCode(undefined)} />
       )}
 
       {session ? (
-        <LoggedIn
-          session={session}
-          account={account}
-          disabled={disabled}
-          onResend={resendEmail}
-          onCheckConfirmed={checkConfirmed}
-          onCheckSpot={checkSpot}
-          onLogOut={logOut}
-        />
+        <LoggedIn session={session} disabled={disabled} onLogOut={logOut} />
       ) : (
         <LoggedOutForms
           disabled={disabled}
           run={run}
-          onLoggedIn={(recoveryCode) => {
+          onLoggedIn={(result: LoginResult) => {
             refreshSession();
-            setNewRecoveryCode(recoveryCode);
+            setAccount(result.account);
+            setNewRecoveryCode(result.recoveryCode);
           }}
+        />
+      )}
+
+      {settingUp && (
+        <AccountSetupSteps
+          recoveryCode={newRecoveryCode}
+          onCodeSaved={() => setNewRecoveryCode(undefined)}
+          email={account?.email}
+          campaignName={campaignName}
+          disabled={disabled}
+          onCheckConfirmed={checkConfirmed}
+          onResend={resendEmail}
         />
       )}
 
@@ -311,13 +358,23 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <UnlockPanel isNewKey={session.backupState === 'none'} disabled={disabled} onUnlock={unlock} />
       )}
 
-      {session && (
+      {notice === 'waitingForSpot' && <WaitingForSpot disabled={disabled} onCheckSpot={checkSpot} />}
+      {session && !settingUp && notice !== 'waitingForSpot' && (
         <>
+          {campaignBytes !== undefined && (
+            <p className="field-hint">
+              This campaign: about {formatBytes(campaignBytes)}
+              {account && ` · Your storage: ${formatBytes(account.usedBytes)} of ${formatBytes(account.quotaBytes)} used`}
+            </p>
+          )}
+          {room && !room.fits && campaignBytes !== undefined && (
+            <p className="storage-warning">{tooBigText(campaignBytes, room.freeBytes)}</p>
+          )}
           <div className="button-row">
             <button
               type="button"
               className="primary-button"
-              disabled={disabled || !mayBackUp(session) || !canOpenBackups}
+              disabled={disabled || !mayBackUp(session) || !canOpenBackups || room?.fits === false}
               onClick={backUp}
             >
               Back up “{campaignName}” online
@@ -330,7 +387,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       )}
       {message && <MessageText message={message} />}
 
-      {session && (
+      {session && !settingUp && (
         <div className="button-row">
           <button type="button" className="small-button" disabled={disabled} onClick={showList}>
             {cloudCampaigns ? 'Refresh the list' : 'Show my online backups'}
@@ -457,59 +514,44 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   );
 }
 
-/** Who is logged in, and what has to happen before backing up: confirming the email, or waiting for a spot. */
-function LoggedIn(props: {
-  session: CloudSession;
-  account: CloudAccount | undefined;
-  disabled: boolean;
-  onResend: () => void;
-  onCheckConfirmed: () => void;
-  onCheckSpot: () => void;
-  onLogOut: () => void;
-}) {
-  const { session, account, disabled } = props;
-  const notice = accountNotice(session);
+/** Who is logged in, with a way to log out. */
+function LoggedIn(props: { session: CloudSession; disabled: boolean; onLogOut: () => void }) {
   return (
-    <>
-      <p className="button-row">
-        <span>
-          Logged in as <strong>{session.username}</strong>
-        </span>
-        <span className="muted">·</span>
-        <button type="button" className="link-button" disabled={disabled} onClick={props.onLogOut}>
-          Log out
-        </button>
+    <p className="button-row">
+      <span>
+        Logged in as <strong>{props.session.username}</strong>
+      </span>
+      <span className="muted">·</span>
+      <button type="button" className="link-button" disabled={props.disabled} onClick={props.onLogOut}>
+        Log out
+      </button>
+    </p>
+  );
+}
+
+/** Shown in place of backing up while the account waits in line for online storage. */
+function WaitingForSpot(props: { disabled: boolean; onCheckSpot: () => void }) {
+  return (
+    <div className="account-notice" role="status">
+      <p>
+        <strong>Free online backup is full right now.</strong> Your account is in line, and gets a spot when one
+        opens. Until then, <strong>Export campaign</strong> on this page saves a backup file.
       </p>
-      {notice === 'confirmEmail' && (
-        <div className="account-notice" role="status">
-          <p>
-            <strong>Confirm your email to start backing up.</strong> Open the link we sent
-            {account ? ` to ${account.email}` : ''}. Check your spam folder too.
-          </p>
-          <div className="button-row">
-            <button type="button" className="primary-button" disabled={disabled} onClick={props.onCheckConfirmed}>
-              I’ve confirmed it
-            </button>
-            <button type="button" className="small-button" disabled={disabled} onClick={props.onResend}>
-              Send the email again
-            </button>
-          </div>
-        </div>
-      )}
-      {notice === 'waitingForSpot' && (
-        <div className="account-notice" role="status">
-          <p>
-            <strong>Free online backup is full right now.</strong> Your account is in line, and gets a spot when one
-            opens. Until then, <strong>Export campaign</strong> on this page saves a backup file.
-          </p>
-          <div className="button-row">
-            <button type="button" className="primary-button" disabled={disabled} onClick={props.onCheckSpot}>
-              Check again
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+      <div className="button-row">
+        <button type="button" className="primary-button" disabled={props.disabled} onClick={props.onCheckSpot}>
+          Check again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Why the campaign can't be backed up: it needs more room than the account has left. */
+function tooBigText(campaignBytes: number, freeBytes: number): string {
+  return (
+    `This campaign won’t fit: it needs about ${formatBytes(campaignBytes)}, and your online storage has ` +
+    `${formatBytes(freeBytes)} left for it. Delete other online backups to make room, or make the campaign ` +
+    'smaller (map images take the most).'
   );
 }
 

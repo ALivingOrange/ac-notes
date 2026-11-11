@@ -3,6 +3,7 @@
 //   #/note/<id>   a note
 //   #/map/<id>    a map
 //   #/campaign    campaign settings: switch campaigns, backups, storage
+//   #/campaign/online-backup   the same page, scrolled to its Online backup section
 //   #/settings    user settings, such as keyboard shortcuts
 //   #/verify-email/<token>     confirms an online backup account's email (the link in the email)
 //   #/reset-password/<token>   chooses a new password (the link in the email)
@@ -10,7 +11,8 @@
 
 export type Route =
   | { page: 'home' }
-  | { page: 'campaign' }
+  /** `section` is the part of the page to scroll to, if the link names one. */
+  | { page: 'campaign'; section?: CampaignSection }
   | { page: 'settings' }
   | { page: 'reportBug' }
   | { page: 'note'; noteId: string }
@@ -19,7 +21,12 @@ export type Route =
   | { page: 'verifyEmail'; token: string }
   | { page: 'resetPassword'; token: string };
 
+/** Parts of the campaign page that can be linked to. */
+export type CampaignSection = 'onlineBackup';
+
 export const CAMPAIGN_HREF = '#/campaign';
+/** The Online backup section of the campaign page. */
+export const ONLINE_BACKUP_HREF = '#/campaign/online-backup';
 export const SETTINGS_HREF = '#/settings';
 export const REPORT_BUG_HREF = '#/report-bug';
 
@@ -38,6 +45,7 @@ function decode(text: string): string {
 
 export function parseRoute(hash: string): Route {
   if (hash === CAMPAIGN_HREF) return { page: 'campaign' };
+  if (hash === ONLINE_BACKUP_HREF) return { page: 'campaign', section: 'onlineBackup' };
   if (hash === SETTINGS_HREF) return { page: 'settings' };
   if (hash === REPORT_BUG_HREF) return { page: 'reportBug' };
   if (hash.startsWith(VERIFY_EMAIL_PREFIX) && hash.length > VERIFY_EMAIL_PREFIX.length) {

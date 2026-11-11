@@ -31,7 +31,8 @@ import { recordError } from './lib/errorLog';
 import { isTyping } from './lib/isTyping';
 import type { TitleLookup } from './lib/noteSummary';
 import { loadPreference, OPEN_CAMPAIGN_KEY, savePreference } from './lib/preferences';
-import { CAMPAIGN_HREF, openMap, openNote, SETTINGS_HREF } from './lib/routes';
+import { loadSession, syncServerUrl } from './lib/cloudSettings';
+import { CAMPAIGN_HREF, ONLINE_BACKUP_HREF, openMap, openNote, SETTINGS_HREF } from './lib/routes';
 import { matchesShortcut, type ShortcutSettings } from './lib/shortcuts';
 import { FRESH_TUTORIAL } from './lib/tutorial';
 
@@ -197,6 +198,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
               noteCount={lookup.notes.length}
               mapCount={maps.length}
               storage={storage}
+              section={route.section}
               onSwitchCampaign={onSwitchCampaign}
             />
           ) : (
@@ -259,6 +261,12 @@ function HomePage({ campaignName, noteCount, shortcuts }: HomePageProps) {
             The sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> can show how it works with a few
             notes and maps.
           </p>
+          {/* On a new computer, the way back to campaigns backed up elsewhere. */}
+          {syncServerUrl() && !loadSession() && (
+            <p>
+              Already backed up online? <a href={ONLINE_BACKUP_HREF}>Log in to restore your campaigns</a>.
+            </p>
+          )}
         </>
       ) : (
         <p>

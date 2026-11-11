@@ -27,6 +27,7 @@
 // and imports it with importCampaign(), like importing a file.
 
 import { passwordProblem } from '../lib/accountRules';
+import { estimateStoredBytes } from '../lib/backupSize';
 import { loadSession, saveBackupTime, saveSession, syncServerUrl, type BackupState } from '../lib/cloudSettings';
 import {
   createDataKey,
@@ -614,6 +615,11 @@ export async function deleteAccount(password: string): Promise<void> {
   const { loginSecret } = await secretsFor(session.username, password);
   await send('/api/accounts/me', { method: 'DELETE', json: { loginSecret }, loggedIn: true });
   await forgetLogin();
+}
+
+/** About how many bytes the campaign's online backup would take up on the server (see backupSize.ts). */
+export async function estimateBackupBytes(campaignId: string): Promise<number> {
+  return estimateStoredBytes(await readCampaignBackup(campaignId));
 }
 
 /** Uploads the campaign, encrypted, replacing its online copy if there is one. */
