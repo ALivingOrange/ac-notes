@@ -19,10 +19,12 @@ import type { NoteLookup } from '../../hooks/useCampaignData';
 import { isUnwrittenBody, newRegionMapId } from '../../lib/automation';
 import { recordError } from '../../lib/errorLog';
 import { brokenLinksWarning } from '../../lib/format';
+import { hiddenFieldsHint } from '../../lib/hiddenFields';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
-import { goHome, isNoteOpen, openMap, openNote } from '../../lib/routes';
+import { isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
+import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor, BodyModeTabs } from './BodyEditor';
@@ -39,6 +41,8 @@ interface NoteEditorProps {
   favorite: boolean;
   /** Whether this note is the campaign's active session. */
   sessionActive: boolean;
+  /** Leaves the page once the note is deleted. */
+  onDeleted: () => void;
 }
 
 /** Saves the last edits first, so what was just typed counts. A failed save keeps the note. */
@@ -60,13 +64,14 @@ async function discardIfEmpty(noteId: string, flushEdits: () => Promise<void>) {
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
-export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditorProps) {
+export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex, lookup.mapsById));
   const draftRef = useRef(draft);
   // Notes open ready to read, unless nothing has been written in them yet.
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
   const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
   const action = useActionError();
+  const confirm = useConfirm();
 
   const autosave = useAutosave(async (value: NoteDraft) => {
     await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
@@ -88,6 +93,9 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
     setDraft(next);
     autosave.schedule(next);
   }
+
+  // Values kept from an earlier template; not shown or indexed until the note is switched back.
+  const hiddenHint = hiddenFieldsHint(draft.template, draft.fields);
 
   const storedBody = useMemo(() => toStorage(draft.bodyText, lookup.nameIndex), [draft.bodyText, lookup.nameIndex]);
 
@@ -141,11 +149,13 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
   async function handleDelete() {
     const name = draft.title.trim() || 'Untitled';
     const warning = brokenLinksWarning(await countLinkingRecords('note', note.id));
-    if (!window.confirm(`Delete “${name}”?${warning}`)) return;
+    if (!(await confirm({ title: `Delete “${name}”?`, message: warning, confirmLabel: 'Delete note', danger: true }))) {
+      return;
+    }
 
     await autosave.cancel();
     await deleteNote(note.id);
-    goHome();
+    onDeleted();
   }
 
   function renderField(field: FieldDef) {
@@ -254,6 +264,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
           />
         </div>
         {TEMPLATES[draft.template].map(renderField)}
+        {hiddenHint && <p className="hidden-fields-hint">{hiddenHint}</p>}
       </div>
 
       <section className="note-body" aria-label="Body">

@@ -11,6 +11,7 @@ import {
   type TemplateType,
 } from '../db/schema';
 import { compareNames } from './compare';
+import { DELETED_LABEL } from './format';
 
 export type GroupBy = 'none' | 'template' | 'location' | 'faction';
 
@@ -104,7 +105,7 @@ function groupByField(
     notes: members,
   }));
   groups.sort(compareHeadings);
-  if (missing.length > 0) groups.push({ key: 'missing', heading: '(This note was deleted)', broken: true, notes: missing });
+  if (missing.length > 0) groups.push({ key: 'missing', heading: DELETED_LABEL.note, broken: true, notes: missing });
   if (empty.length > 0) groups.push({ key: 'none', heading: emptyHeading, notes: empty });
   return groups;
 }

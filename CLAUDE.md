@@ -36,6 +36,8 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 2. LinkIndex is always derivable from notes + pins. A `rebuildLinkIndex()` function must exist and match incremental updates.
 3. Pin coordinates are percentages. Pins stay in place when the image is rendered at any size.
 4. Deleting a note/map never silently deletes other data; dangling links/pins render as "broken", not crash.
+   Their text is always "Deleted note" / "Deleted map" (lower-case mid-sentence): `DELETED_LABEL`/`DELETED_TEXT` in
+   `src/lib/format.ts`.
 5. All automation is deterministic: same inputs → same structure. No guessing/classification.
 6. Every user edit autosaves (debounced ~500ms). There is no save button.
 
@@ -58,6 +60,8 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
   a deliberate choice, so it stays out of "Needs a template"
 - blank: no fields
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
+Changing the template keeps the other templates' field values, hidden and not indexed; the editor says so in one muted
+line naming them and the templates that show them (`hiddenFieldsHint`, `src/lib/hiddenFields.ts`).
 
 ## Deterministic automation
 Rules live in `src/lib/automation.ts` and are applied by `createNote` in the repository.
@@ -128,6 +132,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (see Map navigation). Off, scrolling only zooms. `scrollMode`: `zoom` (default, mouse wheel: scrolling zooms) or
   `pan` (trackpad: scrolling pans on both axes, pinch zooms). Ctrl+wheel (also how a pinch arrives) always zooms.
 
+## Confirmations
+- Every yes/no question is the in-app `ConfirmDialog` (`src/components/common/`), never `window.confirm`:
+  `const confirm = useConfirm()`, then `await confirm({ title, message?, confirmLabel, danger? })`. Labels say what
+  happens ("Delete note"); `danger` draws it red and focuses Cancel. It stacks above an open dialog.
+
 ## Crashes and bug reports
 - `CrashBoundary` (`src/components/bugReport/`) shows `CrashScreen` when rendering throws: one around the main pane
   (`key` = the URL hash, so going to another page clears it, and the sidebar keeps working) and one around the whole
@@ -151,8 +160,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   without randomness, never two arrows from one direction). First visit: three intro pages (New note, Search, New
   map) with Skip. After that, a tip shows the first time its element is on screen, one at a time in `TIPS` order; "Got it"
   marks it seen, "No more tips" turns them off. Elements are marked `data-tour="<target>"`; one that is off screen or
-  covered doesn't count. While a dialog is open only elements inside it count, and the tip is rendered inside the
-  dialog (modal dialogs are in the top layer). The drawing tools get a "Quick drafts only" tip: drafting is for
+  covered doesn't count. While a dialog is open only elements inside the top one (the last open in the page) count,
+  and the tip is rendered inside that dialog (modal dialogs are in the top layer). The drawing tools get a "Quick drafts only" tip: drafting is for
   rough maps, not long-term ones.
 - Seen state is one preference per browser (`useTutorialState`), not backed up. "Tutorial" in the sidebar footer
   resets it, replaying the intro and every tip.
@@ -330,6 +339,9 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 - Moving or deleting a pin can be undone: a toast ("Pin moved · Undo", about 7 s, replaced by the next one) and Ctrl+Z
   (Cmd+Z; not while typing). The stack (`src/lib/pinUndo.ts`, last 5) is in memory and forgotten when the map is left.
   A delete is undone with `restorePin` (same id and fields, LinkIndex refreshed), a move by putting x/y back.
+- Deleting a note leaves like closing it: to its map if opened from a pin, else `history.back()` when the entry before
+  is in the app and isn't that note or an emailed link, else home (`leaveDeletedNote`; each entry the app makes keeps
+  the hash before it in `history.state`, see `trackPreviousPages` in `src/lib/routes.ts`).
 - Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
   the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 

@@ -1,5 +1,13 @@
 // Small text helpers for the UI.
 
+import type { LinkKind } from '../db/schema';
+
+/** What a link to a deleted note or map shows, on its own (a pin, a field, a heading). */
+export const DELETED_LABEL: Record<LinkKind, string> = { note: 'Deleted note', map: 'Deleted map' };
+
+/** The same, in the middle of a sentence (a note body, a summary). */
+export const DELETED_TEXT: Record<LinkKind, string> = { note: 'deleted note', map: 'deleted map' };
+
 /** plural(1, 'note') → "1 note", plural(3, 'note') → "3 notes" */
 export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;

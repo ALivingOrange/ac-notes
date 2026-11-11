@@ -39,3 +39,9 @@
   color: var(--danger);
   padding: 0.3rem 0.75rem;
 }
+
+/* The confirm button of a question that deletes or throws something away. */
+.primary-button.danger-primary-button {
+  background: var(--danger);
+  border-color: var(--danger);
+}

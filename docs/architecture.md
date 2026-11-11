@@ -54,6 +54,19 @@ a substring); appearing together as a phrase and at word starts score higher. A 
 The palette prepares this text once when it opens or the notes change, not per keystroke. Searching 5,000 notes of
 about 2,400 characters each takes 5 to 30 ms.
 
+## Confirmations
+
+Questions such as "Delete note?" use one in-app `<dialog>` (`components/common/ConfirmDialog.tsx`), never
+`window.confirm`. `ConfirmProvider` wraps the campaign view; `useConfirm()` returns
+`confirm({ title, message, confirmLabel, danger }): Promise<boolean>`, true only for the confirm button (Cancel, Escape
+and a click beside it are false). A `danger` question draws the confirm button red and focuses Cancel, so Enter
+doesn't delete; others focus the confirm button. Blank lines in `message` make paragraphs.
+
+The dialog opens with `showModal()`, so it stacks above a dialog that is already open (New map asks "Throw away this
+drawing?" from inside itself; its Escape is prevented and asks first). The provider renders it after everything else,
+so the last `dialog[open]` in the page is the top one: the tutorial (`scanScreen`) looks only inside that one.
+`confirmImport` takes the confirm function as an argument, since it isn't a component.
+
 ## Why the server is a backup, not the main store
 
 At the table, the app has to answer instantly and keep working on a bad connection. So the browser's IndexedDB stays

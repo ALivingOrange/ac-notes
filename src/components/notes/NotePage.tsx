@@ -18,7 +18,7 @@ import {
   type MapScreenView,
 } from '../../lib/mapTransition';
 import { percentToViewport, type Point } from '../../lib/mapView';
-import { goHome, openMap } from '../../lib/routes';
+import { goHome, leaveDeletedNote, openMap } from '../../lib/routes';
 import { OtherCampaignMessage } from '../common/OtherCampaignMessage';
 import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { MapBackdrop } from '../maps/MapBackdrop';
@@ -105,6 +105,8 @@ export function NotePage({
       lookup={lookup}
       favorite={favoriteNoteIds.includes(note.id)}
       sessionActive={activeSessionId === note.id}
+      // Like closing: back to the map of the pin it was opened from, else to the page before it.
+      onDeleted={fromPin ? () => openMap(fromPin.pin.mapId) : () => leaveDeletedNote(note.id)}
     />
   );
   const locationId = locationIdOfNote(note);

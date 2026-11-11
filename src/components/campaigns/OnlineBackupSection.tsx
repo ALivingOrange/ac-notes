@@ -16,6 +16,7 @@ import {
 import { compareNames } from '../../lib/compare';
 import { formatDate, plural } from '../../lib/format';
 import { formatBytes } from '../../lib/storage';
+import { useConfirm } from '../common/ConfirmDialog';
 import { Field, LoggedOutForms } from './AccountForms';
 import { AccountSetupSteps } from './AccountSetupSteps';
 import { LockedBackupsPanel, UnlockPanel } from './BackupLockPanels';
@@ -54,6 +55,7 @@ type AccountForm = 'password' | 'recoveryCode' | 'delete' | undefined;
 export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   const { campaign, busy, message, run, flushEdits, onRestored } = props;
   const online = useOnline();
+  const confirm = useConfirm();
   const [session, setSession] = useState(loadSession);
   /** Undefined until the user asks for the list. */
   const [cloudCampaigns, setCloudCampaigns] = useState<CloudCampaign[]>();
@@ -178,18 +180,20 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   function restore(entry: CloudCampaign) {
     runLoggedIn(async () => {
       const { pullCampaign } = await loadCloudSync();
-      const restored = await pullCampaign(entry.id, confirmImport);
+      const restored = await pullCampaign(entry.id, (backup) => confirmImport(backup, confirm));
       if (restored) onRestored(restored);
       return undefined;
     });
   }
 
-  function deleteFromCloud(entry: CloudCampaign) {
+  async function deleteFromCloud(entry: CloudCampaign) {
     const entryName = entry.name || 'Untitled campaign';
-    const confirmed = window.confirm(
-      `Delete the online backup of “${entryName}”?\n\nOnly the online copy is deleted. The campaign in this ` +
-        'browser (if it is here) isn’t affected.',
-    );
+    const confirmed = await confirm({
+      title: `Delete the online backup of “${entryName}”?`,
+      message: 'Only the online copy is deleted. The campaign in this browser (if it is here) isn’t affected.',
+      confirmLabel: 'Delete online backup',
+      danger: true,
+    });
     if (!confirmed) return;
     runLoggedIn(async () => {
       const { deleteCloudCampaign, getAccount } = await loadCloudSync();
@@ -279,17 +283,25 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         return { kind: 'info', text: 'Made a new recovery code. The old one no longer works.' };
       });
     } else if (accountForm === 'delete') {
-      const confirmed = window.confirm(
-        'Delete your account and all of your online backups?\n\nEvery campaign backed up online is deleted, ' +
-          'and this can’t be undone. Campaigns in this browser aren’t affected.',
-      );
-      if (!confirmed) return;
-      runLoggedIn(async () => {
-        const { deleteAccount } = await loadCloudSync();
-        await deleteAccount(currentPassword);
-        return { kind: 'info', text: 'Deleted your account and its online backups.' };
-      });
+      void deleteAccountAfterAsking();
     }
+  }
+
+  async function deleteAccountAfterAsking() {
+    const confirmed = await confirm({
+      title: 'Delete your account and all of your online backups?',
+      message:
+        'Every campaign backed up online is deleted, and this can’t be undone. Campaigns in this browser ' +
+        'aren’t affected.',
+      confirmLabel: 'Delete account',
+      danger: true,
+    });
+    if (!confirmed) return;
+    runLoggedIn(async () => {
+      const { deleteAccount } = await loadCloudSync();
+      await deleteAccount(currentPassword);
+      return { kind: 'info', text: 'Deleted your account and its online backups.' };
+    });
   }
 
   return (
@@ -429,7 +441,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                     type="button"
                     className="small-button"
                     disabled={disabled || locked}
-                    onClick={() => deleteFromCloud(entry)}
+                    onClick={() => void deleteFromCloud(entry)}
                   >
                     Delete backup
                   </button>

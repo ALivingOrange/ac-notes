@@ -76,14 +76,17 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
   keep each color defined once.
 
 ### Consistency
-- [ ] Deleted targets are worded several ways: "Missing note" (`pinLabel`), "Missing note (deleted)" (`PinEditor`),
+- [x] Deleted targets are worded several ways: "Missing note" (`pinLabel`), "Missing note (deleted)" (`PinEditor`),
   "deleted note" (`markdown.ts`), "Deleted note" (sidebar group), "Missing map (deleted)" (Zoom out to). Pick one.
+  (Done: "Deleted note" / "Deleted map", lower-case mid-sentence: `DELETED_LABEL` and `DELETED_TEXT` in
+  `src/lib/format.ts`.)
 - [ ] The old name "DM Notes" is still used in the `CLAUDE.md` title and in the drag type
   `application/x-dm-notes-paths` (`VaultImportDialog.tsx`).
 - [ ] `CampaignPage`'s `handleDelete` calls `autosave.cancel()` without `await`. `NoteEditor` and `MapPage` await it.
   This is harmless today (a late rename fails on a deleted campaign that is no longer shown), but it reads like a bug.
-- [ ] Seven confirmations use `window.confirm`. They can't be styled and they block the page. An in-app `<dialog>`
-  like `ReplacePinsDialog` would match the rest of the app.
+- [x] Seven confirmations use `window.confirm`. They can't be styled and they block the page. An in-app `<dialog>`
+  like `ReplacePinsDialog` would match the rest of the app. (Done: `ConfirmDialog` and `useConfirm`; see
+  "Confirmations" in `docs/architecture.md`.)
 - [x] The browser tab always says "AC Notes", because nothing sets `document.title`. Using the note's or map's title
   would make tabs and the back-button history readable. (Done: `src/lib/documentTitle.ts`.)
 
@@ -93,13 +96,13 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 - [x] New note saves the note right away with an empty title, so backing out leaves an "Untitled" note behind.
   A fixed rule would fix this and stay deterministic: delete a note that is still completely empty (no title,
   aliases, fields, or body) when its editor closes.
-- [ ] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
+- [x] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
   (`linksFromNote`). Switching back brings them back, but nothing says so. A hint such as "2 hidden fields from NPC"
-  would explain it.
+  would explain it. (Done: `hiddenFieldsHint` in `src/lib/hiddenFields.ts`.)
 - [x] Switching between Write and Preview always takes a click. Add a fixed key, or a configurable one in
   `shortcuts.ts`. (Done: "Write / Preview", Ctrl+E by default.)
-- [ ] Deleting a note goes to the home page (`goHome`). Going back, or to the note's location, would keep the
-  user where they were.
+- [x] Deleting a note goes to the home page (`goHome`). Going back, or to the note's location, would keep the
+  user where they were. (Done: it goes back, or to the pin's map; see `leaveDeletedNote` in `src/lib/routes.ts`.)
 - [x] The command palette searches only notes, so the sidebar is the only way to find a map. Adding maps, as the
   `[[` autocomplete does, would let the palette reach everything. (Done: it finds map titles, and note body text
   with a highlighted snippet; see "Command palette search" in `docs/architecture.md`.)

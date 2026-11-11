@@ -3,6 +3,7 @@
 // to insert into the page.
 
 import MarkdownIt, { type Env, type StateInline } from 'markdown-it';
+import { DELETED_TEXT } from './format';
 import { mapHref, noteHref } from './routes';
 import { matchWikilinkAt, type NamedMap, type NamedNote, type WikilinkSegment } from './wikilinks';
 
@@ -49,7 +50,7 @@ function renderWikilink(link: WikilinkSegment, env: RenderEnv): string {
 
   if (link.kind === 'map') {
     const map = env.mapsById.get(link.id);
-    if (!map) return renderMissing(link.display ?? 'deleted map', 'map');
+    if (!map) return renderMissing(link.display ?? DELETED_TEXT.map, 'map');
     return (
       // data-map-id lets the hover preview find the linked map.
       `<a class="wikilink wikilink-map" href="${escape(mapHref(map.id))}" data-map-id="${escape(map.id)}">` +
@@ -58,7 +59,7 @@ function renderWikilink(link: WikilinkSegment, env: RenderEnv): string {
   }
 
   const note = env.notesById.get(link.id);
-  if (!note) return renderMissing(link.display ?? 'deleted note', 'note');
+  if (!note) return renderMissing(link.display ?? DELETED_TEXT.note, 'note');
   const text = link.display ?? (note.title || 'Untitled');
   // data-note-id lets the hover preview find the linked note.
   return (
