@@ -189,11 +189,12 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Until its email is confirmed, an account is shown as numbered steps (`AccountSetupSteps`), one open at a time: 1 save
   the recovery code, 2 confirm the email, 3 back up. After that the section is as usual, except that a waiting account
   (no storage granted) sees the "Free online backup is full" notice with Check again in place of Back up.
-- Before backing up, the section shows the campaign's estimated stored size (`estimateStoredBytes`,
-  `src/lib/backupSize.ts`: the plain records plus what encrypting adds, not encrypted for real) and the account's usage
-  once known. `backupRoom` subtracts the campaign's online copy (best case if the list wasn't fetched); a backup that
-  clearly won't fit disables Back up with the reason, and pressing Back up checks again before uploading.
-  Only the overall quota is checked: the records cap lives in server config, and the account response doesn't give it.
+- Before backing up, the section shows the campaign's estimated stored size (`estimateBackupSize`,
+  `src/lib/backupSize.ts`: the plain records plus what encrypting adds, not encrypted for real; in all and for the records
+  alone) and the account's usage once known. `backupRoom` subtracts the campaign's online copy (best case if the list
+  wasn't fetched) and checks both quotas: overall, and records ("too much text"; `usedRecordBytes`/`recordsQuotaBytes`
+  from the account, skipped when an older server leaves them out). A backup that clearly won't fit disables Back up
+  with the reason, and pressing Back up checks again before uploading.
 - **The wire format is the backup zip** above, with what the user wrote encrypted (see "End-to-end encryption").
   Push: `readCampaignBackup` → `encryptBackup` → `backupToZip` → PUT. PUT unpacks it into tables; GET rebuilds a zip,
   which the client reads with `backupFromZip` → `decryptBackup` → `importCampaign` (same confirm-before-replace as
@@ -251,6 +252,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   text") and 400 MB kept in Postgres for the server (507; records plus images not in R2). At most
   60 new accounts per hour, one global in-memory sliding window (not per IP). `npm run stats` (in `server/`) prints
   counts only (accounts, slots, bytes, emails), never names or user content.
+- The account response (`/me`, login, sign-up) includes `usedBytes`/`quotaBytes` and `usedRecordBytes`/`recordsQuotaBytes`.
 - API: `GET /api/health`; `GET /api/status` (no session: `{ slotsLeft, quotaBytes }`, for the sign-up form); `POST /api/accounts`; `POST /api/sessions/salt`, `POST /api/sessions`,
   `DELETE /api/sessions/current`; `GET|DELETE /api/accounts/me`; `POST /api/accounts/me/` + `password`, `data-key`,
   `recovery-key`, `recover`, `recovery-code`, `verification`; `POST /api/email-verifications`; `POST /api/password-resets`

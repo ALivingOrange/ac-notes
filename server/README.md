@@ -103,7 +103,7 @@ Errors are JSON: `{ "error": "<message for the user>" }`. "Session" below means 
 | POST | `/api/sessions/salt` | | `{ login }` | `{ kdfSalt, kdfIterations }`, made up for a login with no account |
 | POST | `/api/sessions` | | `{ login, loginSecret }` | `{ token, account }`. 401 if wrong, 429 after 10 wrong tries in 15 minutes |
 | DELETE | `/api/sessions/current` | ✓ | | 204: logs out |
-| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted }` |
+| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted }`. `usedRecordBytes` and `recordsQuotaBytes` are the same for records alone (everything but images), which have their own quota |
 | DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups, and gives its slot to the account that has waited longest. 403 if wrong, 423 if locked |
 | POST | `/api/accounts/me/password` | ✓ | `{ currentLoginSecret, <password>, wrappedDataKey }` (no key if the account has none) | 204: logs out other browsers. 403 if wrong, 409 if the key doesn't match the account's state |
 | POST | `/api/accounts/me/data-key` | ✓ | `{ loginSecret, <new key> }` | 204. 403 if wrong, 409 unless the state is `none` |

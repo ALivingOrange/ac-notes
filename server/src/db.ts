@@ -314,6 +314,8 @@ export interface Account {
   createdAt: string;
   /** Bytes the account's backups take up together. */
   usedBytes: number;
+  /** Of those, the bytes of records (everything but images), which have their own quota. */
+  usedRecordBytes: number;
   campaignCount: number;
   /** The data key, encrypted by the app. The app needs it to decrypt backups on another computer. */
   wrappedDataKey: string | null;
@@ -331,6 +333,7 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
     email_verified_at: Date | null;
     created_at: Date;
     used_bytes: number;
+    used_record_bytes: number;
     campaign_count: number;
     wrapped_data_key: string | null;
     backups_delete_at: Date | null;
@@ -338,7 +341,8 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
   }>(
     `SELECT o.username, o.email, o.email_verified_at, o.created_at, o.wrapped_data_key, o.backups_delete_at,
             o.storage_granted_at,
-            coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes, count(c.id)::int AS campaign_count
+            coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
+            coalesce(sum(c.record_bytes), 0)::double precision AS used_record_bytes, count(c.id)::int AS campaign_count
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
      GROUP BY o.id`,
@@ -352,6 +356,7 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
       emailVerified: row.email_verified_at !== null,
       createdAt: row.created_at.toISOString(),
       usedBytes: row.used_bytes,
+      usedRecordBytes: row.used_record_bytes,
       campaignCount: row.campaign_count,
       wrappedDataKey: row.wrapped_data_key,
       backupState: backupState(row),

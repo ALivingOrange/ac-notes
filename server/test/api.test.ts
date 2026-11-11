@@ -335,6 +335,8 @@ describe('storage quotas', () => {
   const small = makeBackup();
   const smallZip = backupToZip(small);
   const smallSize = storedBytes(backupFromZip(smallZip));
+  /** The bytes of a backup's records alone, as the records quota counts them. */
+  const recordBytes = (zip: Uint8Array) => storedBytes({ ...backupFromZip(zip), images: [] });
 
   it('keep each account under its quota, without counting a replaced copy twice', async () => {
     const limited = makeApp({ ownerQuotaBytes: sampleSize + smallSize - 1 });
@@ -393,7 +395,17 @@ describe('storage quotas', () => {
     expect(await (await request('/api/accounts/me')).json()).toMatchObject({
       usedBytes: sampleSize + smallSize,
       quotaBytes: DEFAULT_LIMITS.ownerQuotaBytes,
+      usedRecordBytes: recordBytes(encryptedSampleZip()) + recordBytes(smallZip),
+      recordsQuotaBytes: DEFAULT_LIMITS.ownerRecordsQuotaBytes,
       campaignCount: 2,
+    });
+  });
+
+  it('report the records’ own quota from the server’s settings', async () => {
+    const limited = makeApp({ ownerRecordsQuotaBytes: 12345 });
+    expect(await (await requestWith(session, '/api/accounts/me', {}, limited)).json()).toMatchObject({
+      usedRecordBytes: 0,
+      recordsQuotaBytes: 12345,
     });
   });
 });

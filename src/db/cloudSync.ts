@@ -27,7 +27,7 @@
 // and imports it with importCampaign(), like importing a file.
 
 import { passwordProblem } from '../lib/accountRules';
-import { estimateStoredBytes } from '../lib/backupSize';
+import { estimateBackupSize as estimateSize, type BackupSize } from '../lib/backupSize';
 import { loadSession, saveBackupTime, saveSession, syncServerUrl, type BackupState } from '../lib/cloudSettings';
 import {
   createDataKey,
@@ -73,6 +73,10 @@ export interface CloudAccount {
   usedBytes: number;
   /** Most bytes the account's backups may take up. */
   quotaBytes: number;
+  /** Of usedBytes, the records alone (everything but images). Missing from an older server. */
+  usedRecordBytes?: number;
+  /** Most bytes the records alone may take up ("too much text"). Missing from an older server. */
+  recordsQuotaBytes?: number;
   campaignCount: number;
   backupState: BackupState;
   /** When locked backups will be deleted (ISO 8601). */
@@ -239,12 +243,24 @@ async function newDataKeyFor(wrapKey: CryptoKey) {
   };
 }
 
+/** A count of bytes the server may leave out: kept only if it is one. */
+function optionalBytes(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 /**
  * An account as the server sent it. An older server doesn't send
- * storageGranted: every account had storage then.
+ * storageGranted (every account had storage then), nor the records quota
+ * (then the app leaves that check to the server).
  */
 function readAccount(account: AccountAnswer): AccountAnswer {
-  return { ...account, storageGranted: account.storageGranted !== false };
+  const { usedRecordBytes, recordsQuotaBytes, ...rest } = account;
+  const records = { usedRecordBytes: optionalBytes(usedRecordBytes), recordsQuotaBytes: optionalBytes(recordsQuotaBytes) };
+  return {
+    ...rest,
+    ...(records.usedRecordBytes !== undefined && records.recordsQuotaBytes !== undefined && records),
+    storageGranted: account.storageGranted !== false,
+  };
 }
 
 /** What the server answered about a login, with the shape checked. */
@@ -617,9 +633,9 @@ export async function deleteAccount(password: string): Promise<void> {
   await forgetLogin();
 }
 
-/** About how many bytes the campaign's online backup would take up on the server (see backupSize.ts). */
-export async function estimateBackupBytes(campaignId: string): Promise<number> {
-  return estimateStoredBytes(await readCampaignBackup(campaignId));
+/** About how many bytes the campaign's online backup would take up on the server, in all and in records (see backupSize.ts). */
+export async function estimateBackupSize(campaignId: string): Promise<BackupSize> {
+  return estimateSize(await readCampaignBackup(campaignId));
 }
 
 /** Uploads the campaign, encrypted, replacing its online copy if there is one. */

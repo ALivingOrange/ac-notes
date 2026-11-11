@@ -4,7 +4,7 @@ import { loadDataKey } from '../../db/dataKeyStore';
 import type { Campaign } from '../../db/schema';
 import { useOnline } from '../../hooks/useOnline';
 import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
-import { backupRoom } from '../../lib/backupSize';
+import { backupRoom, type BackupRoom, type BackupSize } from '../../lib/backupSize';
 import {
   accountNotice,
   lastBackupTime,
@@ -67,16 +67,16 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   /** Whether this browser has the key that opens the backups. Undefined until checked. */
   const [hasDataKey, setHasDataKey] = useState<boolean>();
   /** About how much room the campaign's backup would take. Undefined until worked out. */
-  const [campaignBytes, setCampaignBytes] = useState<number>();
+  const [campaignSize, setCampaignSize] = useState<BackupSize>();
 
   // Reads this browser's database, not the server. `campaign` is live, so a rename works it out again.
   useEffect(() => {
     let current = true;
     if (syncServerUrl()) {
       void loadCloudSync()
-        .then(({ estimateBackupBytes }) => estimateBackupBytes(campaign.id))
-        .then((bytes) => {
-          if (current) setCampaignBytes(bytes);
+        .then(({ estimateBackupSize }) => estimateBackupSize(campaign.id))
+        .then((size) => {
+          if (current) setCampaignSize(size);
         })
         .catch(() => {
           // Only the size is missing; backing up says if anything is wrong.
@@ -112,7 +112,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   const notice = session && accountNotice(session);
   /** A new account, until its email is confirmed: shown as steps (AccountSetupSteps). */
   const settingUp = notice === 'confirmEmail';
-  const room = account && campaignBytes !== undefined ? backupRoom(campaignBytes, account, onlineCopyBytes()) : undefined;
+  const room = account && campaignSize ? backupRoom(campaignSize, account, onlineCopyBytes()) : undefined;
 
   /** The size of this campaign's online copy (0 if there is none), or undefined if not known. */
   function onlineCopyBytes(list = cloudCampaigns, usage = account): number | undefined {
@@ -148,14 +148,14 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   function backUp() {
     runLoggedIn(async () => {
       await flushEdits();
-      const { estimateBackupBytes, getAccount, pushCampaign } = await loadCloudSync();
+      const { estimateBackupSize, getAccount, pushCampaign } = await loadCloudSync();
       // Refuse up front what clearly won't fit, rather than uploading it for the server to refuse.
-      const bytes = await estimateBackupBytes(campaign.id);
-      setCampaignBytes(bytes);
+      const size = await estimateBackupSize(campaign.id);
+      setCampaignSize(size);
       const usage = account ?? (await getAccount());
       setAccount(usage);
-      const fit = usage && backupRoom(bytes, usage, onlineCopyBytes(cloudCampaigns, usage));
-      if (fit && !fit.fits) return { kind: 'error', text: tooBigText(bytes, fit.freeBytes) };
+      const fit = usage && backupRoom(size, usage, onlineCopyBytes(cloudCampaigns, usage));
+      if (fit && !fit.fits) return { kind: 'error', text: wontFitText(size, fit) };
       const saved = await pushCampaign(campaign.id);
       // Show the new copy in the list, if it is open, and the new usage.
       setCloudCampaigns((list) => list && sortByName([...list.filter((other) => other.id !== saved.id), saved]));
@@ -361,15 +361,13 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       {notice === 'waitingForSpot' && <WaitingForSpot disabled={disabled} onCheckSpot={checkSpot} />}
       {session && !settingUp && notice !== 'waitingForSpot' && (
         <>
-          {campaignBytes !== undefined && (
+          {campaignSize && (
             <p className="field-hint">
-              This campaign: about {formatBytes(campaignBytes)}
+              This campaign: about {formatBytes(campaignSize.bytes)}
               {account && ` · Your storage: ${formatBytes(account.usedBytes)} of ${formatBytes(account.quotaBytes)} used`}
             </p>
           )}
-          {room && !room.fits && campaignBytes !== undefined && (
-            <p className="storage-warning">{tooBigText(campaignBytes, room.freeBytes)}</p>
-          )}
+          {room && !room.fits && campaignSize && <p className="storage-warning">{wontFitText(campaignSize, room)}</p>}
           <div className="button-row">
             <button
               type="button"
@@ -546,11 +544,22 @@ function WaitingForSpot(props: { disabled: boolean; onCheckSpot: () => void }) {
   );
 }
 
-/** Why the campaign can't be backed up: it needs more room than the account has left. */
-function tooBigText(campaignBytes: number, freeBytes: number): string {
+/**
+ * Why the campaign can't be backed up: it needs more room than the account has
+ * left, or its text needs more than the separate room for text (as the server's
+ * "too much text" refusal words it).
+ */
+function wontFitText(size: BackupSize, room: BackupRoom): string {
+  if (room.tooMuchText && room.freeRecordBytes !== undefined) {
+    return (
+      `This campaign has too much text to back up: its notes need about ${formatBytes(size.recordBytes)}, not ` +
+      `counting map images, and your online storage has ${formatBytes(room.freeRecordBytes)} left for text. ` +
+      'Delete other online backups or some notes to make room.'
+    );
+  }
   return (
-    `This campaign won’t fit: it needs about ${formatBytes(campaignBytes)}, and your online storage has ` +
-    `${formatBytes(freeBytes)} left for it. Delete other online backups to make room, or make the campaign ` +
+    `This campaign won’t fit: it needs about ${formatBytes(size.bytes)}, and your online storage has ` +
+    `${formatBytes(room.freeBytes)} left for it. Delete other online backups to make room, or make the campaign ` +
     'smaller (map images take the most).'
   );
 }

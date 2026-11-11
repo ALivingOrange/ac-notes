@@ -9,8 +9,8 @@
 //   POST   /api/sessions                     log in { login (username or email), loginSecret }: { token, account }
 //   DELETE /api/sessions/current             log out
 //   GET    /api/accounts/me                  the account: { username, email, emailVerified, createdAt, usedBytes,
-//                                            quotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt,
-//                                            storageGranted }
+//                                            quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount,
+//                                            wrappedDataKey, backupState, backupsDeleteAt, storageGranted }
 //   DELETE /api/accounts/me                  delete the account and its backups { loginSecret }
 //   POST   /api/accounts/me/password         change the password { currentLoginSecret, <password settings>,
 //                                            wrappedDataKey (unless the account has no such copy) }
@@ -355,7 +355,7 @@ export function createApp({
     if (account?.emailVerified && !account.storageGranted && (await grantFreeSlots(pool, limits.freeSlots)) > 0) {
       account = await getAccount(pool, ownerId);
     }
-    return account && { ...account, quotaBytes: limits.ownerQuotaBytes };
+    return account && { ...account, quotaBytes: limits.ownerQuotaBytes, recordsQuotaBytes: limits.ownerRecordsQuotaBytes };
   }
 
   /**

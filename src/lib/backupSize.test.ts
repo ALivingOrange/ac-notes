@@ -5,7 +5,7 @@ import { createCampaign } from '../db/campaigns';
 import { createMap } from '../db/maps';
 import { createNote, updateNote } from '../db/notes';
 import { createPin } from '../db/pins';
-import { backupRoom, encryptedTextLength, estimateStoredBytes } from './backupSize';
+import { backupRoom, encryptedTextLength, estimateBackupSize, estimateStoredBytes } from './backupSize';
 import { createDataKey, deriveRecoverySecrets, encryptText } from './encryption';
 
 const MB = 1024 * 1024;
@@ -49,28 +49,75 @@ describe('estimateStoredBytes', () => {
 
     const encrypted = await encryptBackup(backup, await dataKey());
     expect(estimateStoredBytes(backup)).toBe(await serverCount(encrypted));
+    // The records quota counts the same JSON without the images.
+    expect(estimateBackupSize(backup).recordBytes).toBe(await serverCount({ ...encrypted, images: [] }));
   });
 });
+
+/** A backup of `bytes`, with no records to speak of. */
+function size(bytes: number) {
+  return { bytes, recordBytes: 0 };
+}
 
 describe('backupRoom', () => {
   const account = { usedBytes: 12 * MB, quotaBytes: 40 * MB };
 
   it('adds the campaign to what is used', () => {
-    expect(backupRoom(3 * MB, account, 0)).toEqual({ usedAfter: 15 * MB, freeBytes: 28 * MB, fits: true });
+    expect(backupRoom(size(3 * MB), account, 0)).toEqual({ usedAfter: 15 * MB, freeBytes: 28 * MB, fits: true, tooMuchText: false });
   });
 
   it('frees the online copy the backup replaces', () => {
-    expect(backupRoom(30 * MB, account, 5 * MB)).toEqual({ usedAfter: 37 * MB, freeBytes: 33 * MB, fits: true });
-    expect(backupRoom(30 * MB, account, 0).fits).toBe(false);
+    expect(backupRoom(size(30 * MB), account, 5 * MB)).toEqual({ usedAfter: 37 * MB, freeBytes: 33 * MB, fits: true, tooMuchText: false });
+    expect(backupRoom(size(30 * MB), account, 0).fits).toBe(false);
   });
 
   it('assumes the best case when the online copy’s size is unknown', () => {
-    expect(backupRoom(30 * MB, account)).toEqual({ usedAfter: 30 * MB, freeBytes: 40 * MB, fits: true });
-    expect(backupRoom(41 * MB, account).fits).toBe(false);
+    expect(backupRoom(size(30 * MB), account)).toEqual({ usedAfter: 30 * MB, freeBytes: 40 * MB, fits: true, tooMuchText: false });
+    expect(backupRoom(size(41 * MB), account).fits).toBe(false);
   });
 
   it('leaves a backup that is only just over the quota to the server', () => {
-    expect(backupRoom(28.2 * MB, account, 0).fits).toBe(true);
-    expect(backupRoom(29 * MB, account, 0).fits).toBe(false);
+    expect(backupRoom(size(28.2 * MB), account, 0).fits).toBe(true);
+    expect(backupRoom(size(29 * MB), account, 0).fits).toBe(false);
+  });
+});
+
+describe('backupRoom with the records quota', () => {
+  // 30 MB used, 4 MB of it records; quotas of 40 MB and 10 MB of records.
+  const account = { usedBytes: 30 * MB, quotaBytes: 40 * MB, usedRecordBytes: 4 * MB, recordsQuotaBytes: 10 * MB };
+
+  it('fits when the records fit too', () => {
+    expect(backupRoom({ bytes: 8 * MB, recordBytes: 5 * MB }, account, 0)).toEqual({
+      usedAfter: 38 * MB,
+      freeBytes: 10 * MB,
+      fits: true,
+      tooMuchText: false,
+      freeRecordBytes: 6 * MB,
+    });
+  });
+
+  it('refuses up front when the records clearly won’t fit, even with room overall', () => {
+    const room = backupRoom({ bytes: 8 * MB, recordBytes: 7 * MB }, account, 0);
+    expect(room.tooMuchText).toBe(true);
+    expect(room.fits).toBe(false);
+    expect(room.freeRecordBytes).toBe(6 * MB);
+  });
+
+  it('frees the replaced copy’s records, assuming the best case for how much of it was records', () => {
+    // The 3 MB copy may have been all records, so up to 9 MB of records is free.
+    expect(backupRoom({ bytes: 8 * MB, recordBytes: 9 * MB }, account, 3 * MB).tooMuchText).toBe(false);
+    expect(backupRoom({ bytes: 8 * MB, recordBytes: 9.5 * MB }, account, 3 * MB).tooMuchText).toBe(true);
+    // Unknown copy: every record byte in use may be it.
+    expect(backupRoom({ bytes: 8 * MB, recordBytes: 10 * MB }, account).freeRecordBytes).toBe(10 * MB);
+  });
+
+  it('leaves records only just over the quota to the server', () => {
+    expect(backupRoom({ bytes: 8 * MB, recordBytes: 6.1 * MB }, account, 0).tooMuchText).toBe(false);
+  });
+
+  it('copes with an older server that doesn’t report the records quota', () => {
+    const older = { usedBytes: 30 * MB, quotaBytes: 40 * MB };
+    const room = backupRoom({ bytes: 8 * MB, recordBytes: 8 * MB }, older, 0);
+    expect(room).toEqual({ usedAfter: 38 * MB, freeBytes: 10 * MB, fits: true, tooMuchText: false });
   });
 });

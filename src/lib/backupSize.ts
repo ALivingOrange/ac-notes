@@ -40,8 +40,21 @@ function sealFields(fields: Record<string, FieldValue>): Record<string, string> 
   return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, sealed(JSON.stringify(value))]));
 }
 
+/** About how many bytes the server will count for a backup, in all and for its records alone. */
+export interface BackupSize {
+  /** Everything: images and records. */
+  bytes: number;
+  /** The records alone (campaign, notes, maps, pins), which have their own quota on the server ("too much text"). */
+  recordBytes: number;
+}
+
 /** About how many bytes the server will count for this backup once it is encrypted. */
-export function estimateStoredBytes({ images, ...backup }: CampaignBackup): number {
+export function estimateStoredBytes(backup: CampaignBackup): number {
+  return estimateBackupSize(backup).bytes;
+}
+
+/** About how many bytes the server will count for this backup once it is encrypted, in all and for its records. */
+export function estimateBackupSize({ images, ...backup }: CampaignBackup): BackupSize {
   const records = {
     ...backup,
     campaign: { ...backup.campaign, name: sealed(backup.campaign.name) },
@@ -60,7 +73,8 @@ export function estimateStoredBytes({ images, ...backup }: CampaignBackup): numb
     })),
   };
   const imageBytes = images.reduce((total, image) => total + image.blob.size + ENCRYPTION_OVERHEAD_BYTES, 0);
-  return imageBytes + utf8Length(JSON.stringify(records));
+  const recordBytes = utf8Length(JSON.stringify(records));
+  return { bytes: imageBytes + recordBytes, recordBytes };
 }
 
 /** What the account's storage would look like with this campaign backed up. */
@@ -71,25 +85,50 @@ export interface BackupRoom {
   freeBytes: number;
   /** False when the backup clearly won't fit, so the app refuses before uploading. */
   fits: boolean;
+  /**
+   * True when it is the records that clearly won't fit in their own quota
+   * (only checked when the server says what that quota is).
+   */
+  tooMuchText: boolean;
+  /** Record bytes the campaign may take (at most), if the server says. */
+  freeRecordBytes?: number;
+}
+
+/** What the server says about the account's storage. Servers before the records quota was reported leave it out. */
+export interface AccountUsage {
+  usedBytes: number;
+  quotaBytes: number;
+  usedRecordBytes?: number;
+  recordsQuotaBytes?: number;
+}
+
+/** Whether `needed` is clearly more than `free`: over it by more than the estimate's margin. */
+function clearlyOver(needed: number, free: number): boolean {
+  return needed > free + needed * ESTIMATE_MARGIN;
 }
 
 /**
- * Whether a backup of `campaignBytes` fits in the account. A backup replaces
- * the campaign's online copy, so that copy's `existingCopyBytes` are freed. If
- * they aren't known (the list of backups wasn't fetched), the best case is
- * assumed: every byte in use is that copy. So `fits` is false only when the
- * backup is sure not to fit.
+ * Whether a backup of `size` fits in the account: in its quota, and its
+ * records in the records quota. A backup replaces the campaign's online copy,
+ * so that copy's `existingCopyBytes` are freed. If they aren't known (the list
+ * of backups wasn't fetched), the best case is assumed: every byte in use is
+ * that copy. How much of the copy is records isn't known either, so the best
+ * case is assumed there too: as much as the copy's size allows. So `fits` is
+ * false only when the backup is sure not to fit.
  */
-export function backupRoom(
-  campaignBytes: number,
-  account: { usedBytes: number; quotaBytes: number },
-  existingCopyBytes?: number,
-): BackupRoom {
+export function backupRoom(size: BackupSize, account: AccountUsage, existingCopyBytes?: number): BackupRoom {
   const freed = Math.min(existingCopyBytes ?? account.usedBytes, account.usedBytes);
   const freeBytes = Math.max(0, account.quotaBytes - (account.usedBytes - freed));
-  return {
-    usedAfter: account.usedBytes - freed + campaignBytes,
+  const room: BackupRoom = {
+    usedAfter: account.usedBytes - freed + size.bytes,
     freeBytes,
-    fits: campaignBytes <= freeBytes + campaignBytes * ESTIMATE_MARGIN,
+    fits: !clearlyOver(size.bytes, freeBytes),
+    tooMuchText: false,
   };
+  const { usedRecordBytes, recordsQuotaBytes } = account;
+  if (usedRecordBytes === undefined || recordsQuotaBytes === undefined) return room;
+  const freedRecords = Math.min(freed, usedRecordBytes);
+  const freeRecordBytes = Math.max(0, recordsQuotaBytes - (usedRecordBytes - freedRecords));
+  const tooMuchText = clearlyOver(size.recordBytes, freeRecordBytes);
+  return { ...room, freeRecordBytes, tooMuchText, fits: room.fits && !tooMuchText };
 }

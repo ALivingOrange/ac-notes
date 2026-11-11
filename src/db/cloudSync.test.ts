@@ -109,6 +109,8 @@ class FakeServer {
   emailSent: boolean | undefined = true;
   /** The answer to GET /api/status. Undefined: an older server, which has no such route. */
   status: { slotsLeft: number; quotaBytes: number } | undefined = { slotsLeft: 3, quotaBytes: 40 * 1024 * 1024 };
+  /** The records quota fields of the account. Undefined: an older server, which doesn't send them. */
+  records: Record<string, unknown> | undefined = { usedRecordBytes: 0, recordsQuotaBytes: 10 * 1024 * 1024 };
 
   private newSession(): string {
     const token = `session-${crypto.randomUUID()}`;
@@ -132,6 +134,7 @@ class FakeServer {
       backupState,
       backupsDeleteAt: account.backupsDeleteAt,
       ...(account.storageGranted === undefined ? {} : { storageGranted: account.storageGranted }),
+      ...this.records,
     };
   }
 
@@ -894,6 +897,28 @@ describe('free spots', () => {
 
     await anotherBrowser();
     expect((await logIn(USERNAME, PASSWORD)).account.storageGranted).toBe(true);
+  });
+});
+
+describe('the records quota in the account', () => {
+  it('is read when the server sends it', async () => {
+    server.records = { usedRecordBytes: 1234, recordsQuotaBytes: 5678 };
+    await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD });
+    expect(await getAccount()).toMatchObject({ usedRecordBytes: 1234, recordsQuotaBytes: 5678 });
+  });
+
+  it('is left out when an older server doesn’t send it, or sends something unreadable', async () => {
+    server.records = undefined;
+    await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD });
+    let account = await getAccount();
+    expect(account).toBeDefined();
+    expect(account && 'usedRecordBytes' in account).toBe(false);
+    expect(account && 'recordsQuotaBytes' in account).toBe(false);
+
+    server.records = { usedRecordBytes: 'lots', recordsQuotaBytes: 5678 };
+    account = await getAccount();
+    expect(account && 'usedRecordBytes' in account).toBe(false);
+    expect(account && 'recordsQuotaBytes' in account).toBe(false);
   });
 });
 

@@ -136,6 +136,8 @@ describe('signing up', () => {
       createdAt: expect.any(String),
       usedBytes: 0,
       quotaBytes: DEFAULT_LIMITS.ownerQuotaBytes,
+      usedRecordBytes: 0,
+      recordsQuotaBytes: DEFAULT_LIMITS.ownerRecordsQuotaBytes,
       campaignCount: 0,
       wrappedDataKey: WRAPPED_DATA_KEY,
       backupState: 'ready',

@@ -265,7 +265,11 @@ an emailed link before backing up.
   `e1:` + base64 of a 12-byte IV, the ciphertext, and a 16-byte tag, and each image gains those 28 bytes. A test checks it
   against an encrypted export. `backupRoom` then compares it with the account's `usedBytes` and `quotaBytes`, less the
   campaign's own online copy (which the upload replaces; when the list of backups wasn't fetched, it assumes the best
-  case), so the app refuses up front only what is sure not to fit, and the server stays the judge.
+  case), so the app refuses up front only what is sure not to fit, and the server stays the judge. The records alone
+  (the same JSON without the images, as the server counts `record_bytes`) are compared the same way with
+  `usedRecordBytes` and `recordsQuotaBytes` from the account. How much of the replaced copy was records isn't known, so
+  the best case is assumed again: all of it, up to what the account's records use. A server that doesn't send those
+  two fields gets only the overall check.
 - Guessing is limited: 10 wrong passwords per username or email in 15 minutes. Emails are limited too: 5 per account per
   hour, and 90 per day overall, under the 100 a free Gmail account's script may send. The daily count is kept in the
   database (`emails_sent`, times only), since Render restarts the server often and Gmail's count doesn't start over.
