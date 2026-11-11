@@ -117,8 +117,6 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 ## Maps (beyond the bubble)
 
 ### Rough edges
-- [ ] The map hint always says "Esc" (`.map-hint` in `MapViewer.tsx`), even when the zoom-out shortcut was changed
-  in Settings. Use `ShortcutKeys`, as the home page does.
 - [ ] A map's image is fixed once the map is made (`imageCache.ts` relies on this). Pins are percentages, so they
   would stay in place on a redrawn image of the same shape. A "Replace image" button would be cheap.
 - [ ] Images are stored at full size. `NewMapDialog` could warn about very large files (they count against the

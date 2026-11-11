@@ -427,6 +427,15 @@
   pointer-events: none;
 }
 
+/* The zoom-out shortcut, from Settings. */
+.map-hint kbd {
+  font-size: 0.9em;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.85;
+}
+
 /* Zoom in, zoom out, and fit, stacked in the top-right corner. */
 .map-controls {
   position: absolute;

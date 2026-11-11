@@ -281,6 +281,8 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 - Overscroll counts only wheel zooming (in `pan` mode, a pinch). The corner buttons (zoom in, zoom out, fit) and the
   fixed keys (+ or =, −, 0, arrows; not while typing, in a dialog, with Ctrl/Alt, or when a configurable shortcut
   matches) stop at the zoom limits and never navigate. Math in `src/lib/mapView.ts` (`wheelAction`, `zoomStep`, `panStep`).
+  The hint under the map follows the settings: the scroll mode, and the close shortcut's actual keys (`ShortcutKeys`;
+  with none, only "click outside the map").
 - Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
   the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 

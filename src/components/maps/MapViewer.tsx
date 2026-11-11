@@ -44,6 +44,7 @@ import type { TitleLookup } from '../../lib/noteSummary';
 import { matchesShortcut, SHORTCUT_ACTIONS } from '../../lib/shortcuts';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
+import { ShortcutKeys } from '../common/ShortcutKeys';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
 import { bubbleEntryStyle, bubbleRevealStyle } from './bubbleReveal';
@@ -762,8 +763,18 @@ export function MapViewer({
 
       <ActionErrorText error={action.error} className="map-error" />
       <p className="map-hint">
-        Click to add a pin, or drag a note or map here from the sidebar · Drag to pan · Scroll to zoom · Right-click a pin to edit it
-        {onZoomOut && ' · Esc or click outside the map to zoom out'}
+        Click to add a pin ·{' '}
+        {settings.maps.scrollMode === 'pan' ? 'Scroll or drag to pan · Pinch or +/− to zoom' : 'Drag to pan · Scroll or +/− to zoom'}
+        {onZoomOut &&
+          (zoomOutKeys.length > 0 ? (
+            <>
+              {' · '}
+              <ShortcutKeys bindings={zoomOutKeys} /> or click outside the map to zoom out
+            </>
+          ) : (
+            ' · Click outside the map to zoom out'
+          ))}
+        {' · Right-click a pin to edit it · Drag a note or map here from the sidebar to pin it'}
       </p>
     </div>
   );
