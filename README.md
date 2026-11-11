@@ -47,7 +47,8 @@ works offline.
 
 ### Maps
 
-- Make a map from an image: drop it, paste it, or choose a file.
+- Make a map from an image: drop it, paste it, or choose a file. If the image is very large, the app offers to use a
+  smaller copy (you see both sizes and can keep the original), so it takes less of your online backup space.
 - Or draft one in the app (**Draft one**): rectangles, freehand areas, and lines (hold Shift for straight ones) and
   text labels, in fixed styles such as grass, forest, water, building, road, river, and wall. Optional grid to snap
   rectangles to, select and move, undo and redo. Edit the drawing later with **Edit drawing**; pins stay put.

@@ -74,6 +74,13 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.
 
+## Big map images
+- When an image chosen in "New map" is big (longest side over 4096 px or file over 2 MB; not SVG, GIF, or APNG),
+  `NewMapDialog` offers a smaller copy: longest side 4096 px (aspect ratio kept, so pins are unaffected), WebP at a
+  fixed quality, else PNG if it has any transparency or JPEG if not. Shown with both sizes; "Keep original" is always
+  an option, and a copy that doesn't save at least 10% isn't offered. Rules and the canvas code: `src/lib/imageShrink.ts`.
+  Only a new map's image is shrunk; stored images and drawings never are.
+
 ## Drawn maps
 - "New map" can draw a map instead of taking an image ("Draft one"; `DrawingEditor`, rules in `src/lib/drawing.ts`).
   Tools: rectangle, freehand area, freehand line (Shift = straight), label, select/move; fixed named styles (no
