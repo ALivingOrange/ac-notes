@@ -37,6 +37,23 @@ Inside `src/`:
 | `sample/` | The sample campaign (`seed.ts`) and its map images |
 | `styles/` | CSS, one file per part of the screen, imported in order by `styles/index.css` |
 
+## Command palette search
+
+The palette (Ctrl+K, `components/layout/CommandPalette.tsx`) ranks with `searchPalette` in `lib/search.ts`. It
+searches note titles and aliases and map titles (fuzzy, like the `[[` autocomplete), field values (word start or
+substring), and note bodies. Each result appears once, in its best group, and the groups never mix: every
+title/alias match ranks above every field match, which ranks above every body match. Within a group: score, then
+title, then a note before a map with the same title, then id, so the order is deterministic.
+
+Bodies are searched as the user sees them: `bodyToPlainText` replaces each stored `[[id:…]]`/`[[map:…]]` link with
+its display text or the target's current title, so ids never match, and `toSearchText` drops markdown markers and
+link URLs and joins whitespace. Body matching is by words, not scattered letters: every query word must appear (as
+a substring); appearing together as a phrase and at word starts score higher. A body match shows a snippet
+(`bodySnippet`) around the first match, rendered as text with `<mark>`s, never as HTML.
+
+The palette prepares this text once when it opens or the notes change, not per keystroke. Searching 5,000 notes of
+about 2,400 characters each takes 5 to 30 ms.
+
 ## Why the server is a backup, not the main store
 
 At the table, the app has to answer instantly and keep working on a bad connection. So the browser's IndexedDB stays

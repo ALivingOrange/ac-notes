@@ -33,7 +33,9 @@ works offline.
 
 ### Finding things
 
-- Search notes by title, alias, or field value (Ctrl+K); press Enter on a new title to create that note.
+- Search everything with Ctrl+K: note titles, aliases, field values, and the text of your notes, plus map titles.
+  Remember a phrase but not where you wrote it? Type it, and each matching note shows the line it's in, with your
+  words highlighted. Press Enter on a new title to create that note.
 - The sidebar lists favorites, recently opened notes, and all notes, grouped by template, by location, or (for
   NPCs) by faction, or not grouped at all.
 - Notes still waiting for a template are collected under **Needs a template**.
