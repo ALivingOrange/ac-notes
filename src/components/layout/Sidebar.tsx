@@ -1,7 +1,9 @@
-import { useId, useMemo, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Note } from '../../db/schema';
 import { useLastBackup } from '../../hooks/useLastBackup';
+import { useMapTree } from '../../hooks/useCampaignData';
 import { usePreference } from '../../hooks/usePreference';
+import { plural } from '../../lib/format';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
 import { describeLastBackup } from '../../lib/backupReminder';
 import { syncServerUrl } from '../../lib/cloudSettings';
@@ -15,6 +17,13 @@ import {
   type GroupBy,
 } from '../../lib/groups';
 import { setLinkDragData } from '../../lib/linkDrag';
+import {
+  parseExpandedMapIds,
+  serializeExpandedMapIds,
+  treeAncestorIds,
+  type MapTreeNode,
+} from '../../lib/mapTree';
+import { loadPreference, savePreference } from '../../lib/preferences';
 import { CAMPAIGN_HREF, mapHref, noteHref, ONLINE_BACKUP_HREF, REPORT_BUG_HREF, SETTINGS_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
@@ -309,8 +318,43 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
   );
 }
 
+const EXPANDED_MAPS_KEY = 'expandedMaps';
+
+/** Which maps are expanded in the sidebar's tree, remembered per browser (for every campaign at once). */
+function useExpandedMaps(): [ReadonlySet<string>, (update: (ids: Set<string>) => void) => void] {
+  const [expanded, setExpanded] = useState(() => parseExpandedMapIds(loadPreference(EXPANDED_MAPS_KEY)));
+  useEffect(() => savePreference(EXPANDED_MAPS_KEY, serializeExpandedMapIds(expanded)), [expanded]);
+  function update(change: (ids: Set<string>) => void) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      change(next);
+      return next;
+    });
+  }
+  return [expanded, update];
+}
+
+/** The maps as a tree by zoom-out parent; the open map's ancestors expand on their own. */
 function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: string | undefined }) {
   const headingId = useId();
+  const tree = useMapTree(maps);
+  const [expanded, updateExpanded] = useExpandedMaps();
+
+  // Expands the open map's ancestors once each time they change (another map is
+  // opened, or its parent changes), so collapsing one afterwards still works.
+  const ancestorKey = activeMapId ? treeAncestorIds(tree, activeMapId).join(' ') : '';
+  useEffect(() => {
+    if (!ancestorKey) return;
+    updateExpanded((ids) => ancestorKey.split(' ').forEach((id) => ids.add(id)));
+    // updateExpanded only calls setState, so it isn't a dependency.
+  }, [ancestorKey]);
+
+  function toggle(mapId: string) {
+    updateExpanded((ids) => {
+      if (!ids.delete(mapId)) ids.add(mapId);
+    });
+  }
+
   return (
     <nav className="note-list" aria-labelledby={headingId}>
       <h2 id={headingId}>
@@ -319,20 +363,56 @@ function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: stri
       {maps.length === 0 ? (
         <p className="muted">You got no maps. Utterly mapless. Embarrassing.</p>
       ) : (
-        <ul>
-          {maps.map((map) => (
-            <li key={map.id}>
+        <MapTreeItems nodes={tree.roots} activeMapId={activeMapId} expanded={expanded} onToggle={toggle} />
+      )}
+    </nav>
+  );
+}
+
+interface MapTreeItemsProps {
+  nodes: MapTreeNode[];
+  activeMapId: string | undefined;
+  expanded: ReadonlySet<string>;
+  onToggle: (mapId: string) => void;
+}
+
+function MapTreeItems({ nodes, activeMapId, expanded, onToggle }: MapTreeItemsProps) {
+  return (
+    <ul className="map-tree">
+      {nodes.map(({ map, children }) => {
+        const title = map.title || 'Untitled';
+        const open = expanded.has(map.id);
+        return (
+          <li key={map.id}>
+            <div className="map-tree-row">
+              {children.length > 0 ? (
+                <button
+                  type="button"
+                  className="map-tree-toggle"
+                  aria-expanded={open}
+                  aria-label={`${open ? 'Collapse' : 'Expand'} ${title}`}
+                  title={`${plural(children.length, 'map')} inside`}
+                  onClick={() => onToggle(map.id)}
+                >
+                  {open ? '▾' : '▸'}
+                </button>
+              ) : (
+                <span className="map-tree-toggle" aria-hidden="true" />
+              )}
               <a
                 href={mapHref(map.id)}
                 aria-current={map.id === activeMapId ? 'page' : undefined}
                 onDragStart={dragLink({ kind: 'map', id: map.id })}
               >
-                <span className="note-list-title">{map.title || 'Untitled'}</span>
+                <span className="note-list-title">{title}</span>
               </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </nav>
+            </div>
+            {open && children.length > 0 && (
+              <MapTreeItems nodes={children} activeMapId={activeMapId} expanded={expanded} onToggle={onToggle} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

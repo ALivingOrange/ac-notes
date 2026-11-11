@@ -2,6 +2,22 @@
    Maps
    --------------------------------------------------------------------------- */
 
+/*
+ * Numbers several rules share, so changing one keeps them in line. The ones
+ * the code also needs are set from src/lib/styleConstants.ts instead:
+ * --pin-bubble-size and --pin-bubble-border (the pin bubble),
+ * --leave-animation-duration (the map's blur and the note's pop-out), and the
+ * pin popover's --pin-popover-width and --pin-popover-max-height.
+ */
+:root {
+  /* A pin's round marker; its middle sits on the pin's point. */
+  --pin-marker-size: 18px;
+  /* Zooming between a map and a pin's bubble. */
+  --bubble-zoom-duration: 360ms;
+  /* How far past the viewport's edges the window onto the new map ends up, so its rounded corners are out of sight. */
+  --reveal-overshoot: 48px;
+}
+
 .map-page {
   display: flex;
   flex-direction: column;
@@ -203,7 +219,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -9px);
+  transform: translate(-50%, calc(var(--pin-marker-size) / -2));
   padding: 0;
   border: none;
   background: none;
@@ -218,12 +234,12 @@
 .map-pin-marker {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 2px solid #ffffff;
+  width: var(--pin-marker-size);
+  height: var(--pin-marker-size);
+  border: 2px solid var(--pin-edge);
   border-radius: 50%;
-  background: #2f6fdf;
-  color: #ffffff;
+  background: var(--pin-note);
+  color: var(--pin-edge);
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
@@ -232,7 +248,7 @@
 
 .map-pin:hover .map-pin-marker,
 .map-pin:focus-visible .map-pin-marker {
-  outline: 3px solid rgb(47 111 223 / 0.45);
+  outline: 3px solid color-mix(in srgb, var(--pin-note) 45%, transparent);
 }
 
 /* The pin that scrolling in further will open. */
@@ -241,13 +257,13 @@
 }
 
 .map-pin-zoom-target .map-pin-marker {
-  outline: 4px solid rgb(47 111 223 / 0.6);
+  outline: 4px solid color-mix(in srgb, var(--pin-note) 60%, transparent);
 }
 
 /* Map pins lead into another map. */
 .map-pin-map .map-pin-marker {
   border-radius: 4px;
-  background: #2e8b57;
+  background: var(--pin-map);
 }
 
 .map-pin-map .map-pin-marker::after {
@@ -255,7 +271,7 @@
 }
 
 .map-pin-url .map-pin-marker {
-  background: #7b4fc9;
+  background: var(--pin-url);
 }
 
 .map-pin-url .map-pin-marker::after {
@@ -265,9 +281,9 @@
 
 /* Points at a note or map that was deleted. */
 .map-pin-broken .map-pin-marker {
-  border: 2px dashed #c0392b;
-  background: #ffffff;
-  color: #c0392b;
+  border: 2px dashed var(--pin-broken);
+  background: var(--pin-edge);
+  color: var(--pin-broken);
 }
 
 .map-pin-broken .map-pin-marker::after {
@@ -275,7 +291,7 @@
 }
 
 .map-pin-broken .map-pin-label {
-  color: #c0392b;
+  color: var(--pin-broken);
   text-decoration: line-through;
 }
 
@@ -317,16 +333,16 @@
 
 .map-pin-bubble {
   position: absolute;
-  top: calc(9px - 72px);
-  left: calc(50% - 72px);
-  width: 144px;
-  height: 144px;
+  top: calc(var(--pin-marker-size) / 2 - var(--pin-bubble-size) / 2);
+  left: calc(50% - var(--pin-bubble-size) / 2);
+  width: var(--pin-bubble-size);
+  height: var(--pin-bubble-size);
   overflow: hidden;
-  border: 3px solid #ffffff;
+  border: var(--pin-bubble-border) solid var(--pin-edge);
   border-radius: 50%;
-  background: #2e8b57;
+  background: var(--pin-map);
   box-shadow:
-    0 0 0 2px #2e8b57,
+    0 0 0 2px var(--pin-map),
     0 8px 24px rgb(0 0 0 / 0.45);
   animation: map-pin-bubble-open 180ms ease-out;
   transition: transform 90ms ease-out;
@@ -537,12 +553,12 @@
   background: var(--warning-soft);
 }
 
-/* Pin popover. Width and height are mirrored in MapViewer.tsx for positioning. */
+/* Pin popover. Width and max-height come from src/lib/styleConstants.ts, which MapViewer.tsx positions it with. */
 .pin-popover {
   position: absolute;
   z-index: 15;
-  width: 18rem;
-  max-height: 20rem;
+  width: var(--pin-popover-width);
+  max-height: var(--pin-popover-max-height);
   overflow-y: auto;
   padding: 0.6rem;
   background: var(--bg-raised);
@@ -671,7 +687,7 @@
 
 /* Under a map shrinking into its pin's bubble (.map-ghost-window), which takes longer. */
 .map-entering-out-bubble {
-  animation-duration: 360ms;
+  animation-duration: var(--bubble-zoom-duration);
 }
 
 /* Holds the map layer; only clipped while it zooms in through a bubble. */
@@ -701,38 +717,39 @@
     );
   }
   to {
-    clip-path: inset(-48px round 48px);
+    clip-path: inset(calc(-1 * var(--reveal-overshoot)) round var(--reveal-overshoot));
   }
 }
 
 @keyframes map-reveal-ring {
   from {
-    top: calc(var(--reveal-top) - 3px);
-    right: calc(var(--reveal-right) - 3px);
-    bottom: calc(var(--reveal-bottom) - 3px);
-    left: calc(var(--reveal-left) - 3px);
-    border-radius: calc(var(--reveal-radius) + 3px);
+    top: calc(var(--reveal-top) - var(--pin-bubble-border));
+    right: calc(var(--reveal-right) - var(--pin-bubble-border));
+    bottom: calc(var(--reveal-bottom) - var(--pin-bubble-border));
+    left: calc(var(--reveal-left) - var(--pin-bubble-border));
+    border-radius: calc(var(--reveal-radius) + var(--pin-bubble-border));
   }
+  /* Just outside the window's edge (map-reveal), as the bubble's border is. */
   to {
-    top: -51px;
-    right: -51px;
-    bottom: -51px;
-    left: -51px;
-    border-radius: 51px;
+    top: calc(-1 * (var(--reveal-overshoot) + var(--pin-bubble-border)));
+    right: calc(-1 * (var(--reveal-overshoot) + var(--pin-bubble-border)));
+    bottom: calc(-1 * (var(--reveal-overshoot) + var(--pin-bubble-border)));
+    left: calc(-1 * (var(--reveal-overshoot) + var(--pin-bubble-border)));
+    border-radius: calc(var(--reveal-overshoot) + var(--pin-bubble-border));
   }
 }
 
 .map-entering-bubble {
-  animation: map-enter-bubble 360ms ease-in-out;
+  animation: map-enter-bubble var(--bubble-zoom-duration) ease-in-out;
 }
 
 .map-entering-bubble .map-pins {
-  animation: fade-in 360ms ease-in;
+  animation: fade-in var(--bubble-zoom-duration) ease-in;
 }
 
 .map-revealing {
   z-index: 6;
-  animation: map-reveal 360ms ease-in-out forwards;
+  animation: map-reveal var(--bubble-zoom-duration) ease-in-out forwards;
 }
 
 /* Zooming out through a bubble: the same, backwards, on the old map (MapGhost). */
@@ -743,24 +760,24 @@
 }
 
 .map-ghost-window {
-  animation: map-reveal 360ms ease-in-out reverse forwards;
+  animation: map-reveal var(--bubble-zoom-duration) ease-in-out reverse forwards;
 }
 
 .map-ghost-content {
-  animation: map-enter-bubble 360ms ease-in-out reverse forwards;
+  animation: map-enter-bubble var(--bubble-zoom-duration) ease-in-out reverse forwards;
 }
 
 /* Matches .map-pin-bubble's border, ring, and inner shade. */
 .map-reveal-ring {
   position: absolute;
   z-index: 6;
-  border: 3px solid #ffffff;
+  border: var(--pin-bubble-border) solid var(--pin-edge);
   box-shadow:
-    0 0 0 2px #2e8b57,
+    0 0 0 2px var(--pin-map),
     0 8px 24px rgb(0 0 0 / 0.45),
     inset 0 0 14px rgb(0 0 0 / 0.35);
   pointer-events: none;
-  animation: map-reveal-ring 360ms ease-in-out forwards;
+  animation: map-reveal-ring var(--bubble-zoom-duration) ease-in-out forwards;
 }
 
 .map-ghost .map-reveal-ring {
@@ -786,7 +803,7 @@
 /* The bubble the map is zoomed into through, while the next map loads; already open, centered on the pin like .map-pin's marker. */
 .map-ghost-pin {
   position: absolute;
-  transform: translate(-50%, -9px);
+  transform: translate(-50%, calc(var(--pin-marker-size) / -2));
 }
 
 .map-ghost .map-pin-bubble {
@@ -837,13 +854,13 @@
 }
 
 .map-leaving-blur {
-  animation: map-blur 180ms ease-in forwards;
+  animation: map-blur var(--leave-animation-duration) ease-in forwards;
   pointer-events: none;
 }
 
 /* The note's backdrop has no pins, so they fade as the map blurs. */
 .map-leaving-blur .map-pins {
-  animation: fade-out 180ms ease-in forwards;
+  animation: fade-out var(--leave-animation-duration) ease-in forwards;
 }
 
 .map-entering-unblur {
@@ -856,7 +873,7 @@
 
 /* The parent map around a child map: gone while a note is shown over the child. */
 .map-backdrop-fading-out {
-  animation: fade-out 180ms ease-in forwards;
+  animation: fade-out var(--leave-animation-duration) ease-in forwards;
 }
 
 .map-backdrop-fading-in {
@@ -882,9 +899,8 @@
   animation: note-pop-in 220ms ease-out;
 }
 
-/* Duration mirrored in NotePage.tsx. */
 .note-popping-out {
-  animation: note-pop-out 180ms ease-in forwards;
+  animation: note-pop-out var(--leave-animation-duration) ease-in forwards;
   pointer-events: none;
 }
 

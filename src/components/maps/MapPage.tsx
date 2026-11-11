@@ -17,6 +17,7 @@ import { brokenLinksWarning, DELETED_LABEL } from '../../lib/format';
 import { isWebUrl } from '../../lib/webUrl';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../../lib/routes';
+import { LEAVE_ANIMATION_MS } from '../../lib/styleConstants';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { useConfirm } from '../common/ConfirmDialog';
 import { OtherCampaignMessage } from '../common/OtherCampaignMessage';
@@ -29,9 +30,6 @@ import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
 import { MapViewer, type Leaving, type MapViewerHandle } from './MapViewer';
 import { pinLabel } from './PinEditor';
-
-/** How long the map takes to blur before a note opened from one of its pins pops up. Keep in sync with styles/maps.css. */
-const BLUR_ANIMATION_MS = 180;
 
 /** The longest to wait for the next map's image before opening it anyway (it then shows once loaded). */
 const MAX_PRELOAD_WAIT_MS = 1500;
@@ -123,7 +121,7 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
     }
     if (target.kind === 'note') {
       setLeaving('blur');
-      window.setTimeout(open, BLUR_ANIMATION_MS);
+      window.setTimeout(open, LEAVE_ANIMATION_MS); // the map blurs first
       return;
     }
     setLeaving('hold');

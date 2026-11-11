@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { getCampaign, getCampaignToOpen } from '../db/campaigns';
-import { listMaps } from '../db/maps';
+import { listLinksToMaps, listMaps } from '../db/maps';
 import { listNotes } from '../db/notes';
-import type { Campaign, CampaignMap, Note } from '../db/schema';
+import type { Campaign, CampaignMap, LinkIndexEntry, Note } from '../db/schema';
 import { mapOption, noteOption, type LinkOption } from '../lib/linkOptions';
+import { makeParentLookup } from '../lib/mapNavigation';
+import { buildMapTree, type MapTree } from '../lib/mapTree';
 import { makeTitleLookup, type TitleLookup } from '../lib/noteSummary';
 import { buildNameIndex, type NameIndex } from '../lib/wikilinks';
 
@@ -81,4 +83,12 @@ const NO_MAPS: CampaignMap[] = [];
 
 export function useMaps(campaignId: string): CampaignMap[] {
   return useLiveQuery(() => listMaps(campaignId), [campaignId], NO_MAPS);
+}
+
+const NO_LINKS: LinkIndexEntry[] = [];
+
+/** Live tree of the maps by zoom-out parent, for the sidebar. */
+export function useMapTree(maps: CampaignMap[]): MapTree {
+  const linksToMaps = useLiveQuery(listLinksToMaps, [], NO_LINKS);
+  return useMemo(() => buildMapTree(maps, makeParentLookup(maps, linksToMaps)), [maps, linksToMaps]);
 }

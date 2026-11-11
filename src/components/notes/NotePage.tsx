@@ -19,14 +19,12 @@ import {
 } from '../../lib/mapTransition';
 import { percentToViewport, type Point } from '../../lib/mapView';
 import { goHome, leaveDeletedNote, openMap } from '../../lib/routes';
+import { LEAVE_ANIMATION_MS } from '../../lib/styleConstants';
 import { OtherCampaignMessage } from '../common/OtherCampaignMessage';
 import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { MapBackdrop } from '../maps/MapBackdrop';
 import { LocationPanel } from './LocationPanel';
 import { NoteEditor } from './NoteEditor';
-
-/** How long the note takes to pop away before its map opens. Keep in sync with styles/maps.css. */
-const LEAVE_ANIMATION_MS = 180;
 
 interface NotePageProps {
   noteId: string;
@@ -225,7 +223,7 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
       return;
     }
     setLeaving(true);
-    window.setTimeout(() => openMap(pin.mapId), LEAVE_ANIMATION_MS);
+    window.setTimeout(() => openMap(pin.mapId), LEAVE_ANIMATION_MS); // the note pops away first
   }
 
   // The latest zoomOut, so the wheel listener isn't re-attached on every render.
