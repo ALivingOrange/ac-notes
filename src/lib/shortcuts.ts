@@ -5,20 +5,22 @@
 // Kept free of the DOM so it can be tested in Node: events are anything with
 // the KeyboardEvent fields used here.
 
-export type ShortcutAction = 'newNote' | 'search' | 'close';
+export type ShortcutAction = 'newNote' | 'search' | 'close' | 'togglePreview';
 
-export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = ['newNote', 'search', 'close'];
+export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = ['newNote', 'search', 'close', 'togglePreview'];
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   newNote: 'New note',
   search: 'Search notes',
   close: 'Close current note',
+  togglePreview: 'Write / Preview',
 };
 
 export const SHORTCUT_HINTS: Record<ShortcutAction, string> = {
   newNote: 'Opens the template picker.',
   search: 'Find a note by title, alias, or field value.',
   close: 'Also zooms out of a map.',
+  togglePreview: 'Switches the open note between writing and the formatted view.',
 };
 
 /**
@@ -48,6 +50,8 @@ export const DEFAULT_SHORTCUTS: ShortcutSettings = {
   newNote: [binding('KeyN', { alt: true }), binding('KeyN', { ctrl: true })],
   search: [binding('KeyK', { ctrl: true })],
   close: [binding('Escape')],
+  // Browsers let a page take Ctrl+E (normally "focus the search bar"), and it works while typing in the body.
+  togglePreview: [binding('KeyE', { ctrl: true })],
 };
 
 const MODIFIER_CODES = new Set([

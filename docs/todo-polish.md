@@ -96,8 +96,8 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 - [ ] Changing a note's template keeps the old fields' values but hides them, and they aren't indexed
   (`linksFromNote`). Switching back brings them back, but nothing says so. A hint such as "2 hidden fields from NPC"
   would explain it.
-- [ ] Switching between Write and Preview always takes a click. Add a fixed key, or a configurable one in
-  `shortcuts.ts`.
+- [x] Switching between Write and Preview always takes a click. Add a fixed key, or a configurable one in
+  `shortcuts.ts`. (Done: "Write / Preview", Ctrl+E by default.)
 - [ ] Deleting a note goes to the home page (`goHome`). Going back, or to the note's location, would keep the
   user where they were.
 - [x] The command palette searches only notes, so the sidebar is the only way to find a map. Adding maps, as the

@@ -88,7 +88,30 @@ describe('shortcuts', () => {
       newNote: [],
       search: [{ code: 'KeyP', ctrl: true, alt: false, shift: true }],
       close: DEFAULT_SHORTCUTS.close,
+      togglePreview: DEFAULT_SHORTCUTS.togglePreview,
     });
+  });
+
+  it('toggles Write/Preview with Ctrl+E, even while typing in the body', () => {
+    const ctrlE = press('KeyE', { ctrlKey: true });
+    expect(matchesShortcut(ctrlE, DEFAULT_SHORTCUTS.togglePreview, true)).toBe(true);
+    expect(matchesShortcut(press('KeyE', { metaKey: true }), DEFAULT_SHORTCUTS.togglePreview, true)).toBe(true);
+    expect(matchesShortcut(press('KeyE'), DEFAULT_SHORTCUTS.togglePreview, true)).toBe(false);
+    expect(formatBindings(DEFAULT_SHORTCUTS.togglePreview)).toBe('Ctrl+E');
+    expect(bindingProblem(DEFAULT_SHORTCUTS, 'search', { code: 'KeyE', ctrl: true, alt: false, shift: false })).toBe(
+      'Ctrl+E is already the shortcut for “Write / Preview”.',
+    );
+  });
+
+  it('gives every action its own default keys', () => {
+    const all = Object.values(DEFAULT_SHORTCUTS).flat();
+    const unique = new Set(all.map((key) => formatBinding(key)));
+    expect(unique.size).toBe(all.length);
+  });
+
+  it('keeps the toggle default for settings stored before it existed', () => {
+    const older = { newNote: [], search: [], close: [] };
+    expect(readShortcutSettings(older).togglePreview).toEqual(DEFAULT_SHORTCUTS.togglePreview);
   });
 
   it('reads the close shortcut from its old name', () => {

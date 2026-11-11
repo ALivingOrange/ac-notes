@@ -18,7 +18,7 @@ works offline.
 - Fill in the template's fields. Link fields (an NPC's location and faction, a location's parent location and
   region map, a faction's headquarters and leader, an item's owner and location) use a search picker, which can
   also create the note you typed.
-- Write the body in Markdown, and switch between **Write** and **Preview**.
+- Write the body in Markdown, and switch between **Write** and **Preview** (Ctrl+E, even while typing).
 - Link to a note or map by typing `[[`, which suggests matches, or by writing `[[Title]]` or
   `[[Title|other text]]`. Links match titles and aliases, ignoring case.
 - Give a note **aliases** (other names) so links and search find it under those too.
@@ -106,7 +106,7 @@ works offline.
 
 ### Settings
 
-- Change the keyboard shortcuts for New note, Search notes, and Close current note.
+- Change the keyboard shortcuts for New note, Search notes, Close current note, and Write / Preview.
 - Turn scroll-to-navigate on maps off, so scrolling only zooms.
 
 ### When something goes wrong

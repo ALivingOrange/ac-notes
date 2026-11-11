@@ -119,9 +119,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - `#/settings` (`src/components/settings/`), linked from the sidebar footer. Settings belong to the browser, not
   a campaign: one JSON object in localStorage (`src/lib/settings.ts`, read with `useSettings()`), not backed up.
   Each section is read with defaults for anything missing or unreadable, so older stored settings still load.
-- Keyboard shortcuts (`src/lib/shortcuts.ts`): the app-wide ones (New note, Search, Close note) are configurable;
-  each action has zero or more bindings (`KeyboardEvent.code` + Ctrl/Alt/Shift; Ctrl also matches Cmd). A binding
-  another action has is refused, never moved. Bindings without Ctrl/Alt don't fire while typing in a field.
+- Keyboard shortcuts (`src/lib/shortcuts.ts`): the app-wide ones (New note, Search, Close note, Write / Preview) are
+  configurable; each action has zero or more bindings (`KeyboardEvent.code` + Ctrl/Alt/Shift; Ctrl also matches Cmd).
+  A binding another action has is refused, never moved. Bindings without Ctrl/Alt don't fire while typing in a field.
+  Write / Preview (Ctrl+E; `BodyModeTabs` in `BodyEditor.tsx`) puts the caret back where it was on returning to Write.
   Keys inside lists and dialogs (arrows, Enter, Esc to close, number keys to pick a template) stay fixed.
 - Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
   (see Map navigation). Off, scrolling only zooms. `scrollMode`: `zoom` (default, mouse wheel: scrolling zooms) or

@@ -1,7 +1,9 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useSettings } from '../../hooks/useSettings';
 import { getCaretCoordinates } from '../../lib/caret';
 import { suggestionDetail, type LinkOption } from '../../lib/linkOptions';
 import { hasExactName, searchByName } from '../../lib/search';
+import { formatBindings, matchesShortcut } from '../../lib/shortcuts';
 import { findOpenWikilink, wikilinkFor, type NameIndex } from '../../lib/wikilinks';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from '../common/SuggestionList';
 
@@ -153,6 +155,95 @@ export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEdit
           style={{ top: openLink.top, left: openLink.left }}
         />
       )}
+    </div>
+  );
+}
+
+export type BodyMode = 'write' | 'preview';
+
+interface BodyModeTabsProps {
+  mode: BodyMode;
+  onChange: (mode: BodyMode) => void;
+  /** The body textarea's id, to put the caret back in it on returning to Write. */
+  textareaId: string;
+}
+
+/**
+ * The Write / Preview tabs. The "Write / Preview" shortcut (Ctrl+E unless
+ * changed in Settings) switches too, even while typing in the body. Going back
+ * to Write puts the caret where it was; going to Preview focuses its tab, so
+ * focus isn't lost along with the textarea.
+ */
+export function BodyModeTabs({ mode, onChange, textareaId }: BodyModeTabsProps) {
+  const keys = useSettings().shortcuts.togglePreview;
+  const tabRefs = useRef<Partial<Record<BodyMode, HTMLButtonElement | null>>>({});
+  // Where the caret was when Write was left, and whether to move focus after the next switch.
+  const savedSelection = useRef<{ start: number; end: number } | null>(null);
+  const moveFocus = useRef(false);
+
+  function switchTo(next: BodyMode) {
+    if (next === mode) return;
+    const textarea = document.getElementById(textareaId);
+    if (textarea instanceof HTMLTextAreaElement) {
+      savedSelection.current = { start: textarea.selectionStart, end: textarea.selectionEnd };
+    }
+    moveFocus.current = true;
+    onChange(next);
+  }
+
+  // Runs once the new view is in the page.
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (mode === 'preview') {
+      tabRefs.current.preview?.focus();
+      return;
+    }
+    const textarea = document.getElementById(textareaId);
+    if (!(textarea instanceof HTMLTextAreaElement)) return;
+    textarea.focus();
+    const length = textarea.value.length;
+    const { start, end } = savedSelection.current ?? { start: length, end: length };
+    textarea.setSelectionRange(Math.min(start, length), Math.min(end, length));
+  }, [mode, textareaId]);
+
+  // The latest switchTo and mode, so the listener isn't re-attached on every render.
+  const latest = useRef({ switchTo, mode });
+  useEffect(() => {
+    latest.current = { switchTo, mode };
+  });
+
+  useEffect(() => {
+    function handleKeyDown(event: globalThis.KeyboardEvent) {
+      // It has Ctrl or Alt (or it wouldn't count while typing), so it never types a character.
+      if (event.defaultPrevented || !matchesShortcut(event, keys, true)) return;
+      // Not under an open dialog, such as the search palette.
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      latest.current.switchTo(latest.current.mode === 'write' ? 'preview' : 'write');
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [keys]);
+
+  const keyText = formatBindings(keys);
+  return (
+    <div className="tabs" role="tablist" aria-label="Body view" data-tour="body">
+      {(['write', 'preview'] as const).map((tab) => (
+        <button
+          key={tab}
+          ref={(element) => {
+            tabRefs.current[tab] = element;
+          }}
+          type="button"
+          role="tab"
+          aria-selected={mode === tab}
+          title={keyText ? `${keyText} switches between Write and Preview` : undefined}
+          onClick={() => switchTo(tab)}
+        >
+          {tab === 'write' ? 'Write' : 'Preview'}
+        </button>
+      ))}
     </div>
   );
 }

@@ -25,7 +25,7 @@ import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { BacklinksPanel } from './BacklinksPanel';
-import { BodyEditor } from './BodyEditor';
+import { BodyEditor, BodyModeTabs } from './BodyEditor';
 import { LinkFieldInput } from './LinkFieldInput';
 import { linkPreview } from './linkPreview';
 import { MarkdownView } from './MarkdownView';
@@ -257,19 +257,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
       </div>
 
       <section className="note-body" aria-label="Body">
-        <div className="tabs" role="tablist" aria-label="Body view" data-tour="body">
-          {(['write', 'preview'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              role="tab"
-              aria-selected={bodyMode === mode}
-              onClick={() => setBodyMode(mode)}
-            >
-              {mode === 'write' ? 'Write' : 'Preview'}
-            </button>
-          ))}
-        </div>
+        <BodyModeTabs mode={bodyMode} onChange={setBodyMode} textareaId="note-body" />
         {bodyMode === 'write' ? (
           <BodyEditor
             id="note-body"

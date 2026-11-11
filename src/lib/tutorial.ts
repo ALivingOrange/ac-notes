@@ -56,7 +56,11 @@ export const TIPS: TutorialStep[] = [
     id: 'body',
     target: 'body',
     title: 'Links',
-    text: () => 'Type [[ in a note’s body to link a note or map. They can’t be clicked while in editing mode (yet?)',
+    text: (shortcuts) =>
+      withKeys(
+        'Type [[ in a note’s body to link a note or map. Links can be clicked in Preview.',
+        shortcuts.togglePreview,
+      ),
   },
   {
     id: 'aliases',
