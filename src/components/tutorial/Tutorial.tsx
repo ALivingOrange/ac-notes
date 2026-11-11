@@ -26,13 +26,14 @@ interface TutorialProps {
  * The intro pop-ups on the first visit, then a tip the first time each marked
  * (`data-tour`) element is on screen. While a dialog is open, only tips for
  * elements inside it show, drawn inside it so they sit above it. Nothing shows
- * over the crash screen; what was showing comes back after it, still unseen.
+ * over the crash screen or the small-screen notice; what was showing comes back
+ * after it, still unseen.
  */
 export function Tutorial({ state, onChange, shortcuts }: TutorialProps) {
   const [introPage, setIntroPage] = useState(0);
   const screen = useTourTargets();
 
-  if (screen.crashed) return null;
+  if (screen.covered) return null;
 
   // The intro points at the sidebar, which is out of reach while a dialog is open.
   if (screen.dialog && !state.introDone) return null;
@@ -225,8 +226,8 @@ interface TourScreen {
   targets: Map<string, Box>;
   /** The open dialog, if any. Only elements inside it count. */
   dialog: HTMLDialogElement | null;
-  /** Whether the crash screen is showing. */
-  crashed: boolean;
+  /** Whether the crash screen or the small-screen notice is showing. */
+  covered: boolean;
   viewport: { width: number; height: number };
 }
 
@@ -251,7 +252,7 @@ function scanScreen(): TourScreen {
     if (!hit || !(element.contains(hit) || hit.closest('.tutorial'))) continue;
     targets.set(name, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
   }
-  return { targets, dialog, crashed: document.querySelector('.crash-screen') !== null, viewport };
+  return { targets, dialog, covered: document.querySelector('.crash-screen, .small-screen-notice') !== null, viewport };
 }
 
 /** Compares screens by what would change the drawing. */
@@ -259,7 +260,7 @@ function screenKey(screen: TourScreen): string {
   const boxes = [...screen.targets].map(
     ([name, box]) => `${name}:${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}`,
   );
-  return `${screen.dialog !== null}|${screen.crashed}|${screen.viewport.width}x${screen.viewport.height}|${boxes.join(';')}`;
+  return `${screen.dialog !== null}|${screen.covered}|${screen.viewport.width}x${screen.viewport.height}|${boxes.join(';')}`;
 }
 
 /** Rescans for marked elements (at most once a frame) whenever the page changes, scrolls, or resizes. */

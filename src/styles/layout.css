@@ -114,3 +114,34 @@
 .page-message h1 {
   color: var(--text);
 }
+
+/* ---------------------------------------------------------------------------
+   Small-screen notice: covers the whole window, above the tutorial
+   --------------------------------------------------------------------------- */
+
+.small-screen-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.small-screen-card {
+  max-width: 26rem;
+  text-align: center;
+}
+
+.small-screen-card h1 {
+  font-size: 1.4rem;
+  margin: 0 0 0.75rem;
+}
+
+.small-screen-card p {
+  margin: 0 0 1.25rem;
+  line-height: 1.5;
+}

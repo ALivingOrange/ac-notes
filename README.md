@@ -115,6 +115,11 @@ works offline.
 - **Report a bug** in the sidebar footer (also on the crash screen) writes a report for you to email or copy. You can
   read all of it first. It holds what you type and technical details about the error and your browser, not your notes.
 
+### Small screens
+
+- AC Notes is built for desktop browsers. On a narrow window or a phone it says so once; **Continue anyway** to use
+  it regardless.
+
 ### Offline
 
 - After the first visit the app works with no connection, and it can be installed as an app. It only goes online

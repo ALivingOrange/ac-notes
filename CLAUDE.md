@@ -12,7 +12,9 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
   (username, email, password).
 - Network calls only on explicit Back up/Restore (the Online backup section of `#/campaign`); the app works fully
   offline otherwise, and without the server at all
-- Desktop browser only for MVP (no touch/tablet work yet)
+- Desktop browser only for MVP (no touch/tablet work yet). A window under 900px wide, or a touch-only device, gets
+  one full-window notice (`SmallScreenNotice`, `src/lib/smallScreen.ts`); "Continue anyway" is remembered per
+  browser (a preference). Tutorial pop-ups hide while it shows, as for the crash screen.
 
 ## Data model (source of truth — keep `src/db/schema.ts` in sync)
 `schema.ts` holds the plain types and constants; the Dexie tables and their indexes are in `src/db/database.ts`,
