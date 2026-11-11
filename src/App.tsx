@@ -215,6 +215,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
         onClose={() => setPaletteOpen(false)}
         notes={lookup?.notes ?? NO_NOTES}
         notesById={notesById ?? NO_NOTES_BY_ID}
+        maps={maps}
         recentNoteIds={campaign.recentNoteIds}
         titleOf={lookup?.titleOf ?? NO_TITLES}
         onCreate={(title) => action.run(() => createBlankNote(title))}

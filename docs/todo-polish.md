@@ -100,8 +100,9 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
   `shortcuts.ts`.
 - [ ] Deleting a note goes to the home page (`goHome`). Going back, or to the note's location, would keep the
   user where they were.
-- [ ] The command palette searches only notes, so the sidebar is the only way to find a map. Adding maps, as the
-  `[[` autocomplete does, would let the palette reach everything.
+- [x] The command palette searches only notes, so the sidebar is the only way to find a map. Adding maps, as the
+  `[[` autocomplete does, would let the palette reach everything. (Done: it finds map titles, and note body text
+  with a highlighted snippet; see "Command palette search" in `docs/architecture.md`.)
 - [ ] Markdown images are turned off (`markdown.ts`), so a note can't hold a picture such as an NPC portrait.
   These images could be stored in the images table, like map images.
 - [ ] `BacklinksPanel` uses the fixed id `backlinks-heading`. Using `useId()`, as the sidebar does, would keep it

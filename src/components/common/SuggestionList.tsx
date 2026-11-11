@@ -1,10 +1,26 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import type { Snippet } from '../../lib/search';
 
 export interface Suggestion {
   key: string;
   label: string;
   /** Second, dimmer line, e.g. the template type. */
   detail?: string;
+  /** Third line: text around a match, with the matched parts highlighted. */
+  snippet?: Snippet;
+}
+
+/** The snippet as text with `<mark>`s. React escapes the text, so it can't inject HTML. */
+function SnippetText({ snippet }: { snippet: Snippet }) {
+  const parts: ReactNode[] = [];
+  let position = 0;
+  for (const [start, end] of snippet.highlights) {
+    if (start > position) parts.push(snippet.text.slice(position, start));
+    parts.push(<mark key={start}>{snippet.text.slice(start, end)}</mark>);
+    position = end;
+  }
+  if (position < snippet.text.length) parts.push(snippet.text.slice(position));
+  return <span className="suggestion-snippet">{parts}</span>;
 }
 
 /** Moves a highlighted index up or down a list, wrapping at the ends. */
@@ -56,6 +72,7 @@ export function SuggestionList({ id, suggestions, activeIndex, onPick, onHover, 
         >
           <span className="suggestion-label">{suggestion.label}</span>
           {suggestion.detail && <span className="suggestion-detail">{suggestion.detail}</span>}
+          {suggestion.snippet && <SnippetText snippet={suggestion.snippet} />}
         </li>
       ))}
     </ul>
