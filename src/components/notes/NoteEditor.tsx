@@ -20,7 +20,7 @@ import { isUnwrittenBody, newRegionMapId } from '../../lib/automation';
 import { recordError } from '../../lib/errorLog';
 import { brokenLinksWarning } from '../../lib/format';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
-import { goHome, isNoteOpen, openMap, openNote } from '../../lib/routes';
+import { isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { useConfirm } from '../common/ConfirmDialog';
@@ -40,6 +40,8 @@ interface NoteEditorProps {
   favorite: boolean;
   /** Whether this note is the campaign's active session. */
   sessionActive: boolean;
+  /** Leaves the page once the note is deleted. */
+  onDeleted: () => void;
 }
 
 /** Saves the last edits first, so what was just typed counts. A failed save keeps the note. */
@@ -61,7 +63,7 @@ async function discardIfEmpty(noteId: string, flushEdits: () => Promise<void>) {
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
-export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditorProps) {
+export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex, lookup.mapsById));
   const draftRef = useRef(draft);
   // Notes open ready to read, unless nothing has been written in them yet.
@@ -149,7 +151,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
 
     await autosave.cancel();
     await deleteNote(note.id);
-    goHome();
+    onDeleted();
   }
 
   function renderField(field: FieldDef) {

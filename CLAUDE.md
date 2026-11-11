@@ -325,6 +325,9 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 - Moving or deleting a pin can be undone: a toast ("Pin moved · Undo", about 7 s, replaced by the next one) and Ctrl+Z
   (Cmd+Z; not while typing). The stack (`src/lib/pinUndo.ts`, last 5) is in memory and forgotten when the map is left.
   A delete is undone with `restorePin` (same id and fields, LinkIndex refreshed), a move by putting x/y back.
+- Deleting a note leaves like closing it: to its map if opened from a pin, else `history.back()` when the entry before
+  is in the app and isn't that note or an emailed link, else home (`leaveDeletedNote`; each entry the app makes keeps
+  the hash before it in `history.state`, see `trackPreviousPages` in `src/lib/routes.ts`).
 - Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
   the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 
