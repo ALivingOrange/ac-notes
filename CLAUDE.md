@@ -120,6 +120,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (see Map navigation). Off, scrolling only zooms. `scrollMode`: `zoom` (default, mouse wheel: scrolling zooms) or
   `pan` (trackpad: scrolling pans on both axes, pinch zooms). Ctrl+wheel (also how a pinch arrives) always zooms.
 
+## Confirmations
+- Every yes/no question is the in-app `ConfirmDialog` (`src/components/common/`), never `window.confirm`:
+  `const confirm = useConfirm()`, then `await confirm({ title, message?, confirmLabel, danger? })`. Labels say what
+  happens ("Delete note"); `danger` draws it red and focuses Cancel. It stacks above an open dialog.
+
 ## Crashes and bug reports
 - `CrashBoundary` (`src/components/bugReport/`) shows `CrashScreen` when rendering throws: one around the main pane
   (`key` = the URL hash, so going to another page clears it, and the sidebar keeps working) and one around the whole
@@ -143,8 +148,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   without randomness, never two arrows from one direction). First visit: three intro pages (New note, Search, New
   map) with Skip. After that, a tip shows the first time its element is on screen, one at a time in `TIPS` order; "Got it"
   marks it seen, "No more tips" turns them off. Elements are marked `data-tour="<target>"`; one that is off screen or
-  covered doesn't count. While a dialog is open only elements inside it count, and the tip is rendered inside the
-  dialog (modal dialogs are in the top layer). The drawing tools get a "Quick drafts only" tip: drafting is for
+  covered doesn't count. While a dialog is open only elements inside the top one (the last open in the page) count,
+  and the tip is rendered inside that dialog (modal dialogs are in the top layer). The drawing tools get a "Quick drafts only" tip: drafting is for
   rough maps, not long-term ones.
 - Seen state is one preference per browser (`useTutorialState`), not backed up. "Tutorial" in the sidebar footer
   resets it, replaying the intro and every tip.

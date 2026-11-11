@@ -23,6 +23,7 @@ import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../
 import { goHome, isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
+import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor } from './BodyEditor';
@@ -67,6 +68,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
   const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
   const action = useActionError();
+  const confirm = useConfirm();
 
   const autosave = useAutosave(async (value: NoteDraft) => {
     await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
@@ -141,7 +143,9 @@ export function NoteEditor({ note, lookup, favorite, sessionActive }: NoteEditor
   async function handleDelete() {
     const name = draft.title.trim() || 'Untitled';
     const warning = brokenLinksWarning(await countLinkingRecords('note', note.id));
-    if (!window.confirm(`Delete “${name}”?${warning}`)) return;
+    if (!(await confirm({ title: `Delete “${name}”?`, message: warning, confirmLabel: 'Delete note', danger: true }))) {
+      return;
+    }
 
     await autosave.cancel();
     await deleteNote(note.id);

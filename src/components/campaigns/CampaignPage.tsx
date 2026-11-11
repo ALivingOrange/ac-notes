@@ -11,6 +11,7 @@ import { plural } from '../../lib/format';
 import type { VaultImportResult } from '../../lib/obsidianImport';
 import { goHome, type CampaignSection } from '../../lib/routes';
 import { formatBytes } from '../../lib/storage';
+import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { confirmImport } from './confirmImport';
 import { CONNECTING, MessageText, type Message } from './MessageText';
@@ -62,6 +63,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
   const [pendingVault, setPendingVault] = useState<PendingVault | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const confirm = useConfirm();
 
   // React has no prop for choosing a folder, so the attribute is set directly.
   useEffect(() => folderInputRef.current?.setAttribute('webkitdirectory', ''), []);
@@ -141,7 +143,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
     void run(async () => {
       const { backupFromZip, importCampaign } = await loadBackup();
       const backup = backupFromZip(new Uint8Array(await file.arrayBuffer()));
-      if (!(await confirmImport(backup))) return undefined;
+      if (!(await confirmImport(backup, confirm))) return undefined;
       openCampaign(await importCampaign(backup));
       return undefined;
     });
@@ -177,11 +179,14 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
 
   function handleDelete() {
     void run(async () => {
-      const confirmed = window.confirm(
-        `Delete the campaign “${displayName}”?\n\n` +
+      const confirmed = await confirm({
+        title: `Delete the campaign “${displayName}”?`,
+        message:
           `Its ${plural(noteCount, 'note')} and ${plural(mapCount, 'map')} will be deleted too. ` +
           'THIS CANNOT BE UNDONE.',
-      );
+        confirmLabel: 'Delete campaign',
+        danger: true,
+      });
       if (!confirmed) return undefined;
       autosave.cancel();
       await deleteCampaign(campaign.id);

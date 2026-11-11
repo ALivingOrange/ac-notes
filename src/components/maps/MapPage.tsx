@@ -18,6 +18,7 @@ import { isWebUrl } from '../../lib/webUrl';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../../lib/routes';
 import { ActionErrorText } from '../common/ActionErrorText';
+import { useConfirm } from '../common/ConfirmDialog';
 import { OtherCampaignMessage } from '../common/OtherCampaignMessage';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
@@ -86,6 +87,7 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   const viewerRef = useRef<MapViewerHandle>(null);
   const [detailsOpen, setDetailsOpen] = usePanelOpen('mapDetailsPanel', true);
   const action = useActionError();
+  const confirm = useConfirm();
 
   const autosave = useAutosave(async (value: string) => {
     await updateMap(map.id, { title: value });
@@ -163,7 +165,8 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
     const pinWarning =
       pinCount > 0 ? '\n\nDon’t worry, the notes pinned on it will continue to exist.' : '';
     const linkWarning = brokenLinksWarning(await countLinkingRecords('map', map.id));
-    if (!window.confirm(`Delete the map “${name}”?${pinWarning}${linkWarning}`)) return;
+    const message = `${pinWarning}${linkWarning}`;
+    if (!(await confirm({ title: `Delete the map “${name}”?`, message, confirmLabel: 'Delete map', danger: true }))) return;
 
     await autosave.cancel();
     await deleteMap(map.id);

@@ -234,7 +234,10 @@ function scanScreen(): TourScreen {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const targets = new Map<string, Box>();
   // A modal dialog sits above everything and makes the rest of the page inert.
-  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+  // With two open (a question asked from inside New map), the later one in the
+  // page is on top: the confirmation dialog is rendered after everything else.
+  const openDialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+  const dialog = openDialogs.item(openDialogs.length - 1); // null if none is open
 
   for (const element of document.querySelectorAll<HTMLElement>('[data-tour]')) {
     const name = element.dataset.tour;

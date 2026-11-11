@@ -130,3 +130,19 @@
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+
+/* A yes/no question (ConfirmDialog) */
+
+.confirm-dialog {
+  width: min(26rem, 90vw);
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.confirm-dialog p {
+  margin: 0 0 0.75rem;
+  white-space: pre-line;
+}

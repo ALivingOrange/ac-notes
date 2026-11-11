@@ -4,6 +4,7 @@ import { recordError } from '../../lib/errorLog';
 import { createImageUrl } from '../../lib/imageUrl';
 import { formatImageSize, shrinkImage, type ShrinkCheck } from '../../lib/imageShrink';
 import { formatBytes } from '../../lib/storage';
+import { useConfirm } from '../common/ConfirmDialog';
 import { DrawingEditor } from './DrawingEditor';
 
 /** What the dialog was opened for. */
@@ -37,6 +38,7 @@ function titleFromFileName(name: string): string {
  */
 export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
@@ -144,9 +146,20 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
   /** Whether the chosen image is still being checked for size. */
   const checking = !drawing && image !== undefined && shrinkCheck === undefined;
 
-  /** Whether closing now would throw away a drawing; asks first if so. */
-  function keepDrawing(): boolean {
-    return drawing !== undefined && drawing.shapes.length > 0 && !window.confirm('Throw away this drawing?');
+  /** Whether leaving the drawing now would throw shapes away. */
+  const hasShapes = drawing !== undefined && drawing.shapes.length > 0;
+
+  /** Runs `leave` after leaving the drawing, asking first if that would throw shapes away. */
+  async function leaveDrawing(leave: () => void) {
+    if (hasShapes) {
+      const confirmed = await confirm({
+        title: 'Throw away this drawing?',
+        confirmLabel: 'Throw away drawing',
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    leave();
   }
 
   return (
@@ -156,7 +169,12 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
       className={drawing ? 'modal new-map-dialog new-map-dialog-drawing' : 'modal new-map-dialog'}
       aria-labelledby="new-map-title"
       onClose={onClose}
-      onCancel={(event) => keepDrawing() && event.preventDefault()}
+      // Escape asks first if it would throw away a drawing; the question is its own dialog, above this one.
+      onCancel={(event) => {
+        if (!hasShapes) return;
+        event.preventDefault();
+        void leaveDrawing(onClose);
+      }}
       // A stray click beside a drawing shouldn't close it.
       onClick={(event) => event.target === event.currentTarget && !drawing && onClose()}
       onPaste={handlePaste}
@@ -239,12 +257,12 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
             <button
               type="button"
               className="small-button dialog-button-start"
-              onClick={() => !keepDrawing() && setDrawing(undefined)}
+              onClick={() => void leaveDrawing(() => setDrawing(undefined))}
             >
               Use an image instead
             </button>
           )}
-          <button type="button" className="small-button" onClick={() => !keepDrawing() && onClose()}>
+          <button type="button" className="small-button" onClick={() => void leaveDrawing(onClose)}>
             Cancel
           </button>
           <button type="submit" className="primary-button" disabled={(!image && !drawing) || busy || checking}>
