@@ -31,6 +31,8 @@ interface PinEditorProps {
   /** Asks for an image for a new map; `onCreated` runs if the user goes through with it. */
   onCreateMap: (title: string, onCreated: (target: LinkRef) => void) => void;
   onOpen: (pin: Pin) => void;
+  /** After the pin is deleted, with the pin as it was stored, so it can be put back (undo). */
+  onDeleted: (pin: Pin) => void;
   onClose: () => void;
 }
 
@@ -47,6 +49,7 @@ export function PinEditor({
   onCreateNote,
   onCreateMap,
   onOpen,
+  onDeleted,
   onClose,
 }: PinEditorProps) {
   const broken = isBrokenPin(pin, titleOf);
@@ -65,7 +68,8 @@ export function PinEditor({
 
   async function handleDelete() {
     await autosave.cancel();
-    await deletePin(pin.id);
+    const deleted = await deletePin(pin.id);
+    if (deleted) onDeleted(deleted);
     onClose();
   }
 

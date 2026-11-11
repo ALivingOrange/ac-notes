@@ -58,6 +58,7 @@ works offline.
   onto the map.
 - Drag pins to move them. Right-click a pin to give it a label, change what it points to, delete it, or stop
   scrolling from opening it.
+- Moved or deleted a pin by mistake? Click **Undo** in the message that appears, or press Ctrl+Z.
 - Hover a pin to preview its note; a pin to another map opens a round preview of that map.
 - Click a pin to open its note over the map; close it (Esc) to go back to the map.
 - Nest maps: zoom into a pinned map by scrolling in past the closest zoom (or scrolling on its preview), and zoom

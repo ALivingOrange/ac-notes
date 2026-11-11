@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
 import { getAllLinks, getBacklinks, getOutgoingLinks, rebuildLinkIndex } from './linkIndex';
 import { createMap } from './maps';
-import { createPin, deletePin, getPin, listPinsForMap, listPinsTo, retargetPins, updatePin } from './pins';
+import { createPin, deletePin, getPin, listPinsForMap, listPinsTo, restorePin, retargetPins, updatePin } from './pins';
 
 async function makeMap() {
   const campaign = await createCampaign('Faerûn');
@@ -75,6 +75,39 @@ describe('pins repository', () => {
 
     await deletePin(pin.id);
     expect(await links()).toEqual(['note:neverwinter:pin']);
+  });
+
+  it('restores a deleted pin with the same id, fields, and links (undo)', async () => {
+    const map = await makeMap();
+    const pin = await createPin({
+      mapId: map.id,
+      x: 12.5,
+      y: 40,
+      target: { kind: 'note', id: 'neverwinter' },
+      label: 'Neverwinter',
+    });
+    const quiet = await updatePin(pin.id, { ignoreScrollZoom: true });
+    await createPin({ mapId: map.id, x: 60, y: 60, target: { kind: 'map', id: 'luskan-map' } });
+    const before = await getAllLinks();
+
+    const deleted = await deletePin(pin.id);
+    expect(deleted).toEqual(quiet);
+    expect(await getBacklinks('note', 'neverwinter')).toEqual([]);
+    expect(await deletePin(pin.id)).toBeUndefined();
+
+    await restorePin(quiet);
+    expect(await getPin(pin.id)).toEqual(quiet);
+    expect(await getBacklinks('note', 'neverwinter')).toHaveLength(1);
+    const restored = await getAllLinks();
+    expect(restored).toEqual(before);
+    await rebuildLinkIndex();
+    expect(await getAllLinks()).toEqual(restored);
+  });
+
+  it('refuses to restore a pin whose map is gone', async () => {
+    const pin = { id: 'p1', mapId: 'missing', x: 1, y: 1, target: { kind: 'note', id: 'x' } } as const;
+    await expect(restorePin(pin)).rejects.toThrow('Map not found');
+    expect(await getPin('p1')).toBeUndefined();
   });
 
   it('lists the pins pointing at a record, grouped by map and sorted by title', async () => {

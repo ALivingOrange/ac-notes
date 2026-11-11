@@ -331,6 +331,12 @@ is pure and tested. Every way of moving the map ends in a function there:
   Alt held, and when they match one of the configurable shortcuts. Arrow keys only act while focus is on the map or the
   page body, so they still scroll the sidebar when it has focus.
 
+Moving and deleting pins can be undone. `MapViewer` keeps a stack of the last few changes in state (`lib/pinUndo.ts`
+holds the pure push and pop), so it is forgotten when the map page unmounts. `deletePin` returns the pin as it was
+stored, and undo hands it to `restorePin`, which puts back the same record in one transaction with its map's
+LinkIndex rows, so links and backlinks return as they were. A test checks that the restored index matches
+`rebuildLinkIndex()`. Undoing a move is an ordinary `updatePin` back to the old percentages.
+
 ## Crashes and bug reports
 
 There are two error boundaries. One wraps the main pane and is keyed by the URL hash, so a page that fails to render

@@ -9,7 +9,7 @@ import {
   type PointerEvent,
   type Ref,
 } from 'react';
-import { createPin, updatePin } from '../../db/pins';
+import { createPin, restorePin, updatePin } from '../../db/pins';
 import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
 import { useLinkHover } from '../../hooks/useLinkHover';
@@ -41,6 +41,7 @@ import {
   type View,
 } from '../../lib/mapView';
 import type { TitleLookup } from '../../lib/noteSummary';
+import { pinUndoMessage, popUndo, pushUndo, type PinUndo } from '../../lib/pinUndo';
 import { matchesShortcut, SHORTCUT_ACTIONS } from '../../lib/shortcuts';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
@@ -62,6 +63,14 @@ const BUBBLE_DELAY_MS = 200;
 
 /** Scrolling in past the maximum zoom opens the pin nearest the mouse, if it is at most this far away (pixels). */
 const ZOOM_IN_RANGE_PX = 200;
+
+/** How long the "Pin moved · Undo" toast stays. */
+const UNDO_TOAST_MS = 7000;
+
+/** Ctrl+Z (Cmd+Z on a Mac), fixed like the other map keys. */
+function isUndoKey(event: KeyboardEvent): boolean {
+  return event.code === 'KeyZ' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+}
 
 /** The fixed keys on a map, by KeyboardEvent.key (so + works on any layout, and on the number pad). */
 const MAP_KEYS: Record<
@@ -165,6 +174,11 @@ export function MapViewer({
   /** The transform a closing bubble shrinks from: see MapPinBubble's `closeFrom`. */
   const [bubbleCloseFrom, setBubbleCloseFrom] = useState<string>();
   const bubbleTimerRef = useRef<number | undefined>(undefined);
+  /** Pin moves and deletes that can be undone, newest last. Forgotten when the map is left. */
+  const [undoStack, setUndoStack] = useState<PinUndo[]>([]);
+  /** The newest of them, offered in a toast for a few seconds. */
+  const [undoToast, setUndoToast] = useState<PinUndo>();
+  const undoToastTimerRef = useRef<number | undefined>(undefined);
   const [entering, setEntering] = useState<MapTransition | undefined>(() =>
     prefersReducedMotion() ? undefined : peekMapTransition({ kind: 'map', id: map.id }),
   );
@@ -210,6 +224,7 @@ export function MapViewer({
 
   useEffect(() => clearMapTransition(), []);
   useEffect(() => () => window.clearTimeout(bubbleTimerRef.current), []);
+  useEffect(() => () => window.clearTimeout(undoToastTimerRef.current), []);
 
   useImperativeHandle(ref, () => ({
     screenView() {
@@ -230,8 +245,9 @@ export function MapViewer({
   }));
 
   // Escape closes the pin popover; otherwise the close shortcut (Escape
-  // unless changed in Settings) zooms out. Then the fixed map keys: + or = and
-  // − zoom a step, 0 fits the map, arrows pan. None of them navigates.
+  // unless changed in Settings) zooms out. Then the fixed map keys: Ctrl+Z
+  // undoes the last pin move or delete, + or = and − zoom a step, 0 fits the
+  // map, arrows pan. None of them navigates.
   // Typing in a field or a dialog is left alone, and so are the app-wide
   // shortcuts (App handles them). Re-attached on every render so it sees the
   // latest state.
@@ -250,6 +266,12 @@ export function MapViewer({
         return;
       }
       if (SHORTCUT_ACTIONS.some((shortcut) => matchesShortcut(event, settings.shortcuts[shortcut], false))) return;
+      if (isUndoKey(event)) {
+        if (undoStack.length === 0 || leaving || dragged) return;
+        event.preventDefault();
+        undoLast();
+        return;
+      }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (leaving || popover || target?.closest('.pin-popover')) return;
       const key = MAP_KEYS[event.key];
@@ -305,11 +327,39 @@ export function MapViewer({
   async function handlePinPointerUp(event: PointerEvent<HTMLButtonElement>) {
     const gesture = endGesture(event);
     if (!gesture?.dragging || !gesture.pinId || !dragged) return;
+    const before = pins.find((pin) => pin.id === gesture.pinId);
     try {
       await updatePin(gesture.pinId, dragged.at);
     } finally {
       setDragged(undefined);
     }
+    if (before && (before.x !== dragged.at.x || before.y !== dragged.at.y)) {
+      recordUndo({ kind: 'move', pinId: before.id, from: { x: before.x, y: before.y } });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Undo for moving and deleting pins
+  // ---------------------------------------------------------------------------
+
+  function recordUndo(entry: PinUndo) {
+    setUndoStack((stack) => pushUndo(stack, entry));
+    window.clearTimeout(undoToastTimerRef.current);
+    setUndoToast(entry);
+    undoToastTimerRef.current = window.setTimeout(() => setUndoToast(undefined), UNDO_TOAST_MS);
+  }
+
+  /** Undoes the newest pin move or delete: the pin goes back where it was, or comes back as it was. */
+  function undoLast() {
+    const { entry, rest } = popUndo(undoStack);
+    if (!entry) return;
+    setUndoStack(rest);
+    window.clearTimeout(undoToastTimerRef.current);
+    setUndoToast(undefined);
+    action.run(async () => {
+      if (entry.kind === 'move') await updatePin(entry.pinId, entry.from);
+      else await restorePin(entry.pin);
+    });
   }
 
   function handlePinClick(pin: Pin) {
@@ -750,6 +800,7 @@ export function MapViewer({
             onCreateNote={onCreateNote}
             onCreateMap={onCreateMap}
             onOpen={followPin}
+            onDeleted={(pin) => recordUndo({ kind: 'delete', pin })}
             onClose={() => setPopover(undefined)}
           />
         </div>
@@ -762,6 +813,14 @@ export function MapViewer({
       )}
 
       <ActionErrorText error={action.error} className="map-error" />
+      {undoToast && (
+        <div className="map-toast" role="status">
+          {pinUndoMessage(undoToast)} ·{' '}
+          <button type="button" className="map-toast-undo" title="Undo (Ctrl+Z)" onClick={undoLast}>
+            Undo
+          </button>
+        </div>
+      )}
       <p className="map-hint">
         Click to add a pin ·{' '}
         {settings.maps.scrollMode === 'pan' ? 'Scroll or drag to pan · Pinch or +/− to zoom' : 'Drag to pan · Scroll or +/− to zoom'}

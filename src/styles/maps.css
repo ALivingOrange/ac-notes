@@ -427,6 +427,40 @@
   pointer-events: none;
 }
 
+/* "Pin moved · Undo", just above the hint. */
+.map-toast {
+  position: absolute;
+  bottom: 2.6rem;
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.8);
+  color: #ffffff;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+.map-toast-undo {
+  padding: 0.15rem 0.5rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: #9cc0ff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-toast-undo:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
 /* The zoom-out shortcut, from Settings. */
 .map-hint kbd {
   font-size: 0.9em;

@@ -122,7 +122,6 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 - [ ] Images are stored at full size. `NewMapDialog` could warn about very large files (they count against the
   100 MB online backup quota) or offer to shrink them.
 - [ ] Labels of pins that sit close together overlap.
-- [ ] Moving or deleting a pin can't be undone.
 - [ ] The sidebar's Maps list is flat. Showing it as a tree by zoom-out parent would match how maps are navigated.
 
 ### Not yet checked
