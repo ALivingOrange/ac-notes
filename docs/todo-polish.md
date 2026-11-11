@@ -24,12 +24,13 @@ Changing one of these without the others quietly breaks the alignment.
 - [ ] The 9px pin offset, in `.map-pin`, `.map-pin-bubble` and `.map-ghost-pin`.
 
 ### Fragile code
-- [ ] The map frame's `onAnimationEnd` (`MapViewer.tsx`) ignores any event from inside a `.map-pin` to tell pin
-  animations apart from the zoom. Checking `event.animationName` would be sturdier.
+- [x] The map frame's `onAnimationEnd` (`MapViewer.tsx`) ignored any event from inside a `.map-pin` to tell pin
+  animations apart from the zoom. (Fixed: it and the bubble check `event.animationName`, and a 1s fallback timer
+  finishes the zoom or the bubble's swell/shrink if its animation never reports its end.)
 - [ ] The zoom-out relies on `.map-entering-out-bubble` stretching the parent map's animation to 360ms, so it
   ends together with the old map's. Ending it on the ghost's own `animationend` would be sturdier.
-- [ ] `src/lib/pointer.ts` adds a page-wide `pointermove` listener when it's first imported. Check whether
-  `:hover` alone is enough after zooming out (in Chrome it may be), and remove the listener if so.
+- [x] `src/lib/pointer.ts` added a page-wide `pointermove` listener. (Removed: `:hover` is already up to date
+  after zooming out under a resting mouse in Chromium, Firefox, and WebKit.)
 - [ ] `MapViewer.tsx` keeps growing. The bubble state (`bubblePinId`, `bubbleStage`, the timer, `landBubble`,
   `handleBubbleAnimationEnd`) could move into a `usePinBubble` hook, the way `useMapGestures` is split out.
 
@@ -42,14 +43,22 @@ Changing one of these without the others quietly breaks the alignment.
 - [ ] While zooming in, the bubble (`object-fit: cover`) and the map's fitted view don't line up exactly for a
   moment.
 
-### Not yet checked
-Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at 1280×800.
-- [ ] Firefox and Safari: `clip-path: inset(... round ...)` with `var()` in keyframes, and hover after the page
-  changes under a mouse that hasn't moved.
-- [ ] A pin near the edge of the viewport.
-- [ ] Zooming out after zooming into the child map, so the view isn't the fitted one.
-- [ ] Very wide or very tall map images.
-- [ ] A child map that has its parent blurred behind it while it shrinks into the bubble on zoom-out.
+### Checked in other browsers
+Checked with Playwright 1.63 (headless Chromium, Firefox, and WebKit as the stand-in for Safari) at 1280×800,
+with screenshots paused at points mid-animation (Web Animations API) compared side by side. All three matched:
+the bubble opening, the zoom in through it and out into it (`clip-path: inset(... round var(...))` and the
+`var()` transforms in keyframes work in all three), the bubble swelling and then staying or shrinking, the
+parent blurred behind a child map, and the blur into a note. Also checked: a pin at the viewport's edge, zooming
+out after zooming into the child map, a 4000×500 map with a pin into a 300×2400 one, and `:hover` after the page
+changes under a mouse that hasn't moved.
+- [ ] Real Safari (not just Playwright's WebKit), and older Safari versions: `var()` inside `@keyframes` had bugs
+  in older WebKit. Not checked.
+- [ ] Real wheels and trackpads in Firefox (Playwright's wheel sends pixels). `deltaPixels` handles line and page
+  deltas and is unit-tested.
+- Only in WebKit: when the parent map appears under a mouse resting on the pin after a zoom-out, WebKit fires
+  `pointerenter`, so the bubble starts opening under the shrinking map before it lands. It looks the same.
+- In all three: the blurred parent behind a child map fades to light at the viewport's edges (the blur reads
+  transparent past the edge). Drawing `.map-backdrop` a little past the edges would fix it.
 
 ## App-wide
 
