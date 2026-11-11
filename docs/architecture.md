@@ -316,6 +316,21 @@ whatever is already stored, and no import path can skip them.
   browser opens on its own (tested in Chromium by loading it in a new tab directly) does not inherit it, so it is a
   backstop and `createImageUrl` is still required. The dev server leaves it out, since hot reload needs an inline script.
 
+## The map viewer
+
+`MapViewer.tsx` draws one map; `useMapGestures` owns its view (pan and zoom), and the math is in `lib/mapView.ts`, which
+is pure and tested. Every way of moving the map ends in a function there:
+
+- **Wheel**: `wheelAction` turns a wheel event into a zoom or a pan, by the Maps setting `scrollMode`. In `zoom` mode
+  every event zooms. In `pan` mode plain scrolling pans along both axes and Ctrl+wheel zooms: browsers send a trackpad
+  pinch as Ctrl+wheel, with small deltas, so those count `PINCH_DELTA_FACTOR` times over. The app never guesses which
+  device sent an event. Only wheel zooming builds up the overscroll that zooms out to the parent map or into a pin.
+- **Buttons and keys**: `zoomStep` (about the viewport's center), `panStep`, and `fitView`. They stop at the zoom limits
+  and never navigate. The buttons sit outside the viewport element, so pressing one can't start a pan or drop a pin.
+  The keys (+ or =, −, 0, arrows) are fixed; they are ignored while typing, in dialogs and the pin popover, with Ctrl or
+  Alt held, and when they match one of the configurable shortcuts. Arrow keys only act while focus is on the map or the
+  page body, so they still scroll the sidebar when it has focus.
+
 ## Crashes and bug reports
 
 There are two error boundaries. One wraps the main pane and is keyed by the URL hash, so a page that fails to render

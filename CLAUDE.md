@@ -105,7 +105,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   another action has is refused, never moved. Bindings without Ctrl/Alt don't fire while typing in a field.
   Keys inside lists and dialogs (arrows, Enter, Esc to close, number keys to pick a template) stay fixed.
 - Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
-  (see Map navigation). Off, scrolling only zooms.
+  (see Map navigation). Off, scrolling only zooms. `scrollMode`: `zoom` (default, mouse wheel: scrolling zooms) or
+  `pan` (trackpad: scrolling pans on both axes, pinch zooms). Ctrl+wheel (also how a pinch arrives) always zooms.
 
 ## Crashes and bug reports
 - `CrashBoundary` (`src/components/bugReport/`) shows `CrashScreen` when rendering throws: one around the main pane
@@ -277,6 +278,9 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   goes back to the map when scrolled down past its end (`OVERSCROLL_PX`; the scroll that reached the end must
   pause first). The Maps setting turns all of this off.
   **Never** on plain clicks inside the canvas (drag-release must not navigate).
+- Overscroll counts only wheel zooming (in `pan` mode, a pinch). The corner buttons (zoom in, zoom out, fit) and the
+  fixed keys (+ or =, −, 0, arrows; not while typing, in a dialog, with Ctrl/Alt, or when a configurable shortcut
+  matches) stop at the zoom limits and never navigate. Math in `src/lib/mapView.ts` (`wheelAction`, `zoomStep`, `panStep`).
 - Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
   the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 

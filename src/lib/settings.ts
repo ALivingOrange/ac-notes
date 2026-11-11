@@ -5,6 +5,7 @@
 // Components read them with useSettings(), which re-renders when they change,
 // including from another tab.
 
+import type { ScrollMode } from './mapView';
 import { loadPreference, preferenceStorageKey, savePreference } from './preferences';
 import { readShortcutSettings, type ShortcutSettings } from './shortcuts';
 
@@ -22,15 +23,23 @@ export interface MapSettings {
    * When false, scrolling only zooms (and a note only scrolls).
    */
   scrollNavigation: boolean;
+  /**
+   * What scrolling on a map does. 'zoom' (for a mouse wheel): scrolling
+   * zooms. 'pan' (for a trackpad): two-finger scrolling moves the map and a
+   * pinch zooms. Ctrl+scroll zooms in both.
+   */
+  scrollMode: ScrollMode;
 }
 
-export const DEFAULT_MAP_SETTINGS: MapSettings = { scrollNavigation: true };
+export const DEFAULT_MAP_SETTINGS: MapSettings = { scrollNavigation: true, scrollMode: 'zoom' };
 
 function readMapSettings(value: unknown): MapSettings {
   const stored = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   return {
     scrollNavigation:
       typeof stored.scrollNavigation === 'boolean' ? stored.scrollNavigation : DEFAULT_MAP_SETTINGS.scrollNavigation,
+    scrollMode:
+      stored.scrollMode === 'zoom' || stored.scrollMode === 'pan' ? stored.scrollMode : DEFAULT_MAP_SETTINGS.scrollMode,
   };
 }
 

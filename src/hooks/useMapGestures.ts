@@ -1,13 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   clampView,
+  deltaPixels,
   fitView,
   isZoomedIn,
   isZoomedOut,
   minScale,
   panBy,
+  panStep,
+  wheelAction,
+  wheelZoomFactor,
   zoomAt,
+  zoomStep,
+  type PanDirection,
   type Point,
+  type ScrollMode,
   type Size,
   type View,
 } from '../lib/mapView';
@@ -75,13 +82,13 @@ function pointIn(element: Element, event: { clientX: number; clientY: number }):
 
 /** Wheel deltas come in pixels, lines, or pages depending on the device. */
 export function wheelPixels(event: WheelEvent, pageHeight: number): number {
-  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 16;
-  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * pageHeight;
-  return event.deltaY;
+  return deltaPixels(event.deltaY, event.deltaMode, pageHeight);
 }
 
 interface MapGestureOptions {
   image: LoadedImage;
+  /** What scrolling does (the Maps setting). Ctrl+scroll always zooms. */
+  scrollMode: ScrollMode;
   /** The view to start from instead of fitting the image (coming back from a note). */
   restoredView?: View;
   /** Called after scrolling out past the minimum zoom. Undefined when there is nothing to zoom out to. */
@@ -104,12 +111,16 @@ interface MapGestureOptions {
 
 /**
  * The map's viewport: its size, the view (pan and zoom) of the image in it,
- * wheel zoom, and telling clicks from drags. The math is in lib/mapView.ts.
+ * the scroll wheel, step zooming and panning for buttons and keys, and telling
+ * clicks from drags. The math is in lib/mapView.ts.
  *
- * Scrolling past the zoom limits builds up `overscroll`: out past the minimum
+ * The wheel zooms or pans as `scrollMode` says (see `wheelAction`). Zooming
+ * by wheel past the zoom limits builds up `overscroll`: out past the minimum
  * zoom it ends in `onZoomOut`, in past the maximum it ends in `onZoomIn`
- * with the pin nearest the mouse (see `findZoomInTarget`). Scrolling in on
- * `openOnScrollPinId` goes straight to `onZoomIn`.
+ * with the pin nearest the mouse (see `findZoomInTarget`). Zooming in by
+ * wheel on `openOnScrollPinId` goes straight to `onZoomIn`. The step
+ * functions (`zoomByStep`, `panByStep`, `fit`) stop at the limits and never
+ * navigate.
  *
  * Every press is either a click or a drag, never both: `startGesture` on
  * pointer down, `moveGesture` on move (it returns a step only once the press
@@ -118,6 +129,7 @@ interface MapGestureOptions {
  */
 export function useMapGestures({
   image,
+  scrollMode,
   restoredView,
   onZoomOut,
   findZoomInTarget,
@@ -170,9 +182,9 @@ export function useMapGestures({
   // Wheel zoom. Attached by hand because React's wheel listener can't call preventDefault.
   const wheelStateRef = useRef<WheelState>({ amount: 0, lastTime: 0, resetTimer: 0 });
   // The latest callbacks, so the listener isn't re-attached on every render.
-  const callbacksRef = useRef({ onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn });
+  const callbacksRef = useRef({ onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn, scrollMode });
   useEffect(() => {
-    callbacksRef.current = { onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn };
+    callbacksRef.current = { onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn, scrollMode };
   });
   useEffect(() => {
     const element = viewportRef.current;
@@ -205,14 +217,23 @@ export function useMapGestures({
     }
 
     const handleWheel = (event: WheelEvent) => {
+      // Also keeps Ctrl+wheel and a pinch from zooming the whole page.
       event.preventDefault();
       const current = viewRef.current;
       if (!current || !viewport) return;
       if (event.timeStamp - state.lastTime > WHEEL_GESTURE_GAP_MS) state.amount = 0;
       state.lastTime = event.timeStamp;
 
-      const { onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn } = callbacksRef.current;
-      const delta = wheelPixels(event, viewport.height);
+      const { onZoomOut, findZoomInTarget, openOnScrollPinId, onZoomIn, scrollMode } = callbacksRef.current;
+      const action = wheelAction(event, scrollMode, viewport);
+      if (action.kind === 'pan') {
+        resetOverscroll();
+        const next = panBy(current, action.dx, action.dy, viewport, image);
+        viewRef.current = next;
+        setView(next);
+        return;
+      }
+      const delta = action.amount;
       const anchor = pointIn(element, event);
       if (delta < 0 && openOnScrollPinId && onZoomIn) {
         resetOverscroll();
@@ -237,7 +258,7 @@ export function useMapGestures({
       }
 
       resetOverscroll();
-      const next = zoomAt(current, Math.exp(-delta * 0.0015), anchor, viewport, image);
+      const next = zoomAt(current, wheelZoomFactor(delta), anchor, viewport, image);
       viewRef.current = next;
       setView(next);
     };
@@ -287,6 +308,21 @@ export function useMapGestures({
   /** The pin that the current press started on, if any. */
   const gesturePinId = () => gestureRef.current?.pinId;
 
+  /** One zoom step about the middle of the viewport (zoom buttons, + and − keys). */
+  function zoomByStep(direction: 'in' | 'out') {
+    updateView((current, size) => zoomStep(current, direction, size, image));
+  }
+
+  /** One pan step (arrow keys). */
+  function panByStep(direction: PanDirection) {
+    updateView((current, size) => panStep(current, direction, size, image));
+  }
+
+  /** The whole image, zoomed all the way out. */
+  function fit() {
+    updateView((_current, size) => fitView(size, image));
+  }
+
   return {
     viewportRef,
     viewport,
@@ -299,5 +335,8 @@ export function useMapGestures({
     endGesture,
     panWithGesture,
     gesturePinId,
+    zoomByStep,
+    panByStep,
+    fit,
   };
 }

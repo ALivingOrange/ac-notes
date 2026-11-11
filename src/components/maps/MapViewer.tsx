@@ -30,15 +30,18 @@ import {
 import { pinPointingTo } from '../../lib/mapNavigation';
 import {
   drawnSize,
+  isZoomedIn,
+  isZoomedOut,
   nearestPinWithin,
   percentToViewport,
   pixelToPercent,
   viewportToPercent,
+  type PanDirection,
   type Point,
   type View,
 } from '../../lib/mapView';
 import type { TitleLookup } from '../../lib/noteSummary';
-import { matchesShortcut } from '../../lib/shortcuts';
+import { matchesShortcut, SHORTCUT_ACTIONS } from '../../lib/shortcuts';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
 import { MapBackdrop } from './MapBackdrop';
@@ -58,6 +61,21 @@ const BUBBLE_DELAY_MS = 200;
 
 /** Scrolling in past the maximum zoom opens the pin nearest the mouse, if it is at most this far away (pixels). */
 const ZOOM_IN_RANGE_PX = 200;
+
+/** The fixed keys on a map, by KeyboardEvent.key (so + works on any layout, and on the number pad). */
+const MAP_KEYS: Record<
+  string,
+  { kind: 'zoom'; direction: 'in' | 'out' } | { kind: 'fit' } | { kind: 'pan'; direction: PanDirection } | undefined
+> = {
+  '+': { kind: 'zoom', direction: 'in' },
+  '=': { kind: 'zoom', direction: 'in' },
+  '-': { kind: 'zoom', direction: 'out' },
+  '0': { kind: 'fit' },
+  ArrowLeft: { kind: 'pan', direction: 'left' },
+  ArrowRight: { kind: 'pan', direction: 'right' },
+  ArrowUp: { kind: 'pan', direction: 'up' },
+  ArrowDown: { kind: 'pan', direction: 'down' },
+};
 
 /** Pins in the order they are drawn: top to bottom, so lower pins overlap higher ones. */
 function drawOrder(pins: readonly Pin[]): Pin[] {
@@ -104,10 +122,12 @@ export interface MapViewerProps {
 }
 
 /**
- * Pan (drag), zoom (wheel), and pins on one map image. Clicking empty space on
+ * Pan (drag, arrow keys, or two-finger scroll in pan mode), zoom (wheel, pinch,
+ * the corner buttons, + and − keys), and pins on one map image. Clicking empty space on
  * the image drops a pin, as does dragging a note or map in from the sidebar; a press that turned into a drag never does anything
  * else. Clicking outside the image, the close shortcut (Escape by default),
- * or scrolling out past the minimum zoom calls `onZoomOut`. Scrolling in past
+ * or scrolling out past the minimum zoom calls `onZoomOut` (buttons and keys
+ * stop at the zoom limits instead). Scrolling in past
  * the maximum zoom follows the pin nearest the mouse, unless it is a web link,
  * broken, or set to ignore scroll wheel zoom. Scrolling in on a map pin's open
  * bubble enters its map at any zoom, and on a note pin showing its preview
@@ -130,6 +150,7 @@ export function MapViewer({
   onCreateMap,
   ref,
 }: MapViewerProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   /** Set when a press on a pin became a drag, so the click that follows is ignored. */
   const draggedPinRef = useRef(false);
   const [dragged, setDragged] = useState<{ pinId: string; at: Point }>();
@@ -170,8 +191,12 @@ export function MapViewer({
     endGesture,
     panWithGesture,
     gesturePinId,
+    zoomByStep,
+    panByStep,
+    fit,
   } = useMapGestures({
     image,
+    scrollMode: settings.maps.scrollMode,
     restoredView,
     // Scrolling past the zoom limits only zooms when the Maps setting is off.
     onZoomOut: settings.maps.scrollNavigation ? onZoomOut : undefined,
@@ -204,21 +229,41 @@ export function MapViewer({
   }));
 
   // Escape closes the pin popover; otherwise the close shortcut (Escape
-  // unless changed in Settings) zooms out. Typing in a field or a dialog is left alone.
+  // unless changed in Settings) zooms out. Then the fixed map keys: + or = and
+  // − zoom a step, 0 fits the map, arrows pan. None of them navigates.
+  // Typing in a field or a dialog is left alone, and so are the app-wide
+  // shortcuts (App handles them). Re-attached on every render so it sees the
+  // latest state.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || isTyping(event.target)) return;
-      if (event.target instanceof Element && event.target.closest('dialog')) return;
+      const target = event.target instanceof Element ? event.target : undefined;
+      if (target?.closest('dialog')) return;
       if (popover && event.key === 'Escape') {
         setPopover(undefined);
-      } else if (onZoomOut && matchesShortcut(event, zoomOutKeys, false)) {
+        return;
+      }
+      if (onZoomOut && matchesShortcut(event, zoomOutKeys, false)) {
         event.preventDefault();
         onZoomOut();
+        return;
       }
+      if (SHORTCUT_ACTIONS.some((shortcut) => matchesShortcut(event, settings.shortcuts[shortcut], false))) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (leaving || popover || target?.closest('.pin-popover')) return;
+      const key = MAP_KEYS[event.key];
+      if (!key) return;
+      // Arrow keys still scroll the sidebar or side panel while one of them has focus.
+      const onMap = !target || target === document.body || rootRef.current?.contains(target);
+      if (key.kind === 'pan' && !onMap) return;
+      event.preventDefault();
+      if (key.kind === 'zoom') zoomByStep(key.direction);
+      else if (key.kind === 'fit') fit();
+      else panByStep(key.direction);
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [popover, onZoomOut, zoomOutKeys]);
+  });
 
   // ---------------------------------------------------------------------------
   // Pointer handling: one press is either a click or a drag, never both (see
@@ -496,8 +541,11 @@ export function MapViewer({
 
   const parentImage = parent?.image;
 
+  const zoomedIn = ready ? isZoomedIn(view, viewport, image) : true;
+  const zoomedOut = ready ? isZoomedOut(view, viewport, image) : true;
+
   return (
-    <div className="map-viewer">
+    <div ref={rootRef} className="map-viewer">
       <div
         ref={viewportRef}
         className={onZoomOut ? 'map-viewport map-viewport-has-parent' : 'map-viewport'}
@@ -616,6 +664,44 @@ export function MapViewer({
         )}
         {reveal && <div className="map-reveal-ring" style={reveal} aria-hidden="true" />}
       </div>
+
+      {/* Outside the viewport, so pressing them never pans the map or drops a pin. */}
+      {ready && (
+        <div className="map-controls" role="group" aria-label="Zoom">
+          <button
+            type="button"
+            className="map-control"
+            aria-label="Zoom in"
+            title="Zoom in (+)"
+            disabled={zoomedIn}
+            onClick={() => zoomByStep('in')}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="map-control"
+            aria-label="Zoom out"
+            title="Zoom out (−)"
+            disabled={zoomedOut}
+            onClick={() => zoomByStep('out')}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="map-control map-control-fit"
+            aria-label="Fit to screen"
+            title="Fit to screen (0)"
+            disabled={zoomedOut}
+            onClick={fit}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+            </svg>
+          </button>
+        </div>
+      )}
 
       {popover?.kind === 'create' && (
         <div
