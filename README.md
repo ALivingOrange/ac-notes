@@ -40,6 +40,7 @@ works offline.
   NPCs) by faction, or not grouped at all.
 - Notes still waiting for a template are collected under **Needs a template**.
 - Hide or show the sidebar and side panels.
+- The browser tab shows the open note's or map's title, so tabs and the back button's history say where they lead.
 
 ### Sessions
 

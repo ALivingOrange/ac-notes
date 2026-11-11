@@ -84,8 +84,8 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
   This is harmless today (a late rename fails on a deleted campaign that is no longer shown), but it reads like a bug.
 - [ ] Seven confirmations use `window.confirm`. They can't be styled and they block the page. An in-app `<dialog>`
   like `ReplacePinsDialog` would match the rest of the app.
-- [ ] The browser tab always says "AC Notes", because nothing sets `document.title`. Using the note's or map's title
-  would make tabs and the back-button history readable.
+- [x] The browser tab always says "AC Notes", because nothing sets `document.title`. Using the note's or map's title
+  would make tabs and the back-button history readable. (Done: `src/lib/documentTitle.ts`.)
 
 ## Notes and the editor
 

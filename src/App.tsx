@@ -20,6 +20,7 @@ import { createMap } from './db/maps';
 import { createNote } from './db/notes';
 import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
 import { useActionError } from './hooks/useActionError';
+import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
 import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
@@ -27,6 +28,7 @@ import { useSettings } from './hooks/useSettings';
 import { useStorageStatus, type StorageStatus } from './hooks/useStorageStatus';
 import { useTutorialState } from './hooks/useTutorial';
 import { activeSession } from './lib/automation';
+import { documentTitle } from './lib/documentTitle';
 import { recordError } from './lib/errorLog';
 import { isTyping } from './lib/isTyping';
 import type { TitleLookup } from './lib/noteSummary';
@@ -96,6 +98,8 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
 
   const notesById = lookup?.notesById;
   const session = activeSession(campaign, notesById ?? NO_NOTES_BY_ID);
+  // The tab is named after the open note or map; it follows renames once they are saved.
+  useDocumentTitle(documentTitle(route, lookup));
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

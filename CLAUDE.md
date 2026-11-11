@@ -110,6 +110,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
   (`src/sample/seed.ts`).
 
+## Tab title
+- `document.title` follows the page (`documentTitle` in `src/lib/documentTitle.ts`, set by `useDocumentTitle` in
+  `App.tsx`): "<note or map title> · AC Notes" ("Untitled" without one), the page's name elsewhere, "AC Notes" on
+  home. It follows a rename once it is saved. Bug reports never read it.
+
 ## Settings
 - `#/settings` (`src/components/settings/`), linked from the sidebar footer. Settings belong to the browser, not
   a campaign: one JSON object in localStorage (`src/lib/settings.ts`, read with `useSettings()`), not backed up.
