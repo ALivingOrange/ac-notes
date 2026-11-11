@@ -58,7 +58,7 @@ export const TIPS: TutorialStep[] = [
     title: 'Links',
     text: (shortcuts) =>
       withKeys(
-        'Type [[ in a note’s body to link a note or map. Links can be clicked in Preview.',
+        'You can link a note or map by title in a note\'s text or fields. Try typing "[["',
         shortcuts.togglePreview,
       ),
   },
