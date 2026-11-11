@@ -62,7 +62,7 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
 - [ ] Nothing in `src/components/` has tests. A few React Testing Library tests of the autosaving editors
   (note, pin label, map title, campaign name) would cover invariant 6 from start to finish. This is also a new dependency.
 - [ ] Small `src/lib/` files with no tests: `format.ts` (`plural`, `brokenLinksWarning`, `formatDate`),
-  `compare.ts`, `preferences.ts`, `cloudSettings.ts`, `mapTransition.ts`, `isTyping.ts`. They are pure or nearly
+  `compare.ts`, `preferences.ts`, `mapTransition.ts`, `isTyping.ts`. They are pure or nearly
   pure, so they're quick to test.
 
 ### Duplicated numbers
@@ -136,6 +136,5 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
   keyed by map id and assumes images never change, so the old image may show until the page reloads.
 
 ## Campaigns and backups
-- [ ] Nothing reminds the user to back up. The app already keeps the last online backup time (`lastBackupTime`).
-  Also remembering the last export, and showing "Last backed up 12 days ago" in the sidebar, would help most when
-  storage isn't persistent.
+- [x] Nothing reminds the user to back up. (Done: the sidebar footer says "Last backed up 12 days ago", counting
+  online backups and exports to a file.)

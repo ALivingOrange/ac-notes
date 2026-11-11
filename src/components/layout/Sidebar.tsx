@@ -1,7 +1,9 @@
 import { useId, useMemo, type DragEvent, type ReactNode } from 'react';
 import { TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Note } from '../../db/schema';
+import { useLastBackup } from '../../hooks/useLastBackup';
 import { usePreference } from '../../hooks/usePreference';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
+import { describeLastBackup } from '../../lib/backupReminder';
 import { syncServerUrl } from '../../lib/cloudSettings';
 import {
   GROUP_BY_EMPTY,
@@ -19,6 +21,7 @@ import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
 
 interface SidebarProps {
+  campaignId: string;
   campaignName: string;
   /** Sorted by title. */
   notes: Note[];
@@ -46,6 +49,7 @@ interface SidebarProps {
 const isYes = (value: string): value is 'yes' | 'no' => value === 'yes' || value === 'no';
 
 export function Sidebar({
+  campaignId,
   campaignName,
   notes,
   notesById,
@@ -72,6 +76,7 @@ export function Sidebar({
   const recents = recentNoteIds.flatMap((id) => notesById.get(id) ?? []);
   const needsTemplate = notes.filter((note) => note.template === 'blank');
   const persistenceDenied = storage.persistence === 'denied';
+  const lastBackup = describeLastBackup(useLastBackup(campaignId), new Date());
 
   return (
     <aside className="sidebar">
@@ -155,6 +160,14 @@ export function Sidebar({
           Tutorial
         </button>
         {storage.usage && <span>{formatBytes(storage.usage.usage)} stored</span>}
+        <a
+          href={CAMPAIGN_HREF}
+          className={lastBackup.stale ? 'sidebar-footer-warning' : undefined}
+          title="Back up online or export to a file on the Campaigns & Backups page"
+        >
+          {lastBackup.stale && '⚠ '}
+          {lastBackup.text}
+        </a>
         {persistenceDenied && (
           <span className="sidebar-footer-warning" title="The browser didn’t grant persistent storage.">
             ⚠ Storage isn’t persistent

@@ -4,6 +4,7 @@ import { createCampaign, deleteCampaign, getCampaignToOpen, listCampaigns, renam
 import type { Campaign } from '../../db/schema';
 import { useAutosave } from '../../hooks/useAutosave';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
+import { saveExportTime } from '../../lib/cloudSettings';
 import { downloadFile } from '../../lib/download';
 import { recordError } from '../../lib/errorLog';
 import { plural } from '../../lib/format';
@@ -128,8 +129,10 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       await autosave.flush();
       const { backupFileName, exportCampaign } = await loadBackup();
       const bytes = await exportCampaign(campaign.id);
-      const fileName = backupFileName(name.trim(), new Date());
+      const now = new Date();
+      const fileName = backupFileName(name.trim(), now);
       downloadFile(new Blob([bytes], { type: 'application/zip' }), fileName);
+      saveExportTime(campaign.id, now.toISOString());
       return { kind: 'info', text: `Exported ${plural(noteCount, 'note')} and ${plural(mapCount, 'map')} to ${fileName}.` };
     });
   }

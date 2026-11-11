@@ -138,6 +138,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
     <div className="app-layout">
       {sidebarOpen ? (
         <Sidebar
+          campaignId={campaign.id}
           campaignName={campaign.name}
           notes={lookup?.notes ?? NO_NOTES}
           notesById={notesById ?? NO_NOTES_BY_ID}

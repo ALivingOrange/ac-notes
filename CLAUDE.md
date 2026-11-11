@@ -99,6 +99,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Export writes one campaign to a .zip: `campaign.json` (records as stored, plus format/version) and
   `images/<id>.<ext>`. LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
   with the same id (after confirming); it refuses if any id belongs to another campaign.
+- The sidebar footer says when the open campaign was last backed up ("Backed up today", "Last backed up 12 days ago",
+  "Never backed up"; `describeLastBackup` in `src/lib/backupReminder.ts`), linking to `#/campaign`, in the warning color
+  when never or over 7 days ago. It takes the later of the last online backup and the last export to a file (Export on
+  `#/campaign` and the crash screen's "Save a copy"), both kept per campaign in localStorage (`src/lib/cloudSettings.ts`,
+  not backed up; logging out forgets the online times). `useLastBackup` updates it live.
 - Persistent storage is requested on startup; if denied, the sidebar warns. Usage is shown in the sidebar footer
   and on the Campaigns & backups page (`#/campaign`), which also switches campaigns and adds the sample campaign
   (`src/sample/seed.ts`).

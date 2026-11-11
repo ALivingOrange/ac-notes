@@ -72,6 +72,12 @@ The trade-off is that there is no merging: the last backup wins. For one game ma
 that's predictable and easy to explain. Real-time sync with conflict handling would be the next step, and the
 repository layers on both sides are where it would go.
 
+Since nothing backs up by itself, the sidebar reminds the user ("Last backed up 12 days ago"). The browser remembers,
+per campaign, when it was last backed up online and when it was last exported to a file (`src/lib/cloudSettings.ts`,
+in localStorage like other preferences, so a restore or import doesn't bring old times along). Each save notifies
+`subscribeToBackupTimes`, which `useLastBackup` reads through `useSyncExternalStore`, so the line changes the moment a
+backup or export finishes; `storage` events carry it to other tabs.
+
 ## One format for files and the network
 
 The app could already export a campaign to a .zip file (`campaign.json` plus one file per map image) and import it

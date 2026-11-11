@@ -89,6 +89,8 @@ works offline.
 - Change your password, delete your online backups one by one, or delete your account with all of them.
 - Import an Obsidian vault folder as a new campaign. Before importing, drag notes (or whole folders) to other
   templates, and arrange the imported maps into a tree.
+- The sidebar says when the campaign was last backed up, online or to a file ("Last backed up 12 days ago"), and
+  stands out when it never was or it's been over a week.
 - See how much storage the campaign uses. The app asks the browser to keep its data; if the browser refuses, the
   sidebar warns you to export backups.
 

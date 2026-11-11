@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { saveExportTime } from '../../lib/cloudSettings';
 import { downloadFile } from '../../lib/download';
 import { recordError } from '../../lib/errorLog';
 import { loadPreference, OPEN_CAMPAIGN_KEY } from '../../lib/preferences';
@@ -30,8 +31,10 @@ export function CrashScreen({ fullWindow = false }: { fullWindow?: boolean }) {
       const { backupFileName, backupToZip, readCampaignBackup } = await loadBackup();
       const backup = await readCampaignBackup(id);
       const bytes = await backupToZip(backup);
-      const fileName = backupFileName(backup.campaign.name, new Date());
+      const now = new Date();
+      const fileName = backupFileName(backup.campaign.name, now);
       downloadFile(new Blob([bytes], { type: 'application/zip' }), fileName);
+      saveExportTime(id, now.toISOString());
       setSaveMessage(`Saved a copy as ${fileName}.`);
     } catch (error) {
       recordError(error, 'crash screen backup');

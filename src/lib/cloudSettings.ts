@@ -1,7 +1,9 @@
 // Settings for online backup (src/db/cloudSync.ts). The server's address is
 // set when the app is built (VITE_SYNC_URL). The login, when there is one, is
 // kept in localStorage on this device like other preferences, so it isn't
-// part of backups; so are the times each campaign was last backed up with it.
+// part of backups; so are the times each campaign was last backed up with it,
+// and the times each was last exported to a file (for the sidebar's "Last
+// backed up" reminder).
 // The key that opens the backups is kept apart (src/db/dataKeyStore.ts).
 //
 // Kept apart from cloudSync.ts so the Campaigns page can show these without
@@ -11,6 +13,20 @@ import { loadPreference, savePreference } from './preferences';
 
 const SESSION_PREFERENCE = 'backupSession';
 const TIMES_PREFERENCE = 'backupTimes';
+const EXPORT_TIMES_PREFERENCE = 'exportTimes';
+
+/** Called whenever a backup or export time changes, so the reminder updates without a reload. */
+const timeListeners = new Set<() => void>();
+
+/** Calls `listener` after each change to the backup or export times. Returns a function that stops it. */
+export function subscribeToBackupTimes(listener: () => void): () => void {
+  timeListeners.add(listener);
+  return () => timeListeners.delete(listener);
+}
+
+function notifyTimeListeners(): void {
+  for (const listener of timeListeners) listener();
+}
 
 /** What can be done with an account's backups. See BackupState in server/src/db.ts. */
 export type BackupState = 'ready' | 'locked' | 'none';
@@ -97,34 +113,64 @@ export function loadSession(): CloudSession | undefined {
  */
 export function saveSession(session: CloudSession | undefined): void {
   const previous = loadSession();
-  if (session === undefined || previous?.username.toLowerCase() !== session.username.toLowerCase()) {
-    savePreference(TIMES_PREFERENCE, undefined);
-  }
+  const clearTimes = session === undefined || previous?.username.toLowerCase() !== session.username.toLowerCase();
+  if (clearTimes) savePreference(TIMES_PREFERENCE, undefined);
   savePreference(SESSION_PREFERENCE, session === undefined ? undefined : JSON.stringify(session));
+  if (clearTimes) notifyTimeListeners();
 }
 
-/** Campaign id → when it was last backed up online with this login (ISO 8601). */
-type BackupTimes = Record<string, string>;
+/** Campaign id → a time (ISO 8601): of the last online backup with this login, or of the last export. */
+type CampaignTimes = Record<string, string>;
 
-function loadBackupTimes(): BackupTimes {
+function loadTimes(preference: string): CampaignTimes {
   try {
-    const times: unknown = JSON.parse(loadPreference(TIMES_PREFERENCE) ?? '{}');
-    return typeof times === 'object' && times !== null && !Array.isArray(times) ? (times as BackupTimes) : {};
+    const times: unknown = JSON.parse(loadPreference(preference) ?? '{}');
+    return typeof times === 'object' && times !== null && !Array.isArray(times) ? (times as CampaignTimes) : {};
   } catch {
     return {};
   }
 }
 
+function loadTime(preference: string, campaignId: string): string | undefined {
+  const time = loadTimes(preference)[campaignId];
+  return typeof time === 'string' ? time : undefined;
+}
+
+function saveTime(preference: string, campaignId: string, time: string | undefined): void {
+  const times = loadTimes(preference);
+  if (time === undefined) delete times[campaignId];
+  else times[campaignId] = time;
+  savePreference(preference, JSON.stringify(times));
+  notifyTimeListeners();
+}
+
 /** When the campaign was last backed up online from this browser, if it was. */
 export function lastBackupTime(campaignId: string): string | undefined {
-  const time = loadBackupTimes()[campaignId];
-  return typeof time === 'string' ? time : undefined;
+  return loadTime(TIMES_PREFERENCE, campaignId);
 }
 
 /** Records a backup of the campaign at `time`, or forgets its time if `time` is undefined. */
 export function saveBackupTime(campaignId: string, time: string | undefined): void {
-  const times = loadBackupTimes();
-  if (time === undefined) delete times[campaignId];
-  else times[campaignId] = time;
-  savePreference(TIMES_PREFERENCE, JSON.stringify(times));
+  saveTime(TIMES_PREFERENCE, campaignId, time);
 }
+
+/** When the campaign was last exported to a file from this browser, if it was. Logging out keeps it. */
+export function lastExportTime(campaignId: string): string | undefined {
+  return loadTime(EXPORT_TIMES_PREFERENCE, campaignId);
+}
+
+/** Records an export of the campaign to a file at `time` (ISO 8601). */
+export function saveExportTime(campaignId: string, time: string): void {
+  saveTime(EXPORT_TIMES_PREFERENCE, campaignId, time);
+}
+
+/** The latest of the campaign's last online backup and last export, if it has either. */
+export function latestBackupTime(campaignId: string): string | undefined {
+  const times = [lastBackupTime(campaignId), lastExportTime(campaignId)].filter(
+    (time): time is string => time !== undefined && !Number.isNaN(Date.parse(time)),
+  );
+  return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+}
+
+/** The localStorage keys of the times, to notice changes made in another tab. */
+export const BACKUP_TIME_PREFERENCES = [TIMES_PREFERENCE, EXPORT_TIMES_PREFERENCE];
