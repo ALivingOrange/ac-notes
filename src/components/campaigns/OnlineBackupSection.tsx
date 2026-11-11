@@ -4,7 +4,14 @@ import { loadDataKey } from '../../db/dataKeyStore';
 import type { Campaign } from '../../db/schema';
 import { useOnline } from '../../hooks/useOnline';
 import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
-import { lastBackupTime, loadSession, syncServerUrl, type CloudSession } from '../../lib/cloudSettings';
+import {
+  accountNotice,
+  lastBackupTime,
+  loadSession,
+  mayBackUp,
+  syncServerUrl,
+  type CloudSession,
+} from '../../lib/cloudSettings';
 import { compareNames } from '../../lib/compare';
 import { formatDate, plural } from '../../lib/format';
 import { formatBytes } from '../../lib/storage';
@@ -165,9 +172,25 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       const { getAccount } = await loadCloudSync();
       const usage = await getAccount();
       setAccount(usage);
-      return usage?.emailVerified
+      if (!usage?.emailVerified) {
+        return { kind: 'error', text: 'Your email isn’t confirmed yet. Open the link in the email we sent.' };
+      }
+      return usage.storageGranted
         ? { kind: 'info', text: 'Your email is confirmed. You can back up now.' }
-        : { kind: 'error', text: 'Your email isn’t confirmed yet. Open the link in the email we sent.' };
+        : { kind: 'info', text: 'Your email is confirmed.' };
+    });
+  }
+
+  /** For an account waiting for a free spot: asks the server whether it has one now. */
+  function checkSpot() {
+    runLoggedIn(async () => {
+      const { getAccount } = await loadCloudSync();
+      const usage = await getAccount();
+      setAccount(usage);
+      if (!usage) return undefined;
+      return usage.storageGranted
+        ? { kind: 'info', text: 'A spot opened up. You can back up now.' }
+        : { kind: 'info', text: 'No spot yet. You’re still in line.' };
     });
   }
 
@@ -243,6 +266,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <p>It can see:</p>
         <ul>
           <li>your username and email</li>
+          <li>whether your account has a spot for online backups, and since when</li>
           <li>how many notes, maps, pins, and images there are, and how big they are</li>
           <li>when each was made and last changed</li>
           <li>each note’s template and which fields it has (not what’s in them)</li>
@@ -266,6 +290,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           disabled={disabled}
           onResend={resendEmail}
           onCheckConfirmed={checkConfirmed}
+          onCheckSpot={checkSpot}
           onLogOut={logOut}
         />
       ) : (
@@ -292,7 +317,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
             <button
               type="button"
               className="primary-button"
-              disabled={disabled || !session.emailVerified || !canOpenBackups}
+              disabled={disabled || !mayBackUp(session) || !canOpenBackups}
               onClick={backUp}
             >
               Back up “{campaignName}” online
@@ -432,16 +457,18 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   );
 }
 
-/** Who is logged in, and the reminder to confirm the email until it is. */
+/** Who is logged in, and what has to happen before backing up: confirming the email, or waiting for a spot. */
 function LoggedIn(props: {
   session: CloudSession;
   account: CloudAccount | undefined;
   disabled: boolean;
   onResend: () => void;
   onCheckConfirmed: () => void;
+  onCheckSpot: () => void;
   onLogOut: () => void;
 }) {
   const { session, account, disabled } = props;
+  const notice = accountNotice(session);
   return (
     <>
       <p className="button-row">
@@ -453,7 +480,7 @@ function LoggedIn(props: {
           Log out
         </button>
       </p>
-      {!session.emailVerified && (
+      {notice === 'confirmEmail' && (
         <div className="account-notice" role="status">
           <p>
             <strong>Confirm your email to start backing up.</strong> Open the link we sent
@@ -465,6 +492,19 @@ function LoggedIn(props: {
             </button>
             <button type="button" className="small-button" disabled={disabled} onClick={props.onResend}>
               Send the email again
+            </button>
+          </div>
+        </div>
+      )}
+      {notice === 'waitingForSpot' && (
+        <div className="account-notice" role="status">
+          <p>
+            <strong>Free online backup is full right now.</strong> Your account is in line, and gets a spot when one
+            opens. Until then, <strong>Export campaign</strong> on this page saves a backup file.
+          </p>
+          <div className="button-row">
+            <button type="button" className="primary-button" disabled={disabled} onClick={props.onCheckSpot}>
+              Check again
             </button>
           </div>
         </div>

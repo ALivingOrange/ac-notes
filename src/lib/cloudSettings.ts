@@ -29,6 +29,26 @@ export interface CloudSession {
   backupState: BackupState;
   /** When locked backups will be deleted (ISO 8601). */
   backupsDeleteAt: string | null;
+  /**
+   * Whether the account has online storage. When the server's free spots are
+   * all taken, a new account waits in line for one, and can't back up until then.
+   */
+  storageGranted: boolean;
+}
+
+/** The notice the Online backup section shows about the account, if any: one at a time, most urgent first. */
+export type AccountNotice = 'confirmEmail' | 'waitingForSpot' | undefined;
+
+export function accountNotice(session: CloudSession): AccountNotice {
+  if (!session.emailVerified) return 'confirmEmail';
+  // Locked backups have their own panel, which says what can be done.
+  if (!session.storageGranted && session.backupState !== 'locked') return 'waitingForSpot';
+  return undefined;
+}
+
+/** Whether the account may back up, as far as the server last said (the data key is checked apart). */
+export function mayBackUp(session: CloudSession): boolean {
+  return session.emailVerified && session.storageGranted && session.backupState !== 'locked';
 }
 
 /** The server's base URL, without a trailing slash, or undefined if this build has no server. */
@@ -60,6 +80,8 @@ export function loadSession(): CloudSession | undefined {
         backupState: 'backupState' in session ? readBackupState(session.backupState) : 'ready',
         backupsDeleteAt:
           'backupsDeleteAt' in session && typeof session.backupsDeleteAt === 'string' ? session.backupsDeleteAt : null,
+        // Sessions kept before there were spots to wait for had storage.
+        storageGranted: !('storageGranted' in session && session.storageGranted === false),
       };
     }
   } catch {

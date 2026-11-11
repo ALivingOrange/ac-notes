@@ -80,9 +80,19 @@ export function VerifyEmailPage({ token }: { token: string }) {
       const { getAccount, verifyEmail } = await loadCloudSync();
       await verifyEmail(token);
       // If this browser is logged in, it learns the email is confirmed (whichever account the link was for).
-      if (loadSession()) await getAccount();
+      const account = loadSession() ? await getAccount() : undefined;
       setDone(true);
-      return { kind: 'info', text: 'Your email is confirmed. You can back up your campaigns online now.' };
+      // Only the logged-in account's answer says whether backing up can start now; the link may be for another.
+      if (account?.emailVerified && account.storageGranted) {
+        return { kind: 'info', text: 'Your email is confirmed. You can back up your campaigns online now.' };
+      }
+      if (account?.emailVerified) {
+        return {
+          kind: 'info',
+          text: 'Your email is confirmed. Free online backup is full right now, so your account is in line for a spot.',
+        };
+      }
+      return { kind: 'info', text: 'Your email is confirmed.' };
     });
   }
 

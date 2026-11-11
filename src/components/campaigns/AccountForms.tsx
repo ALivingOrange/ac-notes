@@ -1,5 +1,7 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { ServerStatus } from '../../db/cloudSync';
 import { MIN_PASSWORD_LENGTH } from '../../lib/accountRules';
+import { formatBytes } from '../../lib/storage';
 import type { Message } from './MessageText';
 
 // Loaded when a button is pressed, like the backup code on the Campaigns page.
@@ -59,10 +61,27 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  /** Whether there are free spots, asked once when the sign-up form first opens. Undefined if unknown. */
+  const [status, setStatus] = useState<ServerStatus>();
+  const askedStatus = useRef(false);
 
   function switchTo(next: Mode) {
     setMode(next);
     setPassword('');
+    if (next === 'signUp') askForStatus();
+  }
+
+  /**
+   * Opening the sign-up form is the user asking to use the server, so this is
+   * the one request made without its own button. It is only a hint: the form
+   * never waits for it, and if it fails, nothing is shown.
+   */
+  function askForStatus() {
+    if (askedStatus.current) return;
+    askedStatus.current = true;
+    void loadCloudSync()
+      .then(({ getServerStatus }) => getServerStatus())
+      .then(setStatus, () => undefined);
   }
 
   function submit(event: FormEvent) {
@@ -78,12 +97,14 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
     } else if (mode === 'signUp') {
       run(async () => {
         const { signUp } = await loadCloudSync();
-        const { account, recoveryCode } = await signUp({ username, email, password });
+        const { account, recoveryCode, emailSent } = await signUp({ username, email, password });
         setPassword('');
         onLoggedIn(recoveryCode);
         return {
           kind: 'info',
-          text: `Welcome, ${account.username}! We emailed a link to ${account.email}. Open it to turn on online backup.`,
+          text: emailSent
+            ? `Welcome, ${account.username}! We emailed a link to ${account.email}. Open it to turn on online backup.`
+            : `Welcome, ${account.username}! Your account is made, but the confirmation email couldn’t be sent right now. Press “Send the email again” in a while.`,
         };
       });
     } else {
@@ -107,6 +128,7 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
             ? 'Enter your account’s email, and we’ll send you a link to choose a new password. To keep your online backups, you’ll also need your recovery code.'
             : 'Log in to back up your campaigns online, or to restore them on this computer.'}
       </p>
+      {mode === 'signUp' && status && <SpotsNotice status={status} />}
       <form className="account-form" onSubmit={submit}>
         {mode === 'logIn' && (
           <Field label="Username or email" autoComplete="username" value={login} onChange={setLogin} />
@@ -165,6 +187,21 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
             {mode === 'signUp' ? 'Already have an account? Log in' : 'Back to logging in'}
           </button>
         )}
+      </p>
+    </div>
+  );
+}
+
+/** Before signing up: how much a free account holds, or that new accounts wait for a spot. */
+function SpotsNotice({ status }: { status: ServerStatus }) {
+  if (status.slotsLeft > 0) {
+    return <p className="field-hint">A free account holds {formatBytes(status.quotaBytes)} of online backups.</p>;
+  }
+  return (
+    <div className="account-notice" role="status">
+      <p>
+        <strong>Free online backup is full right now.</strong> You can still make an account, and it gets a spot when
+        one opens. Until then, <strong>Export campaign</strong> on this page saves a backup file.
       </p>
     </div>
   );

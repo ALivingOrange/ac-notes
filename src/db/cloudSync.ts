@@ -7,7 +7,9 @@
 // session token, which it keeps (see cloudSettings.ts) and sends with each
 // request. Logging in on another computer brings the backups there. An
 // account's email must be confirmed (with the emailed link) before it can
-// back up.
+// back up. The server has a fixed number of free spots with online storage;
+// an account made when they are all taken waits in line, and can't back up
+// until it gets one (storageGranted).
 //
 // Backups are end-to-end encrypted (src/lib/encryption.ts). The password and
 // recovery code never leave this browser, only values derived from them that
@@ -74,6 +76,16 @@ export interface CloudAccount {
   backupState: BackupState;
   /** When locked backups will be deleted (ISO 8601). */
   backupsDeleteAt: string | null;
+  /** Whether the account has online storage, or waits in line for a free spot. Backing up needs it. */
+  storageGranted: boolean;
+}
+
+/** What the server says about itself, before signing up. */
+export interface ServerStatus {
+  /** How many more accounts get online storage right away. 0 means new accounts wait for a spot. */
+  slotsLeft: number;
+  /** Most bytes a free account's backups may take up. */
+  quotaBytes: number;
 }
 
 /** What the server answers about an account: all of that, and its data key in encrypted form. */
@@ -226,18 +238,29 @@ async function newDataKeyFor(wrapKey: CryptoKey) {
   };
 }
 
+/**
+ * An account as the server sent it. An older server doesn't send
+ * storageGranted: every account had storage then.
+ */
+function readAccount(account: AccountAnswer): AccountAnswer {
+  return { ...account, storageGranted: account.storageGranted !== false };
+}
+
 /** What the server answered about a login, with the shape checked. */
-async function readLogin(response: Response): Promise<{ token: string; account: AccountAnswer }> {
+async function readLogin(response: Response): Promise<{ token: string; account: AccountAnswer; emailSent: boolean }> {
   const body: unknown = await response.json();
   if (typeof body !== 'object' || body === null || !('token' in body) || !('account' in body)) {
     throw new CloudSyncError(UNREADABLE_ANSWER);
   }
-  return body as { token: string; account: AccountAnswer };
+  const { token, account } = body as { token: string; account: AccountAnswer };
+  // Only signing up sends an email; an older server doesn't say whether it went.
+  const emailSent = !('emailSent' in body && body.emailSent === false);
+  return { token, account: readAccount(account), emailSent };
 }
 
 function sessionOf(token: string, account: CloudAccount) {
-  const { username, emailVerified, backupState, backupsDeleteAt } = account;
-  return { token, username, emailVerified, backupState, backupsDeleteAt };
+  const { username, emailVerified, backupState, backupsDeleteAt, storageGranted } = account;
+  return { token, username, emailVerified, backupState, backupsDeleteAt, storageGranted };
 }
 
 /** Remembers what the server last said about this browser's account, unless the browser logged out meanwhile. */
@@ -279,7 +302,8 @@ async function keepLogin(token: string, account: AccountAnswer, secrets: Account
 
 /**
  * Makes an account and logs this browser in. Returns the recovery code, which
- * is shown once: nothing keeps it. The server emails a link to confirm the address.
+ * is shown once: nothing keeps it. The server emails a link to confirm the
+ * address; `emailSent` is false if it couldn't send it right then.
  */
 export async function signUp(form: { username: string; email: string; password: string }) {
   requirePassword(form.password, form.username.trim());
@@ -289,11 +313,11 @@ export async function signUp(form: { username: string; email: string; password: 
     method: 'POST',
     json: { username: form.username, email: form.email, ...settings, ...made.form },
   });
-  const { token, account } = await readLogin(response);
+  const { token, account, emailSent } = await readLogin(response);
   await forgetDataKey();
   saveSession(sessionOf(token, account));
   await saveDataKey(token, made.dataKey);
-  return { account: publicAccount(account), recoveryCode: made.recoveryCode };
+  return { account: publicAccount(account), recoveryCode: made.recoveryCode, emailSent };
 }
 
 /** Logs this browser in, with a username or email (`login`) and password. */
@@ -324,7 +348,32 @@ export async function logOut(): Promise<void> {
 
 async function fetchAccount(): Promise<AccountAnswer> {
   const response = await send('/api/accounts/me', { loggedIn: true });
-  return (await response.json()) as AccountAnswer;
+  return readAccount((await response.json()) as AccountAnswer);
+}
+
+/**
+ * Whether the server has free spots left, and how much a free account holds,
+ * or undefined if that can't be learned (offline, an older server, any error).
+ * Asked when the sign-up form opens. It is only ever a hint, so it never throws.
+ */
+export async function getServerStatus(): Promise<ServerStatus | undefined> {
+  try {
+    const response = await send('/api/status');
+    const body: unknown = await response.json();
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'slotsLeft' in body &&
+      'quotaBytes' in body &&
+      typeof body.slotsLeft === 'number' &&
+      typeof body.quotaBytes === 'number'
+    ) {
+      return { slotsLeft: body.slotsLeft, quotaBytes: body.quotaBytes };
+    }
+  } catch {
+    // Signing up works without it.
+  }
+  return undefined;
 }
 
 /** The logged-in account, or undefined (and no request) if this browser isn't logged in. */

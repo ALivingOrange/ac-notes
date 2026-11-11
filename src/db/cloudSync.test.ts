@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { lastBackupTime, loadSession, saveBackupTime } from '../lib/cloudSettings';
+import {
+  accountNotice,
+  lastBackupTime,
+  loadSession,
+  mayBackUp,
+  saveBackupTime,
+  saveSession,
+  type CloudSession,
+} from '../lib/cloudSettings';
 import { unwrapDataKey, deriveRecoverySecrets, encryptText, decryptText } from '../lib/encryption';
+import { savePreference } from '../lib/preferences';
 import { normalizeRecoveryCode } from '../lib/recoveryCode';
 import { backupFromZip, BackupError, backupToZip, readCampaignBackup } from './backup';
 import { decryptBackup, encryptBackup } from './backupEncryption';
@@ -12,6 +21,7 @@ import {
   deleteAccount,
   deleteCloudCampaign,
   getAccount,
+  getServerStatus,
   isUnlocked,
   listCloudCampaigns,
   logIn,
@@ -51,6 +61,8 @@ interface FakeAccount {
   recoveryWrappedDataKey: string | null;
   backupsDeleteAt: string | null;
   emailVerified: boolean;
+  /** Undefined: left out of answers, like an older server. */
+  storageGranted: boolean | undefined;
 }
 
 /** What the app can send in a form. Each request has only some of these. */
@@ -91,6 +103,12 @@ class FakeServer {
   requests: SeenRequest[] = [];
   /** Set to make the next salt answer these instead. */
   saltOverride: { kdfSalt: string; kdfIterations: number } | undefined;
+  /** Whether a new account gets storage. Undefined: an older server, which doesn't say. */
+  grantStorage: boolean | undefined = true;
+  /** Whether signing up sends the email. Undefined: an older server, which doesn't say. */
+  emailSent: boolean | undefined = true;
+  /** The answer to GET /api/status. Undefined: an older server, which has no such route. */
+  status: { slotsLeft: number; quotaBytes: number } | undefined = { slotsLeft: 3, quotaBytes: 40 * 1024 * 1024 };
 
   private newSession(): string {
     const token = `session-${crypto.randomUUID()}`;
@@ -113,6 +131,7 @@ class FakeServer {
       wrappedDataKey: account.wrappedDataKey,
       backupState,
       backupsDeleteAt: account.backupsDeleteAt,
+      ...(account.storageGranted === undefined ? {} : { storageGranted: account.storageGranted }),
     };
   }
 
@@ -135,8 +154,13 @@ class FakeServer {
         recoveryWrappedDataKey: form.recoveryWrappedDataKey,
         backupsDeleteAt: null,
         emailVerified: false,
+        storageGranted: this.grantStorage,
       };
-      return json({ token: this.newSession(), account: this.view() }, 201);
+      const emailSent = this.emailSent === undefined ? {} : { emailSent: this.emailSent };
+      return json({ token: this.newSession(), account: this.view(), ...emailSent }, 201);
+    }
+    if (path === '/api/status' && method === 'GET') {
+      return this.status ? json(this.status) : json({ error: 'Not found.' }, 404);
     }
     if (path === '/api/sessions/salt') {
       const stored = this.account ?? { kdfSalt: 'AAECAwQFBgcICQoLDA0ODw==', kdfIterations: 600_000 };
@@ -820,6 +844,132 @@ describe('the account', () => {
     expect(account?.emailVerified).toBe(true);
     expect(account).not.toHaveProperty('wrappedDataKey');
     expect(loadSession()?.emailVerified).toBe(true);
+  });
+});
+
+describe('free spots', () => {
+  it('are read from the server’s status, without logging in', async () => {
+    expect(await getServerStatus()).toEqual({ slotsLeft: 3, quotaBytes: 40 * 1024 * 1024 });
+    expect(server.requests).toMatchObject([{ url: `${SERVER}/api/status`, method: 'GET', authorization: null }]);
+  });
+
+  it('are unknown from an older server, a strange answer, or no connection, without throwing', async () => {
+    server.status = undefined;
+    expect(await getServerStatus()).toBeUndefined();
+
+    vi.stubGlobal('fetch', () => Promise.resolve(json({ slotsLeft: 'many' })));
+    expect(await getServerStatus()).toBeUndefined();
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>Bad gateway</html>')));
+    expect(await getServerStatus()).toBeUndefined();
+
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    expect(await getServerStatus()).toBeUndefined();
+  });
+
+  it('are unknown, with no request, in a copy of the app without a server', async () => {
+    const fetchMock = vi.fn(server.answer);
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('VITE_SYNC_URL', '');
+    expect(await getServerStatus()).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('when taken, leave a new account waiting, which the session remembers until it gets one', async () => {
+    server.grantStorage = false;
+    const { account } = await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD });
+    expect(account.storageGranted).toBe(false);
+    expect(loadSession()?.storageGranted).toBe(false);
+
+    if (server.account) server.account.storageGranted = true; // a spot opened
+    expect((await getAccount())?.storageGranted).toBe(true);
+    expect(loadSession()?.storageGranted).toBe(true);
+  });
+
+  it('are taken to be granted when an older server doesn’t say', async () => {
+    server.grantStorage = undefined;
+    const { account } = await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD });
+    expect(account.storageGranted).toBe(true);
+    expect(loadSession()?.storageGranted).toBe(true);
+    expect((await getAccount())?.storageGranted).toBe(true);
+
+    await anotherBrowser();
+    expect((await logIn(USERNAME, PASSWORD)).account.storageGranted).toBe(true);
+  });
+});
+
+describe('the confirmation email at sign-up', () => {
+  it('is said to be sent when the server sent it', async () => {
+    expect((await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD })).emailSent).toBe(true);
+  });
+
+  it('is said not to be sent when the server couldn’t send it, and the account is made all the same', async () => {
+    server.emailSent = false;
+    const result = await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD });
+    expect(result.emailSent).toBe(false);
+    expect(loadSession()).toMatchObject({ username: USERNAME, emailVerified: false });
+  });
+
+  it('is taken to be sent when an older server doesn’t say', async () => {
+    server.emailSent = undefined;
+    expect((await signUp({ username: USERNAME, email: EMAIL, password: PASSWORD })).emailSent).toBe(true);
+  });
+});
+
+describe('the stored session', () => {
+  const stored = {
+    token: 'session-1',
+    username: USERNAME,
+    emailVerified: true,
+    backupState: 'ready' as const,
+    backupsDeleteAt: null,
+  };
+
+  it('keeps whether the account has storage', () => {
+    saveSession({ ...stored, storageGranted: false });
+    expect(loadSession()).toEqual({ ...stored, storageGranted: false });
+    saveSession({ ...stored, storageGranted: true });
+    expect(loadSession()).toEqual({ ...stored, storageGranted: true });
+  });
+
+  it('kept by an older app, without it, has storage', () => {
+    savePreference('backupSession', JSON.stringify(stored));
+    expect(loadSession()).toEqual({ ...stored, storageGranted: true });
+  });
+});
+
+describe('the notice about the account', () => {
+  const session: CloudSession = {
+    token: 'session-1',
+    username: USERNAME,
+    emailVerified: true,
+    backupState: 'ready',
+    backupsDeleteAt: null,
+    storageGranted: true,
+  };
+
+  it('is none, and backing up is allowed, for a confirmed account with storage', () => {
+    expect(accountNotice(session)).toBeUndefined();
+    expect(mayBackUp(session)).toBe(true);
+  });
+
+  it('asks to confirm the email first, even while waiting for a spot', () => {
+    for (const storageGranted of [true, false]) {
+      const unconfirmed = { ...session, emailVerified: false, storageGranted };
+      expect(accountNotice(unconfirmed)).toBe('confirmEmail');
+      expect(mayBackUp(unconfirmed)).toBe(false);
+    }
+  });
+
+  it('says a confirmed account without storage is waiting for a spot', () => {
+    const waiting = { ...session, storageGranted: false };
+    expect(accountNotice(waiting)).toBe('waitingForSpot');
+    expect(mayBackUp(waiting)).toBe(false);
+  });
+
+  it('leaves locked backups to their own panel', () => {
+    const locked = { ...session, backupState: 'locked' as const, storageGranted: false };
+    expect(accountNotice(locked)).toBeUndefined();
+    expect(mayBackUp(locked)).toBe(false);
   });
 });
 

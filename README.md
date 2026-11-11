@@ -73,6 +73,8 @@ works offline.
 - Make an account to **back up online** and **restore** on another computer. Online backups are encrypted in your
   browser before they're sent, so nobody else can read them, not even whoever runs the server. Your password never
   leaves your browser.
+- A free account holds 40 MB of online backups. When all the free spots are taken, new accounts wait in line until
+  one opens up.
 - Save your **recovery code** when you sign up: if you forget your password, it's the only way to keep your online
   backups. Without it, you can still get back into your account, but your online backups are locked and deleted after
   30 days, in case the code turns up. You can make a new code at any time while you're logged in.
