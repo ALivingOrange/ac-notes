@@ -2,6 +2,7 @@
 // previews, and anywhere else a note is shown without opening it.
 
 import { isLinkRef, TEMPLATES, type CampaignMap, type LinkRef, type Note } from '../db/schema';
+import { DELETED_TEXT } from './format';
 import { parseBody, type NamedNote } from './wikilinks';
 
 /** One filled-in template field, as text. */
@@ -49,7 +50,7 @@ export function bodyToPlainText(storedBody: string, titleOf: TitleLookup): strin
       if (segment.type === 'text') return segment.text;
       if (segment.display !== undefined) return segment.display;
       if (segment.type === 'titleLink') return segment.title;
-      return titleOf(segment) ?? `deleted ${segment.kind}`;
+      return titleOf(segment) ?? DELETED_TEXT[segment.kind];
     })
     .join('');
 }

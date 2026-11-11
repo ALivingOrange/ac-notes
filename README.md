@@ -28,8 +28,8 @@ works offline.
 - See every note and map that links to the current note in its backlinks panel.
 - See a note's location (its fields, maps, and text) in a side panel beside it.
 - Change a note's template at any time (fields the new template doesn't have are kept, and the note says where to
-  find them), star it as a favorite, or delete it. Deleting takes you back to where you
-  were. Links to a deleted note show as broken; nothing else is deleted with it.
+  find them), star it as a favorite, or delete it. Deleting takes you back to where you were. Links to a deleted
+  note show as broken ("Deleted note"); nothing else is deleted with it.
 - Everything saves automatically as you type. There is no save button.
 
 ### Finding things

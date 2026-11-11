@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { LinkKind, LinkRef } from '../../db/schema';
+import { DELETED_LABEL } from '../../lib/format';
 import { suggestionDetail, type LinkOption } from '../../lib/linkOptions';
 import { noteHref } from '../../lib/routes';
 import { hasExactName, searchByName } from '../../lib/search';
@@ -98,7 +99,7 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
       return (
         <div className="link-field">
           <span className="link-chip link-chip-broken" title="This link’s target no longer exists.">
-            Missing {kind}
+            {DELETED_LABEL[kind]}
           </span>
           {buttons}
         </div>

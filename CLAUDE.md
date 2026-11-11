@@ -34,6 +34,8 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 2. LinkIndex is always derivable from notes + pins. A `rebuildLinkIndex()` function must exist and match incremental updates.
 3. Pin coordinates are percentages. Pins stay in place when the image is rendered at any size.
 4. Deleting a note/map never silently deletes other data; dangling links/pins render as "broken", not crash.
+   Their text is always "Deleted note" / "Deleted map" (lower-case mid-sentence): `DELETED_LABEL`/`DELETED_TEXT` in
+   `src/lib/format.ts`.
 5. All automation is deterministic: same inputs → same structure. No guessing/classification.
 6. Every user edit autosaves (debounced ~500ms). There is no save button.
 

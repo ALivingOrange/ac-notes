@@ -76,8 +76,10 @@ Only tested in headless Chrome, with the sample campaign (Ystra ↔ Aldmere), at
   keep each color defined once.
 
 ### Consistency
-- [ ] Deleted targets are worded several ways: "Missing note" (`pinLabel`), "Missing note (deleted)" (`PinEditor`),
+- [x] Deleted targets are worded several ways: "Missing note" (`pinLabel`), "Missing note (deleted)" (`PinEditor`),
   "deleted note" (`markdown.ts`), "Deleted note" (sidebar group), "Missing map (deleted)" (Zoom out to). Pick one.
+  (Done: "Deleted note" / "Deleted map", lower-case mid-sentence: `DELETED_LABEL` and `DELETED_TEXT` in
+  `src/lib/format.ts`.)
 - [ ] The old name "DM Notes" is still used in the `CLAUDE.md` title and in the drag type
   `application/x-dm-notes-paths` (`VaultImportDialog.tsx`).
 - [ ] `CampaignPage`'s `handleDelete` calls `autosave.cancel()` without `await`. `NoteEditor` and `MapPage` await it.

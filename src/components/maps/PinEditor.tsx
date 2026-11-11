@@ -3,6 +3,7 @@ import { deletePin, updatePin } from '../../db/pins';
 import { isLinkRef, type LinkRef, type Pin, type TemplateType } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
 import { useAutosave } from '../../hooks/useAutosave';
+import { DELETED_LABEL } from '../../lib/format';
 import type { LinkOption } from '../../lib/linkOptions';
 import type { TitleLookup } from '../../lib/noteSummary';
 import { isWebUrl } from '../../lib/webUrl';
@@ -13,7 +14,7 @@ import { TargetSearch } from './TargetSearch';
 export function pinLabel(pin: Pin, titleOf: TitleLookup): string {
   if (pin.label) return pin.label;
   if (!isLinkRef(pin.target)) return pin.target.url;
-  return titleOf(pin.target) ?? `Missing ${pin.target.kind}`;
+  return titleOf(pin.target) ?? DELETED_LABEL[pin.target.kind];
 }
 
 /** True if the pin points at a note or map that no longer exists, or at a link that isn't a web page. */
@@ -74,7 +75,7 @@ export function PinEditor({
   }
 
   const targetText = isLinkRef(pin.target)
-    ? (titleOf(pin.target) ?? `Missing ${pin.target.kind} (deleted)`)
+    ? (titleOf(pin.target) ?? DELETED_LABEL[pin.target.kind])
     : pin.target.url;
   const targetKind = isLinkRef(pin.target) ? (pin.target.kind === 'map' ? 'Map' : 'Note') : 'Web link';
 

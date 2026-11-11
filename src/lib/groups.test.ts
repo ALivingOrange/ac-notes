@@ -53,7 +53,7 @@ describe('grouped views', () => {
     expect(summarize('location')).toEqual([
       ['Waterdeep', ['Harpers', 'Volo', 'Yawning Portal']],
       ['Yawning Portal', ['Durnan', 'Sword']],
-      ['(This note was deleted)', ['Ghost']],
+      ['Deleted note', ['Ghost']],
       ['No location', ['Waterdeep']],
     ]);
     const [first] = groupNotes(notes, notesById, 'location');
@@ -63,7 +63,7 @@ describe('grouped views', () => {
   it('groups NPCs by faction', () => {
     expect(summarize('faction')).toEqual([
       ['Harpers', ['Volo']],
-      ['(This note was deleted)', ['Ghost']],
+      ['Deleted note', ['Ghost']],
       ['No faction', ['Durnan']],
     ]);
   });
@@ -78,6 +78,6 @@ describe('grouped views', () => {
     const renamed = { ...waterdeep, title: 'Deepwater' };
     const renamedById = new Map(notesById).set('waterdeep', renamed);
     const headings = groupNotes(notes, renamedById, 'location').map((group) => group.heading);
-    expect(headings).toEqual(['Deepwater', 'Yawning Portal', '(This note was deleted)', 'No location']);
+    expect(headings).toEqual(['Deepwater', 'Yawning Portal', 'Deleted note', 'No location']);
   });
 });

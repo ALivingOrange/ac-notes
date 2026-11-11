@@ -3,6 +3,7 @@ import { createStubForLink } from '../../db/notes';
 import { isLinkRef, TEMPLATE_LABELS, TEMPLATES, type FieldDef, type Note } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
 import type { NoteLookup } from '../../hooks/useCampaignData';
+import { DELETED_LABEL } from '../../lib/format';
 import { noteHref, openMap, openNote } from '../../lib/routes';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { MapThumbnail } from '../maps/MapThumbnail';
@@ -44,7 +45,7 @@ export function LocationPanel({ location, lookup, currentMapId }: LocationPanelP
     const title = lookup.titleOf(value);
     let shown: ReactNode;
     if (title === undefined) {
-      shown = <span className="link-chip link-chip-broken">Missing {value.kind}</span>;
+      shown = <span className="link-chip link-chip-broken">{DELETED_LABEL[value.kind]}</span>;
     } else if (value.kind === 'map') {
       shown = <MapThumbnail mapId={value.id} title={title} />;
     } else {

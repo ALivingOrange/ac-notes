@@ -13,7 +13,7 @@ import { preloadMapImage, useMapImage } from '../../hooks/useMapImage';
 import { usePanelOpen } from '../../hooks/usePreference';
 import { locationOfMap } from '../../lib/automation';
 import type { Drawing } from '../../lib/drawing';
-import { brokenLinksWarning } from '../../lib/format';
+import { brokenLinksWarning, DELETED_LABEL } from '../../lib/format';
 import { isWebUrl } from '../../lib/webUrl';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../../lib/routes';
@@ -287,7 +287,7 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
                       {other.title || 'Untitled'}
                     </option>
                   ))}
-                {primaryParentMissing && <option value={map.primaryParentMapId}>Missing map (deleted)</option>}
+                {primaryParentMissing && <option value={map.primaryParentMapId}>{DELETED_LABEL.map}</option>}
               </select>
               <p className="field-hint">Automatic uses the first map (by title) with a pin to this one.</p>
             </div>
