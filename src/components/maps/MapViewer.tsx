@@ -18,7 +18,6 @@ import { preloadMapImage, useMapImage, type LoadedImage } from '../../hooks/useM
 import { useSettings } from '../../hooks/useSettings';
 import { isTyping } from '../../lib/isTyping';
 import { linkDragKind, readLinkDragData } from '../../lib/linkDrag';
-import { isPointerOver } from '../../lib/pointer';
 import type { LinkOption } from '../../lib/linkOptions';
 import {
   clearMapTransition,
@@ -66,6 +65,15 @@ const ZOOM_IN_RANGE_PX = 200;
 
 /** How long the "Pin moved · Undo" toast stays. */
 const UNDO_TOAST_MS = 7000;
+
+/** The animations of a map coming on screen (styles/maps.css) whose end ends `entering`; pins have their own. */
+const ENTERING_ANIMATIONS = new Set(['map-enter-in', 'map-enter-out', 'map-enter-bubble', 'map-reveal', 'map-unblur']);
+
+/**
+ * Longer than any map or bubble animation (360ms at most). If one hasn't reported its end by then, it isn't
+ * going to (it never ran, or its element went away), so it is treated as over.
+ */
+const ANIMATION_FALLBACK_MS = 1000;
 
 /** Ctrl+Z (Cmd+Z on a Mac), fixed like the other map keys. */
 function isUndoKey(event: KeyboardEvent): boolean {
@@ -174,6 +182,7 @@ export function MapViewer({
   /** The transform a closing bubble shrinks from: see MapPinBubble's `closeFrom`. */
   const [bubbleCloseFrom, setBubbleCloseFrom] = useState<string>();
   const bubbleTimerRef = useRef<number | undefined>(undefined);
+  const finishBubbleStageRef = useRef<(bubble: Element | null) => void>(() => {});
   /** Pin moves and deletes that can be undone, newest last. Forgotten when the map is left. */
   const [undoStack, setUndoStack] = useState<PinUndo[]>([]);
   /** The newest of them, offered in a toast for a few seconds. */
@@ -186,6 +195,7 @@ export function MapViewer({
   const ghost =
     entering?.from.kind === 'map' && entering.mapView?.mapId === entering.from.id ? entering.mapView : undefined;
   const ghostImage = useMapImage(ghost?.mapId);
+  const finishEnteringRef = useRef<() => void>(() => {});
   /** Back from a note opened from a pin here: the view the map had when the note opened. */
   const [restoredView] = useState(() => {
     const transition = peekMapTransition({ kind: 'map', id: map.id });
@@ -454,12 +464,24 @@ export function MapViewer({
     setBubbleStage('landing');
   }
 
-  /** After swelling, the bubble shrinks back into its pin, unless the mouse is on it; then it stays open. */
+  /** The bubble's swell or shrink ended (only those: not its opening, or the settle after a swell). */
   function handleBubbleAnimationEnd(event: AnimationEvent<HTMLElement>) {
+    const done =
+      (bubbleStage === 'landing' && event.animationName === 'map-pin-bubble-swell') ||
+      (bubbleStage === 'closing' && event.animationName === 'map-pin-bubble-close');
+    if (done) finishBubbleStage(event.currentTarget);
+  }
+
+  /**
+   * After swelling, the bubble shrinks back into its pin, unless the mouse is on it; then it stays open.
+   * After shrinking, it closes. `bubble` is null when it isn't on screen (e.g. the fallback timer found none).
+   */
+  function finishBubbleStage(bubble: Element | null) {
     if (bubbleStage === 'landing') {
-      const pinElement = event.currentTarget.closest('.map-pin');
-      if (pinElement && isPointerOver(pinElement)) setBubbleStage('staying');
-      else shrinkBubble(event.currentTarget);
+      // The page changed under a mouse that may not have moved: `:hover` is already up to date in Chrome,
+      // Firefox, and WebKit (checked with Playwright).
+      if (bubble?.closest('.map-pin')?.matches(':hover')) setBubbleStage('staying');
+      else shrinkBubble(bubble);
     } else if (bubbleStage === 'closing') {
       closeBubble();
     }
@@ -584,6 +606,33 @@ export function MapViewer({
     reveal = bubbleRevealStyle(viewport, layerOrigin);
   }
 
+  /** The zoom or unblur into this map is over: the old map goes, and a map zoomed out of lands as its pin's bubble. */
+  function finishEntering() {
+    if (closingPin) landBubble(closingPin.id);
+    setEntering(undefined);
+  }
+
+  // The fallback timers below call the latest version of these.
+  useEffect(() => {
+    finishEnteringRef.current = finishEntering;
+    finishBubbleStageRef.current = finishBubbleStage;
+  });
+  // An animation that never reports its end (it didn't run, or its element went away) mustn't leave the old map on
+  // screen or the bubble half-closed: finish anyway once it surely should have ended.
+  const isReady = Boolean(ready);
+  useEffect(() => {
+    if (!isReady || !entering) return;
+    const timer = window.setTimeout(() => finishEnteringRef.current(), ANIMATION_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [isReady, entering]);
+  useEffect(() => {
+    if (bubbleStage !== 'landing' && bubbleStage !== 'closing') return;
+    const timer = window.setTimeout(() => {
+      finishBubbleStageRef.current(rootRef.current?.querySelector('.map-pin-open .map-pin-bubble') ?? null);
+    }, ANIMATION_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [bubbleStage, bubblePinId]);
+
   /** A point in this viewport, in the ghost's (the old map's viewport, which may have been elsewhere on screen). */
   function toGhost(point: Point): Point {
     if (!ghost || !viewportAt) return point;
@@ -625,9 +674,7 @@ export function MapViewer({
             className={reveal ? 'map-frame map-revealing' : 'map-frame'}
             style={reveal}
             onAnimationEnd={(event) => {
-              if ((event.target as Element).closest('.map-pin')) return; // a pin's own animation, not the zoom
-              if (closingPin) landBubble(closingPin.id);
-              setEntering(undefined);
+              if (ENTERING_ANIMATIONS.has(event.animationName)) finishEntering();
             }}
           >
             <div className={layerClass} style={layerStyle}>
