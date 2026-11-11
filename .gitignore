@@ -28,3 +28,6 @@ personal-campaign/
 
 # Campaign backups written by the importer or downloaded while testing
 /*.zip
+
+# Claude Code agent worktrees
+.claude/worktrees/

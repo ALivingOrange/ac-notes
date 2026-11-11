@@ -377,6 +377,24 @@ flowchart LR
 Both hosts deploy from `main` through their GitHub integrations, so CI needs no deploy secrets. Render waits for the
 CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.yaml`).
 
+## Shrinking big map images
+
+`NewMapDialog` checks each chosen image with `shrinkImage` (`src/lib/imageShrink.ts`). The rules are fixed numbers at
+the top of that file and unit-tested; the canvas part was checked by hand in Chromium, Firefox, and WebKit.
+
+- **Big** means a longest side over `SHRINK_MAX_SIDE_PX` (4096) or a file over `SHRINK_MIN_BYTES` (2 MB). SVG (drawn
+  maps among them), GIF, and APNG are never shrunk: SVG is already small and sharp, and the others would lose their
+  animation.
+- **Size.** The longest side becomes 4096 and the other is rounded to a whole pixel, so a pin (a percentage) moves by
+  under half a pixel. An image that is big only in bytes keeps its size and is re-encoded.
+- **Format.** Decoded with `createImageBitmap`, drawn on an `OffscreenCanvas` (or a `<canvas>`) with high-quality
+  smoothing, and encoded as WebP at quality 0.85. A browser that can't encode WebP returns a PNG instead, so the
+  result's type is checked and the image is encoded again as PNG if any pixel is transparent, else JPEG. All three
+  are picture types for `createImageUrl` and the backup format.
+- **Offer.** Shown only if the copy is at most 90% of the original's bytes; otherwise the dialog says the image is
+  kept. "Create map" waits for the check. An image that can't be decoded or encoded just gets no offer.
+- Only a new map's image is changed, at creation; stored images never are.
+
 ## Limits
 
 - Last backup wins; there is no merging of edits made in two browsers.
