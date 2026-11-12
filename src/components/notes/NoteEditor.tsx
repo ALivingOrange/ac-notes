@@ -217,13 +217,13 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
         {draft.template === 'session' && (
           <button
             type="button"
-            className={sessionActive ? 'small-button session-button session-button-active' : 'small-button session-button'}
+            className={
+              sessionActive ? 'small-button session-button session-button-active' : 'small-button session-button'
+            }
             aria-pressed={sessionActive}
             data-tour="session"
             title={
-              sessionActive
-                ? 'Stop linking new notes to this session'
-                : 'New notes will link to the active session.'
+              sessionActive ? 'Stop linking new notes to this session' : 'New notes will link to the active session.'
             }
             onClick={() => action.run(toggleSession)}
           >
@@ -300,11 +300,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
       </section>
 
       <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
-      <ReplacePinsDialog
-        request={replacePins}
-        onReplace={replacePinsWithMap}
-        onClose={() => setReplacePins(null)}
-      />
+      <ReplacePinsDialog request={replacePins} onReplace={replacePinsWithMap} onClose={() => setReplacePins(null)} />
     </article>
   );
 }

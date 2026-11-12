@@ -97,7 +97,10 @@ describe('searchPalette: names and fields', () => {
       { item: notes[4], matchedName: 'Open Lord of Waterdeep', matchedBy: 'field', matchedField: 'Status', score: 800 },
     ]);
     // "Durnan" has a scattered-letter title match (score 200); still beats any field.
-    const withExactField = searchPalette([...notes, note('g', 'Thing', { fields: [{ label: 'Status', text: 'drn' }] })], 'drn');
+    const withExactField = searchPalette(
+      [...notes, note('g', 'Thing', { fields: [{ label: 'Status', text: 'drn' }] })],
+      'drn',
+    );
     expect(withExactField.map((result) => result.item.id)).toEqual(['b', 'g']);
   });
 
@@ -115,7 +118,12 @@ describe('searchPalette: names and fields', () => {
 
 describe('searchPalette: maps', () => {
   it('finds maps by title, ranked with notes, a note first when the titles are equal', () => {
-    const all = [map('m1', 'Waterdeep'), note('n1', 'Waterdeep'), map('m2', 'Sword Coast'), note('n2', 'Waterdeep Guard')];
+    const all = [
+      map('m1', 'Waterdeep'),
+      note('n1', 'Waterdeep'),
+      map('m2', 'Sword Coast'),
+      note('n2', 'Waterdeep Guard'),
+    ];
     expect(searchPalette(all, 'waterdeep').map((r) => [r.item.kind, r.item.id])).toEqual([
       ['note', 'n1'],
       ['map', 'm1'],
@@ -215,7 +223,9 @@ describe('body search', () => {
   });
 
   it('keeps the result limit across all groups', () => {
-    const many = Array.from({ length: 50 }, (_, i) => note(String(i).padStart(2, '0'), `Note ${i}`, { body: 'goblin' }));
+    const many = Array.from({ length: 50 }, (_, i) =>
+      note(String(i).padStart(2, '0'), `Note ${i}`, { body: 'goblin' }),
+    );
     expect(searchPalette(many, 'goblin', 30)).toHaveLength(30);
   });
 });

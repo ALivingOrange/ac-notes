@@ -70,7 +70,16 @@ const MODIFIER_CODES = new Set([
 ]);
 
 /** Keys used to move around the page, so they can't be shortcuts without Ctrl or Alt. */
-const NAVIGATION_CODES = new Set(['Tab', 'Enter', 'NumpadEnter', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const NAVIGATION_CODES = new Set([
+  'Tab',
+  'Enter',
+  'NumpadEnter',
+  'Space',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
 
 /** The binding a key press makes, or undefined while only modifiers are held. */
 export function bindingFromEvent(event: KeyEventLike): KeyBinding | undefined {

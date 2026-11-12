@@ -52,7 +52,7 @@ describe('linkIndex repository', () => {
     expect(await getAllLinks()).toEqual([]);
   });
 
-  it('only indexes link fields that belong to the note\'s current template', () => {
+  it("only indexes link fields that belong to the note's current template", () => {
     const note: Note = {
       id: 'volo',
       campaignId: 'c',

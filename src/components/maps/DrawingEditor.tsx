@@ -57,7 +57,13 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     hint: 'Click a shape to select it and drag to move it, delete removes it. Double-click a label to change it.',
   },
   { id: 'rect', label: 'Rectangle', code: 'KeyR', key: 'R', hint: 'Drag to draw. Should be simple' },
-  { id: 'area', label: 'Area', code: 'KeyA', key: 'A', hint: 'Drag to encircle an area to fill in. It’s lovely when you get used to it, I promise.' },
+  {
+    id: 'area',
+    label: 'Area',
+    code: 'KeyA',
+    key: 'A',
+    hint: 'Drag to encircle an area to fill in. It’s lovely when you get used to it, I promise.',
+  },
   {
     id: 'line',
     label: 'Line',
@@ -65,7 +71,13 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     key: 'L',
     hint: 'Drag to draw a road, river, or wall. Hold Shift for a straight line.',
   },
-  { id: 'label', label: 'Label', code: 'KeyT', key: 'T', hint: 'Click a spot, type the words, hit enter, and bask in the glory of words.' },
+  {
+    id: 'label',
+    label: 'Label',
+    code: 'KeyT',
+    key: 'T',
+    hint: 'Click a spot, type the words, hit enter, and bask in the glory of words.',
+  },
 ];
 
 /** The style each kind of shape is drawn in next. */
@@ -119,7 +131,12 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
   const svgRef = useRef<SVGSVGElement>(null);
   const [history, setHistory] = useState<History>({ past: [], present: initial, future: [] });
   const [tool, setTool] = useState<Tool>('rect');
-  const [styles, setStyles] = useState<CurrentStyles>({ rect: 'building', area: 'forest', line: 'road', label: 'medium' });
+  const [styles, setStyles] = useState<CurrentStyles>({
+    rect: 'building',
+    area: 'forest',
+    line: 'road',
+    label: 'medium',
+  });
   const [selected, setSelected] = useState<number>();
   const [gesture, setGesture] = useState<Gesture>();
   const [labelEdit, setLabelEditState] = useState<LabelEdit>();
@@ -373,7 +390,8 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
         <div className="drawing-styles" role="group" aria-label="Style">
           {styleKind ? (
             STYLE_OPTIONS[styleKind].map((option, index) => {
-              const active = (selectedShape?.kind === styleKind ? selectedShape.style : styles[styleKind]) === option.id;
+              const active =
+                (selectedShape?.kind === styleKind ? selectedShape.style : styles[styleKind]) === option.id;
               return (
                 <button
                   key={option.id}
@@ -423,10 +441,20 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
             </label>
           )}
           <label>
-            <input type="checkbox" checked={drawing.grid} onChange={() => commit({ ...drawing, grid: !drawing.grid })} />{' '}
+            <input
+              type="checkbox"
+              checked={drawing.grid}
+              onChange={() => commit({ ...drawing, grid: !drawing.grid })}
+            />{' '}
             Grid
           </label>
-          <button type="button" className="small-button" disabled={history.past.length === 0} onClick={undo} title="Ctrl+Z">
+          <button
+            type="button"
+            className="small-button"
+            disabled={history.past.length === 0}
+            onClick={undo}
+            title="Ctrl+Z"
+          >
             Undo
           </button>
           <button
@@ -493,7 +521,10 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
             <input
               key={labelEdit.index ?? `${labelEdit.x},${labelEdit.y}`}
               className="drawing-label-input"
-              style={{ left: `${(labelEdit.x / drawing.width) * 100}%`, top: `${(labelEdit.y / drawing.height) * 100}%` }}
+              style={{
+                left: `${(labelEdit.x / drawing.width) * 100}%`,
+                top: `${(labelEdit.y / drawing.height) * 100}%`,
+              }}
               aria-label="Label text"
               placeholder="Label"
               autoFocus

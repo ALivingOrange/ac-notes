@@ -2,13 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { TEMPLATE_LABELS, type CampaignMap, type Note } from '../../db/schema';
 import { bodyToPlainText, fieldTexts, noteSummary, type TitleLookup } from '../../lib/noteSummary';
 import { openMap, openNote } from '../../lib/routes';
-import {
-  EMPTY_SEARCH_TEXT,
-  searchPalette,
-  toSearchText,
-  type PaletteSearchable,
-  type Snippet,
-} from '../../lib/search';
+import { EMPTY_SEARCH_TEXT, searchPalette, toSearchText, type PaletteSearchable, type Snippet } from '../../lib/search';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from '../common/SuggestionList';
 
 const MAX_RESULTS = 30;
@@ -80,28 +74,24 @@ export function CommandPalette({
   // and not on every autosave while the palette is closed.
   const items = useMemo<PaletteItem[]>(() => {
     if (!open) return [];
-    const noteItems = notes.map(
-      (note): PaletteItem => ({
-        kind: 'note',
-        id: note.id,
-        title: note.title,
-        aliases: note.aliases,
-        fields: fieldTexts(note, titleOf),
-        body: toSearchText(bodyToPlainText(note.body, titleOf)),
-        record: { kind: 'note', note },
-      }),
-    );
-    const mapItems = maps.map(
-      (map): PaletteItem => ({
-        kind: 'map',
-        id: map.id,
-        title: map.title,
-        aliases: [],
-        fields: [],
-        body: EMPTY_SEARCH_TEXT,
-        record: { kind: 'map', map },
-      }),
-    );
+    const noteItems = notes.map((note): PaletteItem => ({
+      kind: 'note',
+      id: note.id,
+      title: note.title,
+      aliases: note.aliases,
+      fields: fieldTexts(note, titleOf),
+      body: toSearchText(bodyToPlainText(note.body, titleOf)),
+      record: { kind: 'note', note },
+    }));
+    const mapItems = maps.map((map): PaletteItem => ({
+      kind: 'map',
+      id: map.id,
+      title: map.title,
+      aliases: [],
+      fields: [],
+      body: EMPTY_SEARCH_TEXT,
+      record: { kind: 'map', map },
+    }));
     return [...noteItems, ...mapItems];
   }, [open, notes, maps, titleOf]);
 

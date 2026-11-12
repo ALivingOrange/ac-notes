@@ -118,7 +118,11 @@ function groupByField(
  *   location field (see LOCATION_FIELD_KEYS).
  * - faction: NPCs, under their faction.
  */
-export function groupNotes(notes: readonly Note[], notesById: ReadonlyMap<string, Note>, groupBy: GroupBy): NoteGroup[] {
+export function groupNotes(
+  notes: readonly Note[],
+  notesById: ReadonlyMap<string, Note>,
+  groupBy: GroupBy,
+): NoteGroup[] {
   switch (groupBy) {
     case 'none':
       return [{ key: 'all', heading: 'Notes', notes: [...notes] }];

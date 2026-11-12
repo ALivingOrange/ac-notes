@@ -19,7 +19,14 @@ function note(overrides: Partial<Note>): Note {
 
 const city = note({ id: 'city', title: 'Waterdeep', template: 'location' });
 const notesById = new Map([[city.id, city]]);
-const cityMap: CampaignMap = { id: 'map', campaignId: 'c', title: 'Sword Coast', imageBlobId: 'img', createdAt: 1, updatedAt: 1 };
+const cityMap: CampaignMap = {
+  id: 'map',
+  campaignId: 'c',
+  title: 'Sword Coast',
+  imageBlobId: 'img',
+  createdAt: 1,
+  updatedAt: 1,
+};
 const titleOf = makeTitleLookup(notesById, new Map([[cityMap.id, cityMap]]));
 
 describe('note summaries', () => {

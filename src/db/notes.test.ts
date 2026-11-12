@@ -131,7 +131,12 @@ describe('notes repository', () => {
 
   it('a broken link whose name now exists (as an alias) links to that note instead of a new stub', async () => {
     const campaign = await createCampaign('Waterdeep');
-    const diary = await createNote({ campaignId: campaign.id, title: 'Session 1', template: 'session', body: '[[Volo]]' });
+    const diary = await createNote({
+      campaignId: campaign.id,
+      title: 'Session 1',
+      template: 'session',
+      body: '[[Volo]]',
+    });
     const volo = await createNote({
       campaignId: campaign.id,
       title: 'Volothamp Geddarm',
@@ -204,7 +209,11 @@ describe('notes repository', () => {
       const linked = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });
       await createNote({ campaignId: campaign.id, title: 'Source', template: 'blank', body: `[[id:${linked.id}]]` });
       const pinned = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });
-      const map = await createMap({ campaignId: campaign.id, title: 'City', image: new Blob(['x'], { type: 'image/png' }) });
+      const map = await createMap({
+        campaignId: campaign.id,
+        title: 'City',
+        image: new Blob(['x'], { type: 'image/png' }),
+      });
       await createPin({ mapId: map.id, x: 10, y: 10, target: { kind: 'note', id: pinned.id } });
 
       expect(await deleteNoteIfEmpty(linked.id)).toBe(false);
@@ -241,10 +250,30 @@ describe('notes repository', () => {
       });
       const here = { kind: 'note', id: city.id };
 
-      const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc', pinnedOnMapId: cityMap.id });
-      const tavern = await createNote({ campaignId: campaign.id, title: 'Tavern', template: 'location', pinnedOnMapId: cityMap.id });
-      const stub = await createNote({ campaignId: campaign.id, title: 'Stub', template: 'blank', pinnedOnMapId: cityMap.id });
-      const lost = await createNote({ campaignId: campaign.id, title: 'Rat', template: 'npc', pinnedOnMapId: sewers.id });
+      const durnan = await createNote({
+        campaignId: campaign.id,
+        title: 'Durnan',
+        template: 'npc',
+        pinnedOnMapId: cityMap.id,
+      });
+      const tavern = await createNote({
+        campaignId: campaign.id,
+        title: 'Tavern',
+        template: 'location',
+        pinnedOnMapId: cityMap.id,
+      });
+      const stub = await createNote({
+        campaignId: campaign.id,
+        title: 'Stub',
+        template: 'blank',
+        pinnedOnMapId: cityMap.id,
+      });
+      const lost = await createNote({
+        campaignId: campaign.id,
+        title: 'Rat',
+        template: 'npc',
+        pinnedOnMapId: sewers.id,
+      });
       const chosen = await createNote({
         campaignId: campaign.id,
         title: 'Volo',
@@ -270,8 +299,18 @@ describe('notes repository', () => {
       const before = await createNote({ campaignId: campaign.id, title: 'Before', template: 'npc' });
       await setActiveSession(campaign.id, session.id);
 
-      const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc', body: 'Runs the inn.' });
-      const source = await createNote({ campaignId: campaign.id, title: 'Rumors', template: 'blank', body: '[[Xanathar]]' });
+      const durnan = await createNote({
+        campaignId: campaign.id,
+        title: 'Durnan',
+        template: 'npc',
+        body: 'Runs the inn.',
+      });
+      const source = await createNote({
+        campaignId: campaign.id,
+        title: 'Rumors',
+        template: 'blank',
+        body: '[[Xanathar]]',
+      });
       const stubRef = await createStubForLink(source.id, 'Xanathar');
       const stub = (await getNote(stubRef.id))!;
 

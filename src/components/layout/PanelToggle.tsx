@@ -17,7 +17,13 @@ interface PanelHideButtonProps {
 /** The button in a side panel that hides it. */
 export function PanelHideButton({ side, label, onHide }: PanelHideButtonProps) {
   return (
-    <button type="button" className="panel-hide-button" title={`Hide ${label}`} aria-label={`Hide ${label}`} onClick={onHide}>
+    <button
+      type="button"
+      className="panel-hide-button"
+      title={`Hide ${label}`}
+      aria-label={`Hide ${label}`}
+      onClick={onHide}
+    >
       {HIDE_ARROWS[side]}
     </button>
   );

@@ -9,6 +9,7 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - PWA via vite-plugin-pwa (works fully offline after first load)
 - Vitest for unit tests; component tests (`src/components/**/*.test.tsx`) use React Testing Library + jsdom
   (`// @vitest-environment jsdom` per file, helpers in `src/test/renderApp.tsx`)
+- Prettier + ESLint (typescript-eslint, react-hooks), configured at the root for the app and `server/` alike
 - Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres. Access is by account
   (username, email, password).
 - Network calls only on explicit Back up/Restore (the Online backup section of `#/campaign`); the app works fully
@@ -417,7 +418,8 @@ already stored is covered too.
 
 ## Working rules for Claude
 - Work in small, reviewable steps; stop at the end of each phase and summarize what changed.
-- Run `npm run typecheck` and `npm test` (and the same in `server/` when it changed) before saying a step is done.
+- Run `npm run typecheck`, `npm test`, and `npm run lint` (and typecheck and test in `server/` when it changed) before
+  saying a step is done. `npm run format` fixes formatting.
 - Don't add dependencies beyond the stack without asking.
 - Keep data access in `src/db/` behind functions (repository layer) so sync/auth could be added later.
 - Prefer boring, readable code over clever code; this will be graded and presented.

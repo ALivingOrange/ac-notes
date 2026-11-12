@@ -34,7 +34,10 @@ export const INTRO_STEPS: TutorialStep[] = [
     target: 'search',
     title: 'Search',
     text: (shortcuts) =>
-      withKeys('Find any note by its title, an alias, or a field. Press Enter on a new name to create it.', shortcuts.search),
+      withKeys(
+        'Find any note by its title, an alias, or a field. Press Enter on a new name to create it.',
+        shortcuts.search,
+      ),
   },
   {
     id: 'newMap',
@@ -103,7 +106,8 @@ export const TIPS: TutorialStep[] = [
     id: 'needsTemplate',
     target: 'needsTemplate',
     title: 'Needs a template',
-    text: () => 'You’ll never guess what this group is for (notes without a template, it’s for notes that don’t have a template yet).',
+    text: () =>
+      'You’ll never guess what this group is for (notes without a template, it’s for notes that don’t have a template yet).',
   },
   {
     id: 'groupBy',
@@ -247,8 +251,8 @@ export function calloutLayout(
   const slant = CARD_DISTANCE * CARD_SLANT;
   let headX = cx;
   let headY = cy;
-  let tailX = cx;
-  let tailY = cy;
+  let tailX: number;
+  let tailY: number;
   let cardLeft: number;
   let cardTop: number;
   if (side === 'right' || side === 'left') {
@@ -300,7 +304,7 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 
 /** Radians to degrees, between -180 and 180. */
 function degrees(radians: number): number {
-  const turned = (((radians * 180) / Math.PI) % 360 + 540) % 360 - 180;
+  const turned = (((((radians * 180) / Math.PI) % 360) + 540) % 360) - 180;
   return turned === -180 ? 180 : turned;
 }
 

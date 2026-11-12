@@ -37,7 +37,10 @@ function renderImage(src: string, alt: string): string {
 md.renderer.rules.image = (tokens, index, options, env, renderer) => {
   const token = tokens[index];
   if (!token) return '';
-  return renderImage(String(token.attrGet('src') ?? ''), renderer.renderInlineAsText(token.children ?? [], options, env));
+  return renderImage(
+    String(token.attrGet('src') ?? ''),
+    renderer.renderInlineAsText(token.children ?? [], options, env),
+  );
 };
 
 function wikilinkRule(state: StateInline, silent: boolean): boolean {
@@ -85,8 +88,7 @@ function renderWikilink(link: WikilinkSegment, env: RenderEnv): string {
   const text = link.display ?? (note.title || 'Untitled');
   // data-note-id lets the hover preview find the linked note.
   return (
-    `<a class="wikilink" href="${escape(noteHref(note.id))}" data-note-id="${escape(note.id)}">` +
-    `${escape(text)}</a>`
+    `<a class="wikilink" href="${escape(noteHref(note.id))}" data-note-id="${escape(note.id)}">` + `${escape(text)}</a>`
   );
 }
 

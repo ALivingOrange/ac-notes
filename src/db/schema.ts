@@ -19,10 +19,7 @@ export interface LinkRef {
 export function isLinkRef(value: unknown): value is LinkRef {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Partial<LinkRef>;
-  return (
-    (candidate.kind === 'note' || candidate.kind === 'map') &&
-    typeof candidate.id === 'string'
-  );
+  return (candidate.kind === 'note' || candidate.kind === 'map') && typeof candidate.id === 'string';
 }
 
 // ---------------------------------------------------------------------------

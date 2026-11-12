@@ -238,7 +238,8 @@ class FakeServer {
     if (path === '/api/password-resets/complete') return this.completeReset(form);
 
     const token = authorization?.replace('Bearer ', '') ?? '';
-    if (!this.sessions.has(token) || !this.account) return json({ error: 'You’ve been logged out. Log in again.' }, 401);
+    if (!this.sessions.has(token) || !this.account)
+      return json({ error: 'You’ve been logged out. Log in again.' }, 401);
 
     if (path === '/api/sessions/current') {
       this.sessions.delete(token);
@@ -253,7 +254,8 @@ class FakeServer {
       return empty();
     }
     if (path === '/api/accounts/me/password') {
-      if (form.currentLoginSecret !== this.account.loginSecret) return json({ error: 'That password isn’t right.' }, 403);
+      if (form.currentLoginSecret !== this.account.loginSecret)
+        return json({ error: 'That password isn’t right.' }, 403);
       this.setPassword(form);
       this.account.wrappedDataKey = form.wrappedDataKey ?? null;
       this.sessions = new Set([token]);
@@ -286,7 +288,11 @@ class FakeServer {
         this.account.oldRecoveryProof = null;
         this.account.oldRecoveryWrappedDataKey = null;
         this.account.oldBackupsDeleteAt = null;
-      } else if (form.recoveryProof === this.account.recoveryProof && this.account.backupsDeleteAt && form.wrappedDataKey) {
+      } else if (
+        form.recoveryProof === this.account.recoveryProof &&
+        this.account.backupsDeleteAt &&
+        form.wrappedDataKey
+      ) {
         this.account.wrappedDataKey = form.wrappedDataKey;
         this.account.backupsDeleteAt = null;
       } else {
@@ -303,20 +309,22 @@ class FakeServer {
     }
     if (path === '/api/accounts/me/verification') return empty();
     if (path === '/api/campaigns') {
-      return json(
-        [...this.campaigns].map(([id, { name, keyGeneration }]) => this.summary(id, name, keyGeneration)),
-      );
+      return json([...this.campaigns].map(([id, { name, keyGeneration }]) => this.summary(id, name, keyGeneration)));
     }
     const campaignId = path.replace('/api/campaigns/', '');
     const stored = this.campaigns.get(campaignId);
     const locked = stored ? this.lockedUntil(stored.keyGeneration) : this.account.backupsDeleteAt;
     if ((method === 'PUT' || method === 'DELETE') && locked) {
-      return json({ error: `This campaign’s online backup is locked until ${locked.slice(0, 10)}, then deleted.` }, 423);
+      return json(
+        { error: `This campaign’s online backup is locked until ${locked.slice(0, 10)}, then deleted.` },
+        423,
+      );
     }
     if (method === 'PUT') {
       const sent = new URLSearchParams(query).get('keyGeneration');
       const { keyGeneration } = this.account;
-      if (sent !== null && Number(sent) !== keyGeneration) return json({ error: 'Your encryption key has changed.' }, 409);
+      if (sent !== null && Number(sent) !== keyGeneration)
+        return json({ error: 'Your encryption key has changed.' }, 409);
       const zip = init.body as Uint8Array<ArrayBuffer>;
       const name = backupFromZip(zip).campaign.name;
       this.campaigns.set(campaignId, { zip, name, keyGeneration });
@@ -370,7 +378,8 @@ class FakeServer {
         this.account.oldWrappedDataKey = null;
       }
     } else {
-      if (this.account.recoveryProof !== form.recoveryProof) return json({ error: 'That recovery code isn’t right.' }, 403);
+      if (this.account.recoveryProof !== form.recoveryProof)
+        return json({ error: 'That recovery code isn’t right.' }, 403);
       this.account.wrappedDataKey = form.wrappedDataKey;
       this.account.backupsDeleteAt = null;
     }
@@ -490,12 +499,17 @@ describe('what leaves the browser', () => {
         256,
       );
       const bytes = new Uint8Array(bits);
-      return [Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''), btoa(String.fromCharCode(...bytes))];
+      return [
+        Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''),
+        btoa(String.fromCharCode(...bytes)),
+      ];
     }
 
     const recoveryCode = encoder.encode(normalizeRecoveryCode(codes[1] ?? '') ?? '');
     const salt = Uint8Array.from(atob(kdfSalt), (char) => char.charCodeAt(0));
-    const passwordKey = await crypto.subtle.importKey('raw', encoder.encode(NEW_PASSWORD), 'PBKDF2', false, ['deriveBits']);
+    const passwordKey = await crypto.subtle.importKey('raw', encoder.encode(NEW_PASSWORD), 'PBKDF2', false, [
+      'deriveBits',
+    ]);
     const stretched = await crypto.subtle.deriveBits(
       { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600_000 },
       passwordKey,
@@ -747,10 +761,12 @@ describe('forgetting the password', () => {
     await anotherBrowser();
     const before = server.account?.loginSecret;
 
-    await expect(resetPasswordWithCode(RESET_TOKEN, 'hello', NEW_PASSWORD)).rejects.toThrow('doesn’t look like a recovery code');
-    await expect(resetPasswordWithCode(RESET_TOKEN, 'ZZZZ-YYYY-XXXX-WWWW-VVVV-TTTT-SSSS-RRRR', NEW_PASSWORD)).rejects.toThrow(
-      'That recovery code isn’t right.',
+    await expect(resetPasswordWithCode(RESET_TOKEN, 'hello', NEW_PASSWORD)).rejects.toThrow(
+      'doesn’t look like a recovery code',
     );
+    await expect(
+      resetPasswordWithCode(RESET_TOKEN, 'ZZZZ-YYYY-XXXX-WWWW-VVVV-TTTT-SSSS-RRRR', NEW_PASSWORD),
+    ).rejects.toThrow('That recovery code isn’t right.');
     expect(server.account?.loginSecret).toBe(before);
     expect(loadSession()).toBeUndefined();
 
@@ -893,7 +909,9 @@ describe('a new recovery code', () => {
 
     expect(newCode).not.toBe(oldCode);
     await anotherBrowser();
-    await expect(resetPasswordWithCode(RESET_TOKEN, oldCode, NEW_PASSWORD)).rejects.toThrow('That recovery code isn’t right.');
+    await expect(resetPasswordWithCode(RESET_TOKEN, oldCode, NEW_PASSWORD)).rejects.toThrow(
+      'That recovery code isn’t right.',
+    );
     await resetPasswordWithCode(RESET_TOKEN, newCode, NEW_PASSWORD);
     expect(await listCloudCampaigns()).toMatchObject([{ name: 'Waterdeep' }]);
   });
@@ -1189,7 +1207,9 @@ describe('online backup errors', () => {
 
   it('are explained when the server can’t be reached or takes too long', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
-    await expect(listCloudCampaigns()).rejects.toThrow('Couldn’t connect. Check your internet connection and try again.');
+    await expect(listCloudCampaigns()).rejects.toThrow(
+      'Couldn’t connect. Check your internet connection and try again.',
+    );
 
     vi.stubGlobal('fetch', () => Promise.reject(new DOMException('Timed out', 'TimeoutError')));
     await expect(listCloudCampaigns()).rejects.toThrow('didn’t answer in time');
@@ -1252,7 +1272,12 @@ describe('a paid account’s two keys', () => {
   it('after a reset without the code, back up right away with a new key and code, the old backup locked', async () => {
     const { account, oldCode, newCode, waterdeep, neverwinter } = await resetPaidAccount();
 
-    expect(account).toMatchObject({ backupState: 'ready', keyGeneration: 2, oldBackupsDeleteAt: DELETE_AT, paid: true });
+    expect(account).toMatchObject({
+      backupState: 'ready',
+      keyGeneration: 2,
+      oldBackupsDeleteAt: DELETE_AT,
+      paid: true,
+    });
     expect(newCode).not.toBe('');
     expect(newCode).not.toBe(oldCode);
     expect((await deriveRecoverySecrets(newCode)).recoveryProof).toBe(server.account?.recoveryProof);
@@ -1265,8 +1290,12 @@ describe('a paid account’s two keys', () => {
     await expect(pushCampaign(waterdeep.id)).rejects.toThrow('locked until 2026-12-04');
 
     const list = await listCloudCampaigns();
-    expect(list).toContainEqual(expect.objectContaining({ id: waterdeep.id, name: UNREADABLE_NAME, keyGeneration: 1, lockedUntil: DELETE_AT }));
-    expect(list).toContainEqual(expect.objectContaining({ id: neverwinter.id, name: 'Neverwinter', keyGeneration: 2, lockedUntil: null }));
+    expect(list).toContainEqual(
+      expect.objectContaining({ id: waterdeep.id, name: UNREADABLE_NAME, keyGeneration: 1, lockedUntil: DELETE_AT }),
+    );
+    expect(list).toContainEqual(
+      expect.objectContaining({ id: neverwinter.id, name: 'Neverwinter', keyGeneration: 2, lockedUntil: null }),
+    );
     await expect(pullCampaign(waterdeep.id, accept, 1)).rejects.toThrow('Enter your old recovery code first');
     expect(await pullCampaign(neverwinter.id, accept, 2)).toMatchObject({ name: 'Neverwinter' });
   });
@@ -1302,7 +1331,9 @@ describe('a paid account’s two keys', () => {
   it('don’t take the newest code for the old backups, nor a wrong password, and change nothing', async () => {
     const { oldCode, newCode } = await resetPaidAccount();
     await expect(cancelBackupDeletion(newCode, NEW_PASSWORD)).rejects.toThrow('That’s your current recovery code.');
-    await expect(cancelBackupDeletion(oldCode, 'not the password at all')).rejects.toThrow('That password isn’t right.');
+    await expect(cancelBackupDeletion(oldCode, 'not the password at all')).rejects.toThrow(
+      'That password isn’t right.',
+    );
     expect(server.account?.oldBackupsDeleteAt).toBe(DELETE_AT);
     expect(server.requests.some((request) => request.url.endsWith('/api/accounts/me/recover'))).toBe(false);
   });

@@ -16,7 +16,7 @@ import {
 } from '../src/backupFormat.js';
 import { encryptedSampleZip, fakeEncrypt, makeBackup, sampleCampaignZip, unpack } from './helpers.js';
 
-// campaign.json, loosely typed so tests can break it in any way.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- campaign.json, loosely typed so tests can break it in any way
 type Manifest = Record<string, any>;
 
 /** The sample campaign's zip, with `change` applied to its campaign.json. */
@@ -148,7 +148,15 @@ describe('backup zip format', () => {
         files[file] = new Uint8Array(1);
         return { id: randomUUID(), type: 'image/png', file };
       });
-      const manifest = { format: BACKUP_FORMAT, version: BACKUP_VERSION, campaign, notes: [], maps: [], pins: [], images };
+      const manifest = {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        campaign,
+        notes: [],
+        maps: [],
+        pins: [],
+        images,
+      };
       return zipSync({ ...files, 'campaign.json': strToU8(JSON.stringify(manifest)) });
     };
     expect(backupFromZip(withImages(MAX_IMAGES)).images).toHaveLength(MAX_IMAGES);
@@ -171,7 +179,9 @@ describe('backup zip format', () => {
     const parse = vi.spyOn(JSON, 'parse');
     const padded = (size: number) => {
       const head = `{"format":"${BACKUP_FORMAT}","version":${BACKUP_VERSION},"x":[`;
-      return zipSync({ 'campaign.json': [strToU8(head + '{},'.repeat((size - head.length - 4) / 3) + '{}]}'), { level: 9 }] });
+      return zipSync({
+        'campaign.json': [strToU8(head + '{},'.repeat((size - head.length - 4) / 3) + '{}]}'), { level: 9 }],
+      });
     };
     const zip = padded(MAX_MANIFEST_BYTES + 3);
     expect(zip.byteLength).toBeLessThan(MAX_MANIFEST_BYTES / 100);
@@ -202,8 +212,22 @@ describe('the encryption check', () => {
   });
 
   it('knows encrypted text by its prefix and base64', () => {
-    for (const text of ['', 'x', 'Plotting treason', 'x'.repeat(1000)]) expect(isCiphertext(fakeEncrypt(text))).toBe(true);
-    for (const value of [undefined, 42, '', 'e1:', 'E1:AAAA', 'e2:AAAA', 'e1:AAA', 'e1:AA=A', 'e1:A===', 'e1:AAAA ', 'e1:AA-_', 'Volo']) {
+    for (const text of ['', 'x', 'Plotting treason', 'x'.repeat(1000)])
+      expect(isCiphertext(fakeEncrypt(text))).toBe(true);
+    for (const value of [
+      undefined,
+      42,
+      '',
+      'e1:',
+      'E1:AAAA',
+      'e2:AAAA',
+      'e1:AAA',
+      'e1:AA=A',
+      'e1:A===',
+      'e1:AAAA ',
+      'e1:AA-_',
+      'Volo',
+    ]) {
       expect(isCiphertext(value), String(value)).toBe(false);
     }
   });

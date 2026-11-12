@@ -118,7 +118,9 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   const settingUp = notice === 'confirmEmail';
   const room = account && campaignSize ? backupRoom(campaignSize, account, onlineCopyBytes()) : undefined;
   /** When this campaign's online copy is locked until, if the list says it is: it can't be replaced until then. */
-  const copyLockedUntil = locked ? null : (cloudCampaigns?.find((entry) => entry.id === campaign.id)?.lockedUntil ?? null);
+  const copyLockedUntil = locked
+    ? null
+    : (cloudCampaigns?.find((entry) => entry.id === campaign.id)?.lockedUntil ?? null);
 
   /** The size of this campaign's online copy (0 if there is none), or undefined if not known. */
   function onlineCopyBytes(list = cloudCampaigns, usage = account): number | undefined {
@@ -249,7 +251,10 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       const { cancelBackupDeletion } = await loadCloudSync();
       const usage = await cancelBackupDeletion(recoveryCode, password);
       setAccount(usage);
-      return { kind: 'info', text: 'Your online backups are safe, and won’t be deleted. Other computers will need to log in again.' };
+      return {
+        kind: 'info',
+        text: 'Your online backups are safe, and won’t be deleted. Other computers will need to log in again.',
+      };
     });
   }
 
@@ -311,15 +316,13 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   return (
     <section id={ONLINE_BACKUP_SECTION_ID} className="settings-section" aria-labelledby="online-backup-heading">
       <h2 id="online-backup-heading">Online backup</h2>
-      <p>
-        Whoa wao we have cloud sync. The web server won’t even look at your data unless you press buttons here.
-      </p>
+      <p>Whoa wao we have cloud sync. The web server won’t even look at your data unless you press buttons here.</p>
       <details className="server-sees">
         <summary>What the server can see</summary>
         <p>
-          Backups are locked with your password in this browser before they’re sent. The server never gets your
-          password or recovery code, and can’t read campaign names, note titles, aliases, text, or fields, map titles,
-          pin labels or web links, or images.
+          Backups are locked with your password in this browser before they’re sent. The server never gets your password
+          or recovery code, and can’t read campaign names, note titles, aliases, text, or fields, map titles, pin labels
+          or web links, or images.
         </p>
         <p>It can see:</p>
         <ul>
@@ -335,9 +338,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           <li>what kind of file each image is (like PNG or JPEG)</li>
         </ul>
       </details>
-      {!online && (
-        <p className="storage-warning">You’re offline. Connect to backup or restore.</p>
-      )}
+      {!online && <p className="storage-warning">You’re offline. Connect to backup or restore.</p>}
 
       {newRecoveryCode && !settingUp && (
         <RecoveryCodeNotice code={newRecoveryCode} onDone={() => setNewRecoveryCode(undefined)} />
@@ -375,9 +376,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       {oldLockedUntil && (
         <LockedBackupsPanel old deleteAt={oldLockedUntil} disabled={disabled} onCancelDeletion={cancelDeletion} />
       )}
-      {needsPassword && (
-        <UnlockPanel isNewKey={session.backupState === 'none'} disabled={disabled} onUnlock={unlock} />
-      )}
+      {needsPassword && <UnlockPanel isNewKey={session.backupState === 'none'} disabled={disabled} onUnlock={unlock} />}
 
       {notice === 'waitingForSpot' && <WaitingForSpot disabled={disabled} onCheckSpot={checkSpot} />}
       {session && !settingUp && notice !== 'waitingForSpot' && (
@@ -385,7 +384,8 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           {campaignSize && (
             <p className="field-hint">
               This campaign: about {formatBytes(campaignSize.bytes)}
-              {account && ` · Your storage: ${formatBytes(account.usedBytes)} of ${formatBytes(account.quotaBytes)} used`}
+              {account &&
+                ` · Your storage: ${formatBytes(account.usedBytes)} of ${formatBytes(account.quotaBytes)} used`}
             </p>
           )}
           {room && !room.fits && campaignSize && <p className="storage-warning">{wontFitText(campaignSize, room)}</p>}
@@ -400,7 +400,9 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
             <button
               type="button"
               className="primary-button"
-              disabled={disabled || !mayBackUp(session) || !canOpenBackups || room?.fits === false || copyLockedUntil !== null}
+              disabled={
+                disabled || !mayBackUp(session) || !canOpenBackups || room?.fits === false || copyLockedUntil !== null
+              }
               onClick={backUp}
             >
               Back up “{campaignName}” online
@@ -477,9 +479,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
             </p>
           )}
           {account?.paid && (
-            <p className="muted">
-              Paid account{account.paidUntil ? `, until ${formatDate(account.paidUntil)}` : ''}.
-            </p>
+            <p className="muted">Paid account{account.paidUntil ? `, until ${formatDate(account.paidUntil)}` : ''}.</p>
           )}
           {account?.accountDeleteAt && (
             <p className="muted">
@@ -580,8 +580,8 @@ function WaitingForSpot(props: { disabled: boolean; onCheckSpot: () => void }) {
   return (
     <div className="account-notice" role="status">
       <p>
-        <strong>Free online backup is full right now.</strong> Your account is in line, and gets a spot when one
-        opens. Until then, <strong>Export campaign</strong> on this page saves a backup file.
+        <strong>Free online backup is full right now.</strong> Your account is in line, and gets a spot when one opens.
+        Until then, <strong>Export campaign</strong> on this page saves a backup file.
       </p>
       <div className="button-row">
         <button type="button" className="primary-button" disabled={props.disabled} onClick={props.onCheckSpot}>

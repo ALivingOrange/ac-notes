@@ -106,7 +106,12 @@ describe('readConfig', () => {
       R2_BUCKET: 'ac-notes-images',
     };
     const config = readConfig({ ...valid, ...r2 });
-    expect(config.r2).toEqual({ accountId: 'acct', accessKeyId: 'AKID', secretAccessKey: 'secret', bucket: 'ac-notes-images' });
+    expect(config.r2).toEqual({
+      accountId: 'acct',
+      accessKeyId: 'AKID',
+      secretAccessKey: 'secret',
+      bucket: 'ac-notes-images',
+    });
     expect(config.limits.totalQuotaBytes).toBe(R2_TOTAL_QUOTA_BYTES);
     // Records stay in Postgres, so their cap doesn't grow with R2.
     expect(config.limits.recordsQuotaBytes).toBe(400 * MB);
@@ -131,7 +136,9 @@ describe('readConfig', () => {
     );
     expect(() => readConfig({ ...valid, FREE_SLOTS: '0' })).toThrow('FREE_SLOTS must be a positive whole number');
     expect(() => readConfig({ ...valid, FREE_SLOTS: '1.5' })).toThrow('FREE_SLOTS must be a positive whole number');
-    expect(() => readConfig({ ...valid, RECORDS_QUOTA_MB: 'none' })).toThrow('RECORDS_QUOTA_MB must be a positive number');
+    expect(() => readConfig({ ...valid, RECORDS_QUOTA_MB: 'none' })).toThrow(
+      'RECORDS_QUOTA_MB must be a positive number',
+    );
     expect(() => readConfig({ ...valid, OWNER_RECORDS_QUOTA_MB: '-5' })).toThrow(
       'OWNER_RECORDS_QUOTA_MB must be a positive number',
     );

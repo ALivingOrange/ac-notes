@@ -74,9 +74,7 @@ export function PinEditor({
     onClose();
   }
 
-  const targetText = isLinkRef(pin.target)
-    ? (titleOf(pin.target) ?? DELETED_LABEL[pin.target.kind])
-    : pin.target.url;
+  const targetText = isLinkRef(pin.target) ? (titleOf(pin.target) ?? DELETED_LABEL[pin.target.kind]) : pin.target.url;
   const targetKind = isLinkRef(pin.target) ? (pin.target.kind === 'map' ? 'Map' : 'Note') : 'Web link';
 
   return (

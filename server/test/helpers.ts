@@ -274,7 +274,13 @@ export function useTestApp() {
     if (response.status !== 201) throw new Error(`POST /api/accounts answered ${response.status}`);
     const { token } = (await response.json()) as { token: string };
     if (verified) {
-      const confirmed = await postJson('/api/email-verifications', { token: linkToken(email) }, undefined, 'POST', target);
+      const confirmed = await postJson(
+        '/api/email-verifications',
+        { token: linkToken(email) },
+        undefined,
+        'POST',
+        target,
+      );
       if (confirmed.status !== 204) throw new Error(`POST /api/email-verifications answered ${confirmed.status}`);
     }
     return token;

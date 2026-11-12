@@ -193,7 +193,7 @@ describe('importVault: fields', () => {
   it('fills link fields from frontmatter, removing what it used and keeping the rest', () => {
     const { backup } = run({
       'Waterdeep.md': '',
-      "Zhentarim.md": '',
+      'Zhentarim.md': '',
       'NPCs/Mira.md': [
         '---',
         'aliases:',
@@ -230,7 +230,10 @@ describe('importVault: fields', () => {
     const id = (title: string) => note(backup.notes, title).id;
 
     const harpers = note(backup.notes, 'Harpers');
-    expect(harpers.fields).toEqual({ leader: { kind: 'note', id: id('Mira') }, headquarters: { kind: 'note', id: id('Waterdeep') } });
+    expect(harpers.fields).toEqual({
+      leader: { kind: 'note', id: id('Mira') },
+      headquarters: { kind: 'note', id: id('Waterdeep') },
+    });
     expect(harpers.body).toBe('Secretive.');
 
     // The table's only row became a field, so its header goes too.
@@ -241,7 +244,10 @@ describe('importVault: fields', () => {
 
     // A line with more than the link on it fills the field but stays in the body.
     const sword = note(backup.notes, 'Sword');
-    expect(sword.fields).toEqual({ owner: { kind: 'note', id: id('Mira') }, location: { kind: 'note', id: id('Waterdeep') } });
+    expect(sword.fields).toEqual({
+      owner: { kind: 'note', id: id('Mira') },
+      location: { kind: 'note', id: id('Waterdeep') },
+    });
     expect(sword.body).toBe(`- Location: [[id:${id('Waterdeep')}]], in a vault`);
   });
 
@@ -298,7 +304,12 @@ describe('importVault: links', () => {
   it('keeps links to missing notes as broken title links, and counts them', () => {
     const { body, report } = convert("[[Trih]] [Blood](Unity's%20Blood) [[Trih|the jester]]");
     expect(body).toBe("[[Trih]] [[Unity's Blood|Blood]] [[Trih|the jester]]");
-    expect(report.brokenLinks).toEqual(new Map([['Trih', 2], ["Unity's Blood", 1]]));
+    expect(report.brokenLinks).toEqual(
+      new Map([
+        ['Trih', 2],
+        ["Unity's Blood", 1],
+      ]),
+    );
   });
 
   it('replaces attachments with a note saying they were not imported', () => {
@@ -354,7 +365,12 @@ describe('importVault: the result is a valid backup', () => {
 
 describe('importVault: maps', () => {
   /** Notes, plus images (by path) whose bytes don't matter. */
-  function runMaps(files: Record<string, string>, imagePaths: string[], maps?: MapChoices, templates?: Record<string, TemplateType>) {
+  function runMaps(
+    files: Record<string, string>,
+    imagePaths: string[],
+    maps?: MapChoices,
+    templates?: Record<string, TemplateType>,
+  ) {
     let count = 0;
     return importVault(
       Object.entries(files).map(([path, text]) => ({ path, text })),
@@ -378,7 +394,12 @@ describe('importVault: maps', () => {
   const images = ['art/coast.png', 'art/waterdeep.png', 'art/sign.png', 'art/neverwinter.png', 'art/mira.png'];
 
   it('imports images in a Maps folder or linked from a location note, and lists the rest', () => {
-    const { report } = runMaps({ ...vault, 'Places/Sword Coast.md': '' }, [...images, 'World Maps/coast.png', 'Templates/t.png', '.hidden/h.png']);
+    const { report } = runMaps({ ...vault, 'Places/Sword Coast.md': '' }, [
+      ...images,
+      'World Maps/coast.png',
+      'Templates/t.png',
+      '.hidden/h.png',
+    ]);
     expect(report.maps.map(({ path, imported, reason }) => [path, imported, reason])).toEqual([
       ['art/coast.png', false, 'not in a Maps folder or a location note'],
       ['art/mira.png', false, 'shown in a note'],

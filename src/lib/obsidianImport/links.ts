@@ -14,12 +14,10 @@ import { resolveTarget, stripMd, type Lookup, type VaultNote } from './vaultNote
  * Either an Obsidian link, `[[target]]` / `![[target|display]]`, or a markdown
  * link, `[text](href)` / `![alt](<href> "title")`.
  */
-const LINK =
-  /(!?)\[\[([^[\]\n]+)\]\]|(!?)\[([^[\]\n]*)\]\(\s*(<[^>\n]*>|[^()\s]+)(?:\s+"[^"\n]*")?\s*\)/g;
+const LINK = /(!?)\[\[([^[\]\n]+)\]\]|(!?)\[([^[\]\n]*)\]\(\s*(<[^>\n]*>|[^()\s]+)(?:\s+"[^"\n]*")?\s*\)/g;
 
 /** Files that are attachments when no note has that name. */
-const ATTACHMENT =
-  /\.(png|jpe?g|gif|webp|avif|bmp|svg|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|canvas|excalidraw|base)$/i;
+const ATTACHMENT = /\.(png|jpe?g|gif|webp|avif|bmp|svg|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|canvas|excalidraw|base)$/i;
 
 /** A link as written in the vault, before it is resolved. */
 interface WrittenLink {
@@ -104,7 +102,7 @@ export function linkConverter(
     if (link.external) return match[0];
     if (link.target === '') {
       // `[[#Heading]]` or `[text](#heading)`: a link within the note. Keep its text.
-      return isMarkdownLink ? match[0] : link.display ?? link.heading ?? '';
+      return isMarkdownLink ? match[0] : (link.display ?? link.heading ?? '');
     }
 
     const resolved = resolveTarget(lookup, link.target, from);
@@ -114,7 +112,9 @@ export function linkConverter(
       // An embed's text is its size (`![[map.png|400]]`) or a file name, so it shows the map's title instead.
       const display = match[1] === '!' || match[3] === '!' || link.escapedPipe ? undefined : cleanDisplay(link.display);
       return serializeLink(
-        display === undefined ? { type: 'idLink', kind: 'map', id: mapId } : { type: 'idLink', kind: 'map', id: mapId, display },
+        display === undefined
+          ? { type: 'idLink', kind: 'map', id: mapId }
+          : { type: 'idLink', kind: 'map', id: mapId, display },
       );
     }
     const isEmbed = match[1] === '!' || match[3] === '!';
@@ -130,11 +130,15 @@ export function linkConverter(
       }
       // Markdown links to other kinds of file (like .html) are left as they are.
       if (isMarkdownLink && /\.\w+$/.test(link.target) && !/\.md$/i.test(link.target)) return match[0];
-      const title = stripMd(link.target.split('/').at(-1) ?? '').replace(/[[\]|\n]/g, '').trim();
+      const title = stripMd(link.target.split('/').at(-1) ?? '')
+        .replace(/[[\]|\n]/g, '')
+        .trim();
       if (title === '') return match[0];
       report.brokenLinks.set(title, (report.brokenLinks.get(title) ?? 0) + 1);
       const display = link.escapedPipe ? undefined : cleanDisplay(link.display);
-      return serializeLink(display === undefined ? { type: 'titleLink', title } : { type: 'titleLink', title, display });
+      return serializeLink(
+        display === undefined ? { type: 'titleLink', title } : { type: 'titleLink', title, display },
+      );
     }
 
     // Embeds (`![[Note]]`) become plain links: the app can't show one note inside another.

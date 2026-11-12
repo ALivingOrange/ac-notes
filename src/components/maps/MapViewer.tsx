@@ -19,6 +19,7 @@ import { useSettings } from '../../hooks/useSettings';
 import { isTyping } from '../../lib/isTyping';
 import { linkDragKind, readLinkDragData } from '../../lib/linkDrag';
 import type { LinkOption } from '../../lib/linkOptions';
+import { pinPointingTo } from '../../lib/mapNavigation';
 import {
   clearMapTransition,
   peekMapTransition,
@@ -26,7 +27,6 @@ import {
   type MapScreenView,
   type MapTransition,
 } from '../../lib/mapTransition';
-import { pinPointingTo } from '../../lib/mapNavigation';
 import {
   drawnSize,
   isZoomedIn,
@@ -46,11 +46,11 @@ import { PIN_POPOVER_MAX_HEIGHT_REM, PIN_POPOVER_WIDTH_REM, remToPx } from '../.
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
 import { ShortcutKeys } from '../common/ShortcutKeys';
+import { NotePreview } from '../notes/NotePreview';
+import { bubbleEntryStyle, bubbleRevealStyle } from './bubbleReveal';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
-import { bubbleEntryStyle, bubbleRevealStyle } from './bubbleReveal';
 import { MapPinBubble, type BubbleStage } from './MapPinBubble';
-import { NotePreview } from '../notes/NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch } from './TargetSearch';
 
@@ -196,7 +196,9 @@ export function MapViewer({
   /** Back from a note opened from a pin here: the view the map had when the note opened. */
   const [restoredView] = useState(() => {
     const transition = peekMapTransition({ kind: 'map', id: map.id });
-    return transition?.from.kind === 'note' && transition.mapView?.mapId === map.id ? transition.mapView.view : undefined;
+    return transition?.from.kind === 'note' && transition.mapView?.mapId === map.id
+      ? transition.mapView.view
+      : undefined;
   });
   const settings = useSettings();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
@@ -580,7 +582,8 @@ export function MapViewer({
     // Zooming out: start zoomed in on the pin that leads to the map or note we came from.
     let fromPin: Pin | undefined;
     if (entering.direction === 'out' && entering.pin?.mapId === map.id) fromPin = entering.pin;
-    else if (entering.direction === 'out' && entering.from.kind === 'map') fromPin = pinPointingTo(pins, entering.from.id);
+    else if (entering.direction === 'out' && entering.from.kind === 'map')
+      fromPin = pinPointingTo(pins, entering.from.id);
     if (fromPin) layerOrigin = percentToViewport(fromPin, image, view);
     const pinToGhost = fromPin && isLinkRef(fromPin.target) && fromPin.target.id === ghost?.mapId;
     if (pinToGhost && entering.direction === 'out') {
@@ -689,47 +692,48 @@ export function MapViewer({
                 }}
               />
               <div className="map-pins" {...hoverHandlers}>
-                {drawOrder(pins)
-                  .map((pin) => {
-                    const broken = isBrokenPin(pin, titleOf);
-                    const kind = broken ? 'broken' : isLinkRef(pin.target) ? pin.target.kind : 'url';
-                    const label = pinLabel(pin, titleOf);
-                    const childMapId = kind === 'map' && isLinkRef(pin.target) ? pin.target.id : undefined;
-                    const bubbleOpen = childMapId !== undefined && bubblePinId === pin.id && !dragged && !popover;
-                    let className = `map-pin map-pin-${kind}`;
-                    if (dragged?.pinId === pin.id) className += ' map-pin-dragging';
-                    if (bubbleOpen) className += ' map-pin-open';
-                    if (overscroll?.target?.pinId === pin.id) className += ' map-pin-zoom-target';
-                    return (
-                      <button
-                        key={pin.id}
-                        type="button"
-                        className={className}
-                        style={pinStyle(pinPosition(pin))}
-                        data-note-id={kind === 'note' && isLinkRef(pin.target) ? pin.target.id : undefined}
-                        data-pin-id={pin.id}
-                        aria-label={broken ? `${label}, broken pin` : `${label}, ${kind === 'url' ? 'web link' : kind}`}
-                        title={broken ? 'Click to fix' : undefined}
-                        onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
-                        // Stays open while the map holds still before zooming in through it.
-                        onPointerLeave={
-                          childMapId && !leaving ? (event) => handleBubblePinLeave(pin.id, event.currentTarget) : undefined
-                        }
-                        onPointerDown={(event) => handlePinPointerDown(event, pin)}
-                        onPointerMove={handlePinPointerMove}
-                        onPointerUp={(event) => action.run(() => handlePinPointerUp(event))}
-                        onPointerCancel={(event) => {
-                          endGesture(event);
-                          setDragged(undefined);
-                        }}
-                        onClick={() => handlePinClick(pin)}
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          setPopover({ kind: 'edit', pinId: pin.id });
-                        }}
-                      >
-                        <span className="map-pin-marker" aria-hidden="true" />
-                        {bubbleOpen && (
+                {drawOrder(pins).map((pin) => {
+                  const broken = isBrokenPin(pin, titleOf);
+                  const kind = broken ? 'broken' : isLinkRef(pin.target) ? pin.target.kind : 'url';
+                  const label = pinLabel(pin, titleOf);
+                  const childMapId = kind === 'map' && isLinkRef(pin.target) ? pin.target.id : undefined;
+                  const bubbleOpen = childMapId !== undefined && bubblePinId === pin.id && !dragged && !popover;
+                  let className = `map-pin map-pin-${kind}`;
+                  if (dragged?.pinId === pin.id) className += ' map-pin-dragging';
+                  if (bubbleOpen) className += ' map-pin-open';
+                  if (overscroll?.target?.pinId === pin.id) className += ' map-pin-zoom-target';
+                  return (
+                    <button
+                      key={pin.id}
+                      type="button"
+                      className={className}
+                      style={pinStyle(pinPosition(pin))}
+                      data-note-id={kind === 'note' && isLinkRef(pin.target) ? pin.target.id : undefined}
+                      data-pin-id={pin.id}
+                      aria-label={broken ? `${label}, broken pin` : `${label}, ${kind === 'url' ? 'web link' : kind}`}
+                      title={broken ? 'Click to fix' : undefined}
+                      onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
+                      // Stays open while the map holds still before zooming in through it.
+                      onPointerLeave={
+                        childMapId && !leaving
+                          ? (event) => handleBubblePinLeave(pin.id, event.currentTarget)
+                          : undefined
+                      }
+                      onPointerDown={(event) => handlePinPointerDown(event, pin)}
+                      onPointerMove={handlePinPointerMove}
+                      onPointerUp={(event) => action.run(() => handlePinPointerUp(event))}
+                      onPointerCancel={(event) => {
+                        endGesture(event);
+                        setDragged(undefined);
+                      }}
+                      onClick={() => handlePinClick(pin)}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setPopover({ kind: 'edit', pinId: pin.id });
+                      }}
+                    >
+                      <span className="map-pin-marker" aria-hidden="true" />
+                      {bubbleOpen && (
                         <MapPinBubble
                           mapId={childMapId}
                           stage={bubbleStage}
@@ -737,10 +741,10 @@ export function MapViewer({
                           onAnimationEnd={handleBubbleAnimationEnd}
                         />
                       )}
-                        <span className="map-pin-label">{label}</span>
-                      </button>
-                    );
-                  })}
+                      <span className="map-pin-label">{label}</span>
+                    </button>
+                  );
+                })}
                 {popover?.kind === 'create' && (
                   <span className="map-pin map-pin-draft" style={pinStyle(popover.at)} aria-hidden="true">
                     <span className="map-pin-marker" />
@@ -801,12 +805,7 @@ export function MapViewer({
       )}
 
       {popover?.kind === 'create' && (
-        <div
-          className="pin-popover"
-          role="dialog"
-          aria-label="New pin"
-          style={popoverStyle(popover.at)}
-        >
+        <div className="pin-popover" role="dialog" aria-label="New pin" style={popoverStyle(popover.at)}>
           <TargetSearch
             options={targetOptions}
             mapLocationTitle={mapLocationTitle}
@@ -869,7 +868,9 @@ export function MapViewer({
       )}
       <p className="map-hint">
         Click to add a pin ·{' '}
-        {settings.maps.scrollMode === 'pan' ? 'Scroll or drag to pan · Pinch or +/− to zoom' : 'Drag to pan · Scroll or +/− to zoom'}
+        {settings.maps.scrollMode === 'pan'
+          ? 'Scroll or drag to pan · Pinch or +/− to zoom'
+          : 'Drag to pan · Scroll or +/− to zoom'}
         {onZoomOut &&
           (zoomOutKeys.length > 0 ? (
             <>

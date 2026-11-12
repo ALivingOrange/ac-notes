@@ -44,7 +44,15 @@ interface SuggestionListProps {
  * A dropdown of choices. The input that owns it handles the keyboard and
  * points `aria-activedescendant` at `optionId(id, activeIndex)`.
  */
-export function SuggestionList({ id, suggestions, activeIndex, onPick, onHover, className, style }: SuggestionListProps) {
+export function SuggestionList({
+  id,
+  suggestions,
+  activeIndex,
+  onPick,
+  onHover,
+  className,
+  style,
+}: SuggestionListProps) {
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {

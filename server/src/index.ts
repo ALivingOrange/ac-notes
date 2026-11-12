@@ -77,7 +77,9 @@ const app = createApp({
 });
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   const images = imageStore ? `R2 bucket ${config.r2?.bucket}` : 'Postgres';
-  console.log(`AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}; images in ${images}`);
+  console.log(
+    `AC Notes server listening on port ${info.port}, for ${config.clientOrigins.join(', ')}; images in ${images}`,
+  );
   if (!config.email) console.log('No email relay is set, so emails will be printed here.');
 });
 

@@ -9,7 +9,8 @@ on:
 
 jobs:
   client:
-    name: Client (typecheck, test, build)
+    # Lint and format:check cover the server's code too (one config at the root).
+    name: Client (lint, format, typecheck, test, build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -19,6 +20,8 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

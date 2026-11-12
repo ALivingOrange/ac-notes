@@ -9,10 +9,18 @@ hosting, see [deployment.md](deployment.md).
 npm install
 npm run dev        # start the dev server (http://localhost:5173)
 npm run typecheck  # TypeScript, strict mode
+npm run lint       # ESLint, for the app and the server
+npm run format     # Prettier rewrites files in place (npm run format:check only reports)
 npm test           # run the Vitest suite once (npm run test:watch to keep it running)
 npm run build      # type-check, then build the offline-ready PWA into dist/
 npm run preview    # serve the production build locally
 ```
+
+Prettier (`.prettierrc.json`: single quotes, 120 columns) formats the code, JSON, YAML, and CSS of both the app and
+the server; Markdown is left as written (`.prettierignore`). ESLint (`eslint.config.js`) runs the recommended
+JavaScript and TypeScript rules everywhere and the React hooks rules on `src/`; it is not type-aware, so it needs
+nothing installed in `server/`. Both are run from the root, also for the server's code, and CI runs both. A rule broken
+on purpose gets `// eslint-disable-next-line <rule> -- <why>` on the line before.
 
 Most tests run in Node. Component tests (`src/components/**/*.test.tsx`) render with React Testing Library in jsdom:
 each such file starts with `// @vitest-environment jsdom`, so the other tests keep the Node environment. They use the

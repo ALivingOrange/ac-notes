@@ -17,12 +17,7 @@ import {
   type GroupBy,
 } from '../../lib/groups';
 import { setLinkDragData } from '../../lib/linkDrag';
-import {
-  parseExpandedMapIds,
-  serializeExpandedMapIds,
-  treeAncestorIds,
-  type MapTreeNode,
-} from '../../lib/mapTree';
+import { parseExpandedMapIds, serializeExpandedMapIds, treeAncestorIds, type MapTreeNode } from '../../lib/mapTree';
 import { loadPreference, savePreference } from '../../lib/preferences';
 import { CAMPAIGN_HREF, mapHref, noteHref, ONLINE_BACKUP_HREF, REPORT_BUG_HREF, SETTINGS_HREF } from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
@@ -138,7 +133,12 @@ export function Sidebar({
             <span className="session-notice-label">Session in progress</span>
             <a href={noteHref(activeSession.id)}>{activeSession.title || 'Untitled'}</a>
           </p>
-          <button type="button" className="small-button" onClick={onEndSession} title="Stop linking new notes to this session">
+          <button
+            type="button"
+            className="small-button"
+            onClick={onEndSession}
+            title="Stop linking new notes to this session"
+          >
             End
           </button>
         </div>
@@ -346,7 +346,7 @@ function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: stri
   useEffect(() => {
     if (!ancestorKey) return;
     updateExpanded((ids) => ancestorKey.split(' ').forEach((id) => ids.add(id)));
-    // updateExpanded only calls setState, so it isn't a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- updateExpanded only calls setState, so it isn't a dependency
   }, [ancestorKey]);
 
   function toggle(mapId: string) {

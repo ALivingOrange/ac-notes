@@ -240,7 +240,8 @@ const SERVER_BUSY = 'The backup server is busy with someone else’s backup. Try
 const WRONG_LOGIN = 'Wrong username or password.';
 const WRONG_PASSWORD = 'That password isn’t right.';
 const BAD_LINK = 'This link has expired or was already used. Ask for a new one.';
-const TOO_MANY_SIGNUPS = 'Sorry, server’s busy. If this keeps happening the dev will get a thicker server. Try again later.';
+const TOO_MANY_SIGNUPS =
+  'Sorry, server’s busy. If this keeps happening the dev will get a thicker server. Try again later.';
 const EMAIL_FAILED = 'The email couldn’t be sent. Try again later.';
 const UNREADABLE = 'The backup server couldn’t read that. Reload the app, then try again.';
 const WAITING_FOR_SLOT =
@@ -380,7 +381,9 @@ export function createApp({
     if (account?.emailVerified && !account.storageGranted && (await grantFreeSlots(pool, limits.freeSlots)) > 0) {
       account = await getAccount(pool, ownerId, CLEANUP_PERIODS.emptyDeleteDays);
     }
-    return account && { ...account, quotaBytes: limits.ownerQuotaBytes, recordsQuotaBytes: limits.ownerRecordsQuotaBytes };
+    return (
+      account && { ...account, quotaBytes: limits.ownerQuotaBytes, recordsQuotaBytes: limits.ownerRecordsQuotaBytes }
+    );
   }
 
   /**
@@ -422,7 +425,9 @@ export function createApp({
   async function sendDeletionNotice(username: string, email: string, deleteAt: Date, paid: boolean) {
     if (!(await trySendEmail())) return;
     const date = deleteAt.toISOString().slice(0, 10);
-    const paidNote = paid ? ' As a paid account, you can back up online again right away, with a new recovery code.' : '';
+    const paidNote = paid
+      ? ' As a paid account, you can back up online again right away, with a new recovery code.'
+      : '';
     try {
       await mailer.send({
         to: email,
@@ -528,7 +533,11 @@ export function createApp({
    */
   const requireCanUpload = createMiddleware<Env>(async (c, next) => {
     if (!c.var.emailVerified) {
-      return errorResponse(c, 403, 'Confirm your email first: open the link we emailed you (check your spam folder too).');
+      return errorResponse(
+        c,
+        403,
+        'Confirm your email first: open the link we emailed you (check your spam folder too).',
+      );
     }
     if (c.var.backupsDeleteAt) return errorResponse(c, 423, new BackupsLockedError(c.var.backupsDeleteAt).message);
     // A slot is never taken back, so this needn't be checked again under the owner's lock. (A paid account needs
@@ -788,7 +797,12 @@ export function createApp({
     limitTransfers,
     bodyLimit({
       maxSize: MAX_UPLOAD_BYTES,
-      onError: (c) => errorResponse(c, 413, 'This campaign is too large to back up (the limit is 50 MB for now. it will probably increase).'),
+      onError: (c) =>
+        errorResponse(
+          c,
+          413,
+          'This campaign is too large to back up (the limit is 50 MB for now. it will probably increase).',
+        ),
     }),
     async (c) => {
       const bytes = new Uint8Array(await c.req.arrayBuffer());
@@ -802,7 +816,12 @@ export function createApp({
         throw error;
       }
       const id = c.req.param('id');
-      if (backup.campaign.id !== id) return errorResponse(c, 400, 'This backup is of a different campaign. If this happened on accident, it’s kind of a big deal, please let the dev know.');
+      if (backup.campaign.id !== id)
+        return errorResponse(
+          c,
+          400,
+          'This backup is of a different campaign. If this happened on accident, it’s kind of a big deal, please let the dev know.',
+        );
       // Which data key the app used. An older app doesn't say, and always uses the newest.
       const generation = c.req.query('keyGeneration');
       if (generation !== undefined && !/^[1-9][0-9]{0,8}$/.test(generation)) return errorResponse(c, 400, UNREADABLE);

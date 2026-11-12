@@ -27,7 +27,9 @@ describe('renderBody', () => {
 
   it('renders links to deleted maps as broken', () => {
     const html = renderBody('[[map:gone]] and [[map:gone|the old map]]', notesById, mapsById);
-    expect(html).toContain('<span class="wikilink wikilink-broken wikilink-missing" title="The linked map was deleted.">deleted map</span>');
+    expect(html).toContain(
+      '<span class="wikilink wikilink-broken wikilink-missing" title="The linked map was deleted.">deleted map</span>',
+    );
     expect(html).toContain('>the old map</span>');
   });
 

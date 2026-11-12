@@ -98,7 +98,7 @@ describe('automation rules', () => {
     expect(isEmptyNote(note({ body: 'Runs the inn.' }))).toBe(false);
   });
 
-  it("offers to retarget pins only when a location gets its first Region map", () => {
+  it('offers to retarget pins only when a location gets its first Region map', () => {
     const city = { kind: 'map' as const, id: 'city-map' };
     const town = { kind: 'map' as const, id: 'town-map' };
     const exists = (id: string) => id !== 'deleted-map';

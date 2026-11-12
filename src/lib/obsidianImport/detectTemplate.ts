@@ -12,7 +12,11 @@ export interface Detection {
 
 const SESSION_FILE_NAME = /^(?:session|sess|episode|ep)\b\.?\s*#?\d*|^\d{4}-\d{2}-\d{2}$/i;
 
-export function detectTemplate(note: VaultNote, tags: readonly string[], candidates: readonly FieldCandidate[]): Detection {
+export function detectTemplate(
+  note: VaultNote,
+  tags: readonly string[],
+  candidates: readonly FieldCandidate[],
+): Detection {
   for (const value of frontmatterValues(note.frontmatter, TYPE_KEYS)) {
     const template = templateForName(value);
     if (template) return { template, reason: `property "${value}"` };

@@ -37,7 +37,11 @@ export async function getCampaignImage(campaignId: string, imageId: string): Pro
  * names it. Must run inside a transaction over notes and maps.
  */
 export async function isImageUsed(campaignId: string, imageId: string): Promise<boolean> {
-  const mapUses = await db.maps.where('campaignId').equals(campaignId).filter((map) => map.imageBlobId === imageId).count();
+  const mapUses = await db.maps
+    .where('campaignId')
+    .equals(campaignId)
+    .filter((map) => map.imageBlobId === imageId)
+    .count();
   if (mapUses > 0) return true;
   const noteUses = await db.notes
     .where('campaignId')
@@ -58,17 +62,15 @@ export async function isImageUsed(campaignId: string, imageId: string): Promise<
 export async function deleteUnusedImages(now = Date.now()): Promise<number> {
   return db.transaction('rw', db.images, db.notes, db.maps, async () => {
     const used = new Set<string>();
-    const useKey = (campaignId: string, imageId: string) => `${campaignId}/${imageId}`;
+    const usageKey = (campaignId: string, imageId: string) => `${campaignId}/${imageId}`;
     await db.maps.each((map) => {
-      used.add(useKey(map.campaignId, map.imageBlobId));
+      used.add(usageKey(map.campaignId, map.imageBlobId));
     });
     await db.notes.each((note) => {
-      for (const imageId of imageIdsInBody(note.body)) used.add(useKey(note.campaignId, imageId));
+      for (const imageId of imageIdsInBody(note.body)) used.add(usageKey(note.campaignId, imageId));
     });
     const unused = await db.images
-      .filter(
-        (image) => !used.has(useKey(image.campaignId, image.id)) && now - image.addedAt > UNUSED_IMAGE_GRACE_MS,
-      )
+      .filter((image) => !used.has(usageKey(image.campaignId, image.id)) && now - image.addedAt > UNUSED_IMAGE_GRACE_MS)
       .primaryKeys();
     await db.images.bulkDelete(unused);
     return unused.length;

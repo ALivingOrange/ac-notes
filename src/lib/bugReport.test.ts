@@ -35,7 +35,10 @@ describe('redactSecrets', () => {
   });
 
   it('removes session tokens, wherever they are', () => {
-    for (const token of ['kQ2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-0', '-Q2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-_']) {
+    for (const token of [
+      'kQ2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-0',
+      '-Q2m9XdA1b2C3d4E5f6G7h8J9k0MnPqRsTuVwXyZ_-_',
+    ]) {
       expect(redactSecrets(`Bearer ${token}.`)).toBe('Bearer [removed token].');
     }
   });
@@ -46,7 +49,8 @@ describe('redactSecrets', () => {
   });
 
   it('leaves ordinary text and stack traces alone', () => {
-    const text = 'TypeError: x is not a function\n    at Xe (https://ac-notes.vercel.app/assets/index-AbCd1234.js:12:345)';
+    const text =
+      'TypeError: x is not a function\n    at Xe (https://ac-notes.vercel.app/assets/index-AbCd1234.js:12:345)';
     expect(redactSecrets(text)).toBe(text);
   });
 });
@@ -64,7 +68,10 @@ describe('buildReport', () => {
   it('lists the newest error first, with its page and count', () => {
     const report = buildReport({
       ...INPUT,
-      errors: [loggedError({ message: 'older' }), loggedError({ message: 'newer', count: 3, page: 'map', stack: 'at f (a.js:1:1)' })],
+      errors: [
+        loggedError({ message: 'older' }),
+        loggedError({ message: 'newer', count: 3, page: 'map', stack: 'at f (a.js:1:1)' }),
+      ],
     });
     expect(report.indexOf('newer')).toBeLessThan(report.indexOf('older'));
     expect(report).toContain('TypeError: newer (3 times)');
@@ -92,7 +99,9 @@ describe('mailtoUrl', () => {
   }
 
   it('addresses the email, keeping the @ and encoding a plus tag', () => {
-    expect(mailtoUrl('ac.notes+bugs@example.test', 'hi')).toMatch(/^mailto:ac\.notes%2Bbugs@example\.test\?subject=AC%20Notes%20bug%20report&body=hi$/);
+    expect(mailtoUrl('ac.notes+bugs@example.test', 'hi')).toMatch(
+      /^mailto:ac\.notes%2Bbugs@example\.test\?subject=AC%20Notes%20bug%20report&body=hi$/,
+    );
   });
 
   it('keeps short text whole, with email line breaks', () => {

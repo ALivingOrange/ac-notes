@@ -18,11 +18,31 @@ function note(overrides: Partial<Note> & Pick<Note, 'id' | 'title'>): Note {
 const at = (id: string) => ({ kind: 'note' as const, id });
 
 const waterdeep = note({ id: 'waterdeep', title: 'Waterdeep', template: 'location' });
-const portal = note({ id: 'portal', title: 'Yawning Portal', template: 'location', fields: { parentLocation: at('waterdeep') } });
-const harpers = note({ id: 'harpers', title: 'Harpers', template: 'faction', fields: { headquarters: at('waterdeep') } });
+const portal = note({
+  id: 'portal',
+  title: 'Yawning Portal',
+  template: 'location',
+  fields: { parentLocation: at('waterdeep') },
+});
+const harpers = note({
+  id: 'harpers',
+  title: 'Harpers',
+  template: 'faction',
+  fields: { headquarters: at('waterdeep') },
+});
 const durnan = note({ id: 'durnan', title: 'Durnan', template: 'npc', fields: { location: at('portal') } });
-const volo = note({ id: 'volo', title: 'Volo', template: 'npc', fields: { location: at('waterdeep'), faction: at('harpers') } });
-const ghost = note({ id: 'ghost', title: 'Ghost', template: 'npc', fields: { location: at('deleted'), faction: at('deleted') } });
+const volo = note({
+  id: 'volo',
+  title: 'Volo',
+  template: 'npc',
+  fields: { location: at('waterdeep'), faction: at('harpers') },
+});
+const ghost = note({
+  id: 'ghost',
+  title: 'Ghost',
+  template: 'npc',
+  fields: { location: at('deleted'), faction: at('deleted') },
+});
 const sword = note({ id: 'sword', title: 'Sword', template: 'item', fields: { location: at('portal') } });
 const session = note({ id: 'session', title: 'Session 1', template: 'session' });
 const stub = note({ id: 'stub', title: 'Stub', template: 'blank' });

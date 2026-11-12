@@ -49,7 +49,6 @@ function describeError(error: unknown): string {
   return 'Oops, something went wrong. Nothing was changed.';
 }
 
-
 /**
  * Campaign settings: rename, switch to or create another campaign, back up
  * and restore, check storage, and delete. Mount with `key={campaign.id}`.
@@ -70,7 +69,8 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
 
   // The page opens again for each link (App keys it by the URL), so this runs once per link.
   useEffect(() => {
-    if (section === 'onlineBackup') document.getElementById(ONLINE_BACKUP_SECTION_ID)?.scrollIntoView({ block: 'start' });
+    if (section === 'onlineBackup')
+      document.getElementById(ONLINE_BACKUP_SECTION_ID)?.scrollIntoView({ block: 'start' });
   }, [section]);
 
   const autosave = useAutosave(async (value: string) => {
@@ -135,7 +135,10 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       const fileName = backupFileName(name.trim(), now);
       downloadFile(new Blob([bytes], { type: 'application/zip' }), fileName);
       saveExportTime(campaign.id, now.toISOString());
-      return { kind: 'info', text: `Exported ${plural(noteCount, 'note')} and ${plural(mapCount, 'map')} to ${fileName}.` };
+      return {
+        kind: 'info',
+        text: `Exported ${plural(noteCount, 'note')} and ${plural(mapCount, 'map')} to ${fileName}.`,
+      };
     });
   }
 
@@ -157,7 +160,10 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       const { images } = vault;
       const detected = importVault(vault.files, { campaignName, images });
       if (detected.backup.notes.length === 0) {
-        return { kind: 'error', text: 'That folder has no markdown notes, so nothing was imported. Non-markdown files should be supported soonish.' };
+        return {
+          kind: 'error',
+          text: 'That folder has no markdown notes, so nothing was imported. Non-markdown files should be supported soonish.',
+        };
       }
       // The dialog shows the notes by template, then the maps, and imports when the user confirms.
       setPendingVault({
@@ -210,7 +216,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
             autosave.schedule(event.target.value);
           }}
         />
-<SaveStatusText status={autosave.status} />
+        <SaveStatusText status={autosave.status} />
       </header>
       <p className="muted">
         {plural(noteCount, 'note')} · {plural(mapCount, 'map')}
@@ -295,9 +301,9 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
         <p>
           Makes a new campaign from a folder of markdown notes (e.g. an obsidian vault). John Website will try his best
           to automatically assign each note a template, but you’ll get to adjust the assignments before they’re made.
-          Obsidian-style links between notes should keep working. Images in a Maps folder or linked from a location
-          note become maps. If an attempted import is horribly bugged, it may be a format that’s not supported yet, so
-          please let the dev know.
+          Obsidian-style links between notes should keep working. Images in a Maps folder or linked from a location note
+          become maps. If an attempted import is horribly bugged, it may be a format that’s not supported yet, so please
+          let the dev know.
         </p>
         <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
           Import folder…

@@ -65,7 +65,10 @@ async function buildCampaign(name: string) {
     pinnedOnMapId: city.id,
   });
   // A portrait in a note body: an image no map uses.
-  const portrait = await addNoteImage(campaign.id, new Blob([new Uint8Array([82, 73, 70, 70, 1, 2])], { type: 'image/webp' }));
+  const portrait = await addNoteImage(
+    campaign.id,
+    new Blob([new Uint8Array([82, 73, 70, 70, 1, 2])], { type: 'image/webp' }),
+  );
   await updateNote(volo.id, { body: `${imageMarkdown(portrait, 'Volo')}\nA wandering author.` });
   const index = buildNameIndex(await listNotes(campaign.id));
   await updateNote(session.id, {
@@ -193,7 +196,9 @@ describe('campaign backups', () => {
     expect(() => backupFromZip(withManifest({ notes: [{ ...note, id: note.id.toUpperCase() }] }))).toThrow(
       'notes number 1 is not valid',
     );
-    expect(() => backupFromZip(withManifest({ notes: [{ ...note, id: 'volo' }] }))).toThrow('notes number 1 is not valid');
+    expect(() => backupFromZip(withManifest({ notes: [{ ...note, id: 'volo' }] }))).toThrow(
+      'notes number 1 is not valid',
+    );
     expect(() => backupFromZip(withManifest({ notes: [{ ...note, updatedAt: 1.5 }] }))).toThrow(
       'notes number 1 is not valid',
     );
@@ -202,9 +207,9 @@ describe('campaign backups', () => {
     );
     expect(() => backupFromZip(withManifest({ notes: [note, note] }))).toThrow('two notes have the same id');
     const [image] = manifest.images;
-    expect(() =>
-      backupFromZip(withManifest({ images: [image, { ...image, id: crypto.randomUUID() }] })),
-    ).toThrow('two images use the same file');
+    expect(() => backupFromZip(withManifest({ images: [image, { ...image, id: crypto.randomUUID() }] }))).toThrow(
+      'two images use the same file',
+    );
     expect(() => backupFromZip(withManifest({ images: [{ ...image, file: 'campaign.json' }] }))).toThrow(
       'images number 1 is not valid',
     );

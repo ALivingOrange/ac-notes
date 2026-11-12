@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { afterDeleteTarget, CAMPAIGN_HREF, mapHref, noteHref, ONLINE_BACKUP_HREF, parseRoute, REPORT_BUG_HREF, SETTINGS_HREF } from './routes';
+import {
+  afterDeleteTarget,
+  CAMPAIGN_HREF,
+  mapHref,
+  noteHref,
+  ONLINE_BACKUP_HREF,
+  parseRoute,
+  REPORT_BUG_HREF,
+  SETTINGS_HREF,
+} from './routes';
 
 describe('routes', () => {
   it('round-trips note and map links', () => {
@@ -26,7 +35,18 @@ describe('routes', () => {
   });
 
   it('treats anything else as home', () => {
-    for (const hash of ['', '#/', '#/note/', '#/map', '#/maps/x', '#/map/x/y', '#/campaign/x', '#/settings/x', '#/tutorial/x', '#/backup-key/']) {
+    for (const hash of [
+      '',
+      '#/',
+      '#/note/',
+      '#/map',
+      '#/maps/x',
+      '#/map/x/y',
+      '#/campaign/x',
+      '#/settings/x',
+      '#/tutorial/x',
+      '#/backup-key/',
+    ]) {
       expect(parseRoute(hash)).toEqual({ page: 'home' });
     }
   });

@@ -160,11 +160,11 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   async function handleDelete() {
     const pinCount = pins?.length ?? 0;
     const name = title.trim() || 'Untitled';
-    const pinWarning =
-      pinCount > 0 ? '\n\nDon’t worry, the notes pinned on it will continue to exist.' : '';
+    const pinWarning = pinCount > 0 ? '\n\nDon’t worry, the notes pinned on it will continue to exist.' : '';
     const linkWarning = brokenLinksWarning(await countLinkingRecords('map', map.id));
     const message = `${pinWarning}${linkWarning}`;
-    if (!(await confirm({ title: `Delete the map “${name}”?`, message, confirmLabel: 'Delete map', danger: true }))) return;
+    if (!(await confirm({ title: `Delete the map “${name}”?`, message, confirmLabel: 'Delete map', danger: true })))
+      return;
 
     await autosave.cancel();
     await deleteMap(map.id);
@@ -263,8 +263,8 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
               <LocationPanel location={mapLocation} lookup={lookup} currentMapId={map.id} />
             ) : (
               <p className="field-hint">
-                None. Set this map as a location’s Region map to show that location here; notes created from pins
-                here will start out there.
+                None. Set this map as a location’s Region map to show that location here; notes created from pins here
+                will start out there.
               </p>
             )}
             <div className="field map-parent-field">
@@ -277,7 +277,9 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
                   action.run(() => updateMap(map.id, { primaryParentMapId }));
                 }}
               >
-                <option value="">Automatic{parent && !map.primaryParentMapId ? ` (${parent.title || 'Untitled'})` : ''}</option>
+                <option value="">
+                  Automatic{parent && !map.primaryParentMapId ? ` (${parent.title || 'Untitled'})` : ''}
+                </option>
                 {maps
                   .filter((other) => other.id !== map.id)
                   .map((other) => (

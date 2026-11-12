@@ -50,8 +50,8 @@ export function ShortcutsSection({ shortcuts, onChange }: ShortcutsSectionProps)
     <section className="settings-section" aria-labelledby="shortcuts-heading">
       <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
       <p className="muted">
-        Shortcuts without Ctrl or Alt don’t work while typing in a field. Some combinations, like Ctrl+W or Ctrl+N,
-        are usually used by the browser and can’t be used while this is a regular browser tab.
+        Shortcuts without Ctrl or Alt don’t work while typing in a field. Some combinations, like Ctrl+W or Ctrl+N, are
+        usually used by the browser and can’t be used while this is a regular browser tab.
       </p>
       <table className="shortcut-table">
         <tbody>
@@ -71,7 +71,12 @@ export function ShortcutsSection({ shortcuts, onChange }: ShortcutsSectionProps)
                         className="shortcut-remove"
                         aria-label={`Remove ${formatBinding(key)}`}
                         title="Remove"
-                        onClick={() => change(action, shortcuts[action].filter((other) => !sameBinding(other, key)))}
+                        onClick={() =>
+                          change(
+                            action,
+                            shortcuts[action].filter((other) => !sameBinding(other, key)),
+                          )
+                        }
                       >
                         ×
                       </button>

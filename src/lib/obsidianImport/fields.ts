@@ -54,7 +54,11 @@ const TABLE_DIVIDER = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/;
  * Whether line `index` is the header or divider of a table whose rows all
  * became fields, so that no empty table is left behind.
  */
-export function isEmptiedTableHeader(lines: readonly string[], index: number, consumed: ReadonlySet<number | undefined>): boolean {
+export function isEmptiedTableHeader(
+  lines: readonly string[],
+  index: number,
+  consumed: ReadonlySet<number | undefined>,
+): boolean {
   const divider = TABLE_DIVIDER.test(lines[index] ?? '') ? index : index + 1;
   if (!TABLE_DIVIDER.test(lines[divider] ?? '') || !TABLE_ROW.test(lines[divider - 1] ?? '')) return false;
   let row = divider + 1;

@@ -16,7 +16,13 @@ export interface LinkOption extends Searchable {
 
 export function noteOption(note: Note): LinkOption {
   const ref: LinkRef = { kind: 'note', id: note.id };
-  return { id: `note:${note.id}`, ref, title: note.title, aliases: note.aliases, detail: TEMPLATE_LABELS[note.template] };
+  return {
+    id: `note:${note.id}`,
+    ref,
+    title: note.title,
+    aliases: note.aliases,
+    detail: TEMPLATE_LABELS[note.template],
+  };
 }
 
 export function mapOption(map: CampaignMap): LinkOption {

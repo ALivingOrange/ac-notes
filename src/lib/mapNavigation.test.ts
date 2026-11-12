@@ -92,7 +92,12 @@ describe('pinPointingTo', () => {
   });
 
   it('picks the topmost pin to the child, then the leftmost', () => {
-    const pins = [pin('p1', 50, 40, 'coast'), pin('p2', 10, 70, 'coast'), pin('p3', 5, 40, 'coast'), pin('p4', 0, 0, 'other')];
+    const pins = [
+      pin('p1', 50, 40, 'coast'),
+      pin('p2', 10, 70, 'coast'),
+      pin('p3', 5, 40, 'coast'),
+      pin('p4', 0, 0, 'other'),
+    ];
     expect(pinPointingTo(pins, 'coast')?.id).toBe('p3');
     expect(pinPointingTo([...pins].reverse(), 'coast')?.id).toBe('p3');
     expect(pinPointingTo(pins, 'nowhere')).toBeUndefined();

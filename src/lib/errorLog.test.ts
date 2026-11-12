@@ -6,7 +6,13 @@ describe('errorLog', () => {
 
   it('keeps only the newest errors', () => {
     for (let i = 1; i <= 7; i++) recordError(new Error(`error ${i}`), 'test');
-    expect(recentErrors().map((error) => error.message)).toEqual(['error 3', 'error 4', 'error 5', 'error 6', 'error 7']);
+    expect(recentErrors().map((error) => error.message)).toEqual([
+      'error 3',
+      'error 4',
+      'error 5',
+      'error 6',
+      'error 7',
+    ]);
   });
 
   it('counts a repeat and makes it the newest, instead of adding it again', () => {

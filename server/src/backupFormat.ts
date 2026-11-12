@@ -183,7 +183,10 @@ export function backupToZip(backup: CampaignBackup): Uint8Array<ArrayBuffer> {
 
   const manifest: Manifest = { format: BACKUP_FORMAT, version: BACKUP_VERSION, ...backup, images };
   // fflate makes its output in a plain ArrayBuffer; its types don't say so.
-  return zipSync({ [MANIFEST_FILE]: strToU8(JSON.stringify(manifest, null, 2)), ...imageFiles }) as Uint8Array<ArrayBuffer>;
+  return zipSync({
+    [MANIFEST_FILE]: strToU8(JSON.stringify(manifest, null, 2)),
+    ...imageFiles,
+  }) as Uint8Array<ArrayBuffer>;
 }
 
 // ---------------------------------------------------------------------------
@@ -299,7 +302,9 @@ function isPin(value: unknown): value is Pin {
 }
 
 function isManifestImage(value: unknown): value is ManifestImage {
-  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file) && IMAGE_FILE.test(value.file);
+  return (
+    isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file) && IMAGE_FILE.test(value.file)
+  );
 }
 
 function damaged(what: string): BackupFormatError {
@@ -380,7 +385,9 @@ function unzipBackup(bytes: Uint8Array): Record<string, Uint8Array> {
       if (file.name === MANIFEST_FILE) {
         manifestBytes += data.length;
         if (manifestBytes > MAX_MANIFEST_BYTES) {
-          throw new BackupTooLargeError(`its notes and other text unpack to more than ${MAX_MANIFEST_BYTES / 1024 / 1024} MB`);
+          throw new BackupTooLargeError(
+            `its notes and other text unpack to more than ${MAX_MANIFEST_BYTES / 1024 / 1024} MB`,
+          );
         }
       }
       fileParts.push(data);
@@ -422,7 +429,10 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   const files = unzipBackup(bytes);
 
   const manifestBytes = files[MANIFEST_FILE];
-  if (!manifestBytes) throw new BackupFormatError(`This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}). For external notes, unzip and then see if the importer works.`);
+  if (!manifestBytes)
+    throw new BackupFormatError(
+      `This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}). For external notes, unzip and then see if the importer works.`,
+    );
   let manifest: unknown;
   try {
     manifest = JSON.parse(strFromU8(manifestBytes));
@@ -431,10 +441,14 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   }
 
   if (!isObject(manifest) || manifest.format !== BACKUP_FORMAT) {
-    throw new BackupFormatError('This zip isn’t an AC Notes backup. For external notes, unzip and then see if the importer works.');
+    throw new BackupFormatError(
+      'This zip isn’t an AC Notes backup. For external notes, unzip and then see if the importer works.',
+    );
   }
   if (!isNumber(manifest.version) || manifest.version > BACKUP_VERSION) {
-    throw new BackupFormatError('This backup was made by a newer version of AC Notes. This shouldn’t ever happen unless the dev screwed up so please yell at them.');
+    throw new BackupFormatError(
+      'This backup was made by a newer version of AC Notes. This shouldn’t ever happen unless the dev screwed up so please yell at them.',
+    );
   }
   if (!isCampaign(manifest.campaign)) throw damaged('the campaign is not valid');
 

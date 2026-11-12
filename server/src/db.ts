@@ -150,7 +150,9 @@ export class QuotaExceededError extends Error {
 export class ServerFullError extends Error {
   name = 'ServerFullError';
   constructor() {
-    super('The backup server is full right now. Your browser’s storage is unaffected. Consider backing it up yourself.');
+    super(
+      'The backup server is full right now. Your browser’s storage is unaffected. Consider backing it up yourself.',
+    );
   }
 }
 
@@ -299,9 +301,10 @@ export async function findAccountForLogin(pool: pg.Pool, login: string): Promise
     login_hash: Buffer;
     kdf_salt: string;
     kdf_iterations: number;
-  }>(`SELECT id, username, email, login_hash, kdf_salt, kdf_iterations FROM owners WHERE lower(${column}) = lower($1)`, [
-    login,
-  ]);
+  }>(
+    `SELECT id, username, email, login_hash, kdf_salt, kdf_iterations FROM owners WHERE lower(${column}) = lower($1)`,
+    [login],
+  );
   const [row] = result.rows;
   return (
     row && {
@@ -381,7 +384,11 @@ export interface Account {
 }
 
 /** The account, with when it will be deleted for having no backups if that is `emptyDeleteDays` after it last had one. */
-export async function getAccount(pool: pg.Pool, ownerId: string, emptyDeleteDays: number): Promise<Account | undefined> {
+export async function getAccount(
+  pool: pg.Pool,
+  ownerId: string,
+  emptyDeleteDays: number,
+): Promise<Account | undefined> {
   const result = await pool.query<{
     username: string;
     email: string;
@@ -729,7 +736,9 @@ export async function completePasswordReset(
     }
     await setPasswordSettings(client, ownerId, settings);
     // Opening the emailed link proves the address works.
-    await client.query('UPDATE owners SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [ownerId]);
+    await client.query('UPDATE owners SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [
+      ownerId,
+    ]);
     await deleteOtherSessions(client, ownerId);
     await client.query("DELETE FROM email_tokens WHERE owner_id = $1 AND purpose = 'reset'", [ownerId]);
     const after = await client.query<{ backups_delete_at: Date | null }>(
@@ -957,7 +966,12 @@ export async function findUnusedAccounts(
      LIMIT $3`,
     [periods.unusedNoticeMonths, periods.unusedClearDays, limit],
   );
-  return result.rows.map((row) => ({ ownerId: row.id, username: row.username, email: row.email, clearAt: row.clear_at }));
+  return result.rows.map((row) => ({
+    ownerId: row.id,
+    username: row.username,
+    email: row.email,
+    clearAt: row.clear_at,
+  }));
 }
 
 /**
@@ -1359,10 +1373,7 @@ async function readImageBytes(client: pg.PoolClient, ownerId: string, id: string
 }
 
 /** The image's bytes, already read from its row, or from the store. */
-async function readImage(
-  row: ImageRow & { bytes: Uint8Array | null },
-  store: ImageStore | undefined,
-): Promise<Image> {
+async function readImage(row: ImageRow & { bytes: Uint8Array | null }, store: ImageStore | undefined): Promise<Image> {
   if (row.bytes !== null) return { id: row.id, type: row.mime, bytes: row.bytes };
   if (row.object_key === null) throw new Error(`The image ${row.id} has neither bytes nor an object.`);
   if (!store) {
@@ -1470,10 +1481,7 @@ async function insertRows(client: pg.PoolClient, table: string, columns: string[
     const placeholders = batch.map(
       (_, row) => `(${columns.map((_, column) => `$${row * columns.length + column + 1}`).join(', ')})`,
     );
-    await client.query(
-      `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${placeholders.join(', ')}`,
-      batch.flat(),
-    );
+    await client.query(`INSERT INTO ${table} (${columns.join(', ')}) VALUES ${placeholders.join(', ')}`, batch.flat());
   }
 }
 

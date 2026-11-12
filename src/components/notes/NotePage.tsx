@@ -204,8 +204,9 @@ function NoteOverMap({ noteId, pin, mapView, children }: NoteOverMapProps) {
   // Measured before the first paint, once the card and the map image are there.
   const hasCard = Boolean(children);
   useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- measuring the DOM before paint is what layout effects are for
     if (hasCard) setCardOrigin(pinInCard());
-    // pinInCard reads the latest props and DOM; these are the things that change its answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pinInCard reads the latest props and DOM; these are the things that change its answer
   }, [hasCard, image, mapView]);
 
   function zoomOut() {

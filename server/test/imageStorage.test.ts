@@ -232,7 +232,10 @@ describe('hostile uploads', () => {
     const { campaign, images } = manifest as { campaign: { id: string }; images: { file: string; id: string }[] };
     const [first] = images;
     const shared = images.map((image) => ({ ...image, file: first!.file }));
-    const zip = zipSync({ ...files, 'campaign.json': strToU8(JSON.stringify({ ...(manifest as object), images: shared })) });
+    const zip = zipSync({
+      ...files,
+      'campaign.json': strToU8(JSON.stringify({ ...(manifest as object), images: shared })),
+    });
 
     const response = await put(campaign.id, zip);
 
