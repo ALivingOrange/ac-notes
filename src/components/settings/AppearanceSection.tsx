@@ -316,7 +316,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           onChange={(tintStrength) => onChange({ ...appearance, tintStrength })}
         />
 
-        <label htmlFor="appearance-font">Font</label>
+        <label htmlFor="appearance-font">Font style</label>
         <select
           id="appearance-font"
           value={appearance.font}
