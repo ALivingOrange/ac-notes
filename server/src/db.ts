@@ -324,9 +324,15 @@ export interface Account {
   backupsDeleteAt: string | null;
   /** Whether the account has one of the free slots of online storage (see grantFreeSlots). */
   storageGranted: boolean;
+  /**
+   * When this free account will be deleted for having no backups (ISO 8601; see deleteEmptyAccounts), or null
+   * while it has some, or is paid.
+   */
+  accountDeleteAt: string | null;
 }
 
-export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Account | undefined> {
+/** The account, with when it will be deleted for having no backups if that is `emptyDeleteDays` after it last had one. */
+export async function getAccount(pool: pg.Pool, ownerId: string, emptyDeleteDays: number): Promise<Account | undefined> {
   const result = await pool.query<{
     username: string;
     email: string;
@@ -338,15 +344,18 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
     wrapped_data_key: string | null;
     backups_delete_at: Date | null;
     storage_granted_at: Date | null;
+    account_delete_at: Date | null;
   }>(
     `SELECT o.username, o.email, o.email_verified_at, o.created_at, o.wrapped_data_key, o.backups_delete_at,
             o.storage_granted_at,
             coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
-            coalesce(sum(c.record_bytes), 0)::double precision AS used_record_bytes, count(c.id)::int AS campaign_count
+            coalesce(sum(c.record_bytes), 0)::double precision AS used_record_bytes, count(c.id)::int AS campaign_count,
+            CASE WHEN count(c.id) = 0 AND (o.paid_until IS NULL OR o.paid_until <= now())
+                 THEN o.no_backups_since + $2 * interval '1 day' END AS account_delete_at
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
      GROUP BY o.id`,
-    [ownerId],
+    [ownerId, emptyDeleteDays],
   );
   const [row] = result.rows;
   return (
@@ -362,6 +371,7 @@ export async function getAccount(pool: pg.Pool, ownerId: string): Promise<Accoun
       backupState: backupState(row),
       backupsDeleteAt: row.backups_delete_at?.toISOString() ?? null,
       storageGranted: row.storage_granted_at !== null,
+      accountDeleteAt: row.account_delete_at?.toISOString() ?? null,
     }
   );
 }
@@ -580,7 +590,8 @@ export async function purgeDueBackups(pool: pg.Pool, store?: ImageStore, ownerId
       const keys = await objectKeysWhere(client, 'owner_id = $1', [id]);
       await client.query('DELETE FROM campaigns WHERE owner_id = $1', [id]);
       await client.query(
-        `UPDATE owners SET recovery_hash = NULL, recovery_wrapped_data_key = NULL, backups_delete_at = NULL
+        `UPDATE owners SET recovery_hash = NULL, recovery_wrapped_data_key = NULL, backups_delete_at = NULL,
+                           unused_notice_at = NULL, no_backups_since = now()
          WHERE id = $1`,
         [id],
       );
@@ -646,6 +657,164 @@ export async function hasStorage(pool: pg.Pool, ownerId: string): Promise<boolea
 }
 
 // ---------------------------------------------------------------------------
+// Cleaning up abandoned free accounts (the rules, and their order, are in cleanup.ts)
+// ---------------------------------------------------------------------------
+
+/** How long each cleanup rule waits. */
+export interface CleanupPeriods {
+  /** A free account with no backups is deleted this many days after it last had one (or was made). */
+  emptyDeleteDays: number;
+  /** A free account with backups that goes unused for this many months is emailed a notice. */
+  unusedNoticeMonths: number;
+  /** Its backups are cleared this many days after the notice went, unless it is used first. */
+  unusedClearDays: number;
+}
+
+/** A free account: never paid, or its paid time is over. In SQL, on a row of owners. */
+const IS_FREE = '(paid_until IS NULL OR paid_until <= now())';
+
+/** A session's use is written to owners.last_used_at at most this often, so not every request writes. */
+const USE_WRITE_INTERVAL = '10 minutes';
+
+/**
+ * An account used more recently than this is never deleted for having no backups, so a visit in progress isn't cut
+ * short. Longer than USE_WRITE_INTERVAL, which last_used_at may lag by. (An upload cut short anyway leaves no
+ * backup: its transaction fails and deletes its R2 objects, or sweepOrphans does.)
+ */
+const IN_USE_GUARD = '1 hour';
+
+/** Starts the clock of an owner the caller has locked, if it has no backups left. */
+async function markIfNoBackups(client: pg.PoolClient, ownerId: string): Promise<void> {
+  await client.query(
+    `UPDATE owners SET no_backups_since = coalesce(no_backups_since, now())
+     WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM campaigns WHERE owner_id = $1)`,
+    [ownerId],
+  );
+}
+
+/**
+ * Records a login or other use of the account, which cancels a notice that it
+ * went unused. A notice whose days already ran out isn't cancelled: those
+ * backups are cleared first, as if the server had been awake to do it.
+ */
+export async function recordUse(pool: pg.Pool, ownerId: string, clearAfterDays: number, store?: ImageStore) {
+  await clearUnusedBackups(pool, clearAfterDays, 1, store, ownerId);
+  await pool.query('UPDATE owners SET last_used_at = now(), unused_notice_at = NULL WHERE id = $1', [ownerId]);
+}
+
+/**
+ * Deletes free accounts that have had no backups for `afterDays` (since sign-up
+ * or since their last backup went), and weren't used in the last hour, those
+ * waiting longest first, at most `limit`. Returns how many it deleted. Their
+ * slots are free then: the caller runs grantFreeSlots.
+ */
+export async function deleteEmptyAccounts(pool: pg.Pool, afterDays: number, limit: number): Promise<number> {
+  const due = `no_backups_since <= now() - $1 * interval '1 day'
+     AND last_used_at < now() - interval '${IN_USE_GUARD}'
+     AND backups_delete_at IS NULL AND ${IS_FREE}
+     AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = owners.id)`;
+  const found = await pool.query<{ id: string }>(
+    `SELECT id FROM owners WHERE ${due} ORDER BY no_backups_since, id LIMIT $2`,
+    [afterDays, limit],
+  );
+  let deleted = 0;
+  for (const { id } of found.rows) {
+    // Checked again under the owner's lock, which uploads take too, so a backup can't arrive in between.
+    const result = await inRequestTransaction(pool, async (client) => {
+      await lockOwner(client, id);
+      return client.query(`DELETE FROM owners WHERE id = $2 AND ${due}`, [afterDays, id]);
+    });
+    deleted += result.rowCount ?? 0;
+  }
+  return deleted;
+}
+
+/** A free account to email: it has backups, but went unused. */
+export interface UnusedAccount {
+  ownerId: string;
+  username: string;
+  email: string;
+  /** When its backups will be cleared, if the notice goes now. */
+  clearAt: Date;
+}
+
+/**
+ * Free accounts with backups that weren't used for `periods.unusedNoticeMonths`
+ * and haven't had the notice, unused longest first, at most `limit`. Locked
+ * backups are left to their own wait.
+ */
+export async function findUnusedAccounts(
+  pool: pg.Pool,
+  periods: CleanupPeriods,
+  limit: number,
+): Promise<UnusedAccount[]> {
+  const result = await pool.query<{ id: string; username: string; email: string; clear_at: Date }>(
+    `SELECT id, username, email, now() + $2 * interval '1 day' AS clear_at
+     FROM owners
+     WHERE unused_notice_at IS NULL AND last_used_at <= now() - make_interval(months => $1)
+       AND backups_delete_at IS NULL AND ${IS_FREE}
+       AND EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = owners.id)
+     ORDER BY last_used_at, id
+     LIMIT $3`,
+    [periods.unusedNoticeMonths, periods.unusedClearDays, limit],
+  );
+  return result.rows.map((row) => ({ ownerId: row.id, username: row.username, email: row.email, clearAt: row.clear_at }));
+}
+
+/**
+ * Notes that the notice went out, which starts its days. False, changing
+ * nothing, if the account was used (or locked) since it was found.
+ */
+export async function markUnusedNoticeSent(pool: pg.Pool, ownerId: string, unusedNoticeMonths: number) {
+  const result = await pool.query(
+    `UPDATE owners SET unused_notice_at = now()
+     WHERE id = $1 AND unused_notice_at IS NULL AND last_used_at <= now() - make_interval(months => $2)
+       AND backups_delete_at IS NULL`,
+    [ownerId, unusedNoticeMonths],
+  );
+  return result.rowCount === 1;
+}
+
+/**
+ * Deletes the backups of free accounts whose notice went `afterDays` ago with
+ * no use since, those noticed first, at most `limit` (only `ownerId`'s if
+ * given). The account stays, with its keys, and its clock for
+ * deleteEmptyAccounts starts. Locked backups are left to their own wait.
+ * Returns how many accounts' backups it cleared.
+ */
+export async function clearUnusedBackups(
+  pool: pg.Pool,
+  afterDays: number,
+  limit: number,
+  store?: ImageStore,
+  ownerId?: string,
+): Promise<number> {
+  const due = `unused_notice_at <= now() - $1 * interval '1 day' AND last_used_at < unused_notice_at
+     AND backups_delete_at IS NULL AND ${IS_FREE}`;
+  const found = await pool.query<{ id: string }>(
+    `SELECT id FROM owners WHERE ${due} AND ($2::uuid IS NULL OR id = $2) ORDER BY unused_notice_at, id LIMIT $3`,
+    [afterDays, ownerId ?? null, limit],
+  );
+  let cleared = 0;
+  for (const { id } of found.rows) {
+    const objectKeys = await inRequestTransaction(pool, async (client) => {
+      await lockOwner(client, id);
+      // Checked again under the lock (and the row locked against recordUse): it may have been used just now.
+      const still = await client.query(`SELECT 1 FROM owners WHERE id = $2 AND ${due} FOR UPDATE`, [afterDays, id]);
+      if (still.rowCount === 0) return undefined;
+      const keys = await objectKeysWhere(client, 'owner_id = $1', [id]);
+      await client.query('DELETE FROM campaigns WHERE owner_id = $1', [id]);
+      await client.query('UPDATE owners SET unused_notice_at = NULL, no_backups_since = now() WHERE id = $1', [id]);
+      return keys;
+    });
+    if (objectKeys === undefined) continue;
+    cleared += 1;
+    if (store) await deleteQuietly(store, objectKeys);
+  }
+  return cleared;
+}
+
+// ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
 
@@ -671,6 +840,8 @@ export interface Session {
   backupsDeleteAt: Date | null;
   /** Whether the account has a free slot of online storage. */
   storageGranted: boolean;
+  /** Whether recordUse should run: the last use was written over an hour ago, or a notice is waiting to be cancelled. */
+  useIsStale: boolean;
 }
 
 /** The session a token belongs to, unless it ran out. Using it counts as using it (it lasts longer). */
@@ -680,11 +851,13 @@ export async function findSession(pool: pg.Pool, token: string): Promise<Session
     email_verified_at: Date | null;
     backups_delete_at: Date | null;
     storage_granted_at: Date | null;
+    use_is_stale: boolean;
   }>(
     `UPDATE sessions s SET last_used_at = now()
      FROM owners o
      WHERE s.token_hash = $1 AND o.id = s.owner_id AND s.last_used_at >= now() - interval '${SESSION_IDLE_DAYS} days'
-     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at, o.storage_granted_at`,
+     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at, o.storage_granted_at,
+               (o.last_used_at < now() - interval '${USE_WRITE_INTERVAL}' OR o.unused_notice_at IS NOT NULL) AS use_is_stale`,
     [hashToken(token)],
   );
   const [row] = result.rows;
@@ -694,6 +867,7 @@ export async function findSession(pool: pg.Pool, token: string): Promise<Session
       emailVerified: row.email_verified_at !== null,
       backupsDeleteAt: row.backups_delete_at,
       storageGranted: row.storage_granted_at !== null,
+      useIsStale: row.use_is_stale,
     }
   );
 }
@@ -1320,7 +1494,10 @@ export async function saveCampaignBackup(
           [ownerId, image.id, campaign.id, image.type, objectKey === null ? image.bytes : null, objectKey],
         );
       }
-      await client.query('UPDATE owners SET last_used_at = now() WHERE id = $1', [ownerId]);
+      await client.query(
+        'UPDATE owners SET last_used_at = now(), no_backups_since = NULL, unused_notice_at = NULL WHERE id = $1',
+        [ownerId],
+      );
       return oldKeys;
     });
   } catch (error) {
@@ -1342,7 +1519,9 @@ export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string,
     await requireUnlocked(client, ownerId);
     const keys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, id]);
     const result = await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);
-    return (result.rowCount ?? 0) > 0 ? keys : undefined;
+    if ((result.rowCount ?? 0) === 0) return undefined;
+    await markIfNoBackups(client, ownerId);
+    return keys;
   });
   if (objectKeys === undefined) return false;
   if (store) await deleteQuietly(store, objectKeys);
@@ -1362,6 +1541,14 @@ export interface ServerStats {
   /** Confirmed accounts waiting for a slot. */
   waitingAccounts: number;
   lockedAccounts: number;
+  /** Accounts paid for (paid_until in the future), which cleanup skips. */
+  paidAccounts: number;
+  /** Free accounts with backups, unused long enough to be emailed a notice: those the daily email cap held back. */
+  noticeDueAccounts: number;
+  /** Free accounts emailed the notice, whose backups will be cleared unless they are used. */
+  noticedAccounts: number;
+  /** Free accounts with no backups for long enough to be deleted on the next run. */
+  deletionDueAccounts: number;
   campaigns: number;
   /** Bytes backups keep in Postgres (see the campaigns table). */
   postgresBytes: number;
@@ -1373,13 +1560,17 @@ export interface ServerStats {
   oldestLastUsedAt: Date | null;
 }
 
-export async function getServerStats(pool: pg.Pool, now = new Date()): Promise<ServerStats> {
+export async function getServerStats(pool: pg.Pool, periods: CleanupPeriods, now = new Date()): Promise<ServerStats> {
   const result = await pool.query<{
     accounts: number;
     confirmed_accounts: number;
     slots_used: number;
     waiting_accounts: number;
     locked_accounts: number;
+    paid_accounts: number;
+    notice_due_accounts: number;
+    noticed_accounts: number;
+    deletion_due_accounts: number;
     oldest_last_used_at: Date | null;
     campaigns: number;
     postgres_bytes: number;
@@ -1394,13 +1585,23 @@ export async function getServerStats(pool: pg.Pool, now = new Date()): Promise<S
                   count(*) FILTER (WHERE storage_granted_at IS NULL AND email_verified_at IS NOT NULL)::int
                     AS waiting_accounts,
                   count(*) FILTER (WHERE backups_delete_at IS NOT NULL)::int AS locked_accounts,
+                  count(*) FILTER (WHERE NOT ${IS_FREE})::int AS paid_accounts,
+                  count(*) FILTER (WHERE ${IS_FREE} AND backups_delete_at IS NULL AND unused_notice_at IS NULL
+                                     AND last_used_at <= now() - make_interval(months => $2)
+                                     AND EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = owners.id))::int
+                    AS notice_due_accounts,
+                  count(*) FILTER (WHERE ${IS_FREE} AND unused_notice_at IS NOT NULL)::int AS noticed_accounts,
+                  count(*) FILTER (WHERE ${IS_FREE} AND backups_delete_at IS NULL
+                                     AND no_backups_since <= now() - $3 * interval '1 day'
+                                     AND last_used_at < now() - interval '${IN_USE_GUARD}')::int
+                    AS deletion_due_accounts,
                   min(last_used_at) FILTER (WHERE storage_granted_at IS NOT NULL) AS oldest_last_used_at
            FROM owners) o,
           (SELECT count(*)::int AS campaigns,
                   coalesce(sum(postgres_bytes), 0)::double precision AS postgres_bytes,
                   coalesce(sum(size_bytes - postgres_bytes), 0)::double precision AS image_store_bytes
            FROM campaigns) c`,
-    [now],
+    [now, periods.unusedNoticeMonths, periods.emptyDeleteDays],
   );
   const row = result.rows[0];
   if (!row) throw new Error('The stats query returned no row.');
@@ -1410,6 +1611,10 @@ export async function getServerStats(pool: pg.Pool, now = new Date()): Promise<S
     slotsUsed: row.slots_used,
     waitingAccounts: row.waiting_accounts,
     lockedAccounts: row.locked_accounts,
+    paidAccounts: row.paid_accounts,
+    noticeDueAccounts: row.notice_due_accounts,
+    noticedAccounts: row.noticed_accounts,
+    deletionDueAccounts: row.deletion_due_accounts,
     campaigns: row.campaigns,
     postgresBytes: row.postgres_bytes,
     imageStoreBytes: row.image_store_bytes,

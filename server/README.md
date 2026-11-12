@@ -11,7 +11,8 @@ How to run it locally, the environment variables, and how it's deployed are in [
 
 | File | What it does |
 |---|---|
-| `src/index.ts` | Starts the server: reads the settings, migrates the database, listens. |
+| `src/index.ts` | Starts the server: reads the settings, migrates the database, runs the cleanups due, listens. |
+| `src/cleanup.ts` | Cleans up free accounts left unused (see "Cleaning up free accounts"). |
 | `src/config.ts` | Reads and checks the environment variables. |
 | `src/app.ts` | The routes (Hono), session checks, CORS, the rate limits, and the upload size limit. |
 | `src/clientSecret.ts` | Checks and hashes login secrets and recovery proofs (what the app sends instead of a password or recovery code). |
@@ -49,7 +50,31 @@ and change that account's backups, and nobody else's.
   list, restore, and delete, but not back up. `grantFreeSlots` (in `db.ts`, under a server-wide advisory lock) gives free
   slots to confirmed accounts, those confirmed longest ago first. It runs on start, after an email is confirmed (by its link
   or a password reset), after an account is deleted, and when a waiting account is loaded or tries to back up. Locked and
-  `none` accounts keep their slot; only deleting the account frees it.
+  `none` accounts keep their slot; only deleting the account (by its owner, or by the cleanup below) frees it.
+
+### Cleaning up free accounts
+
+So that slots go to people who use them, `cleanUpAccounts` (`cleanup.ts`) handles free accounts. There's no timer: it
+runs on every start, and, since a server in use may not sleep and restart for weeks, after a request once 24 hours have
+passed since the last run started (`cleanupScheduler`, not awaited, never two runs at once). An account is **paid** while `owners.paid_until` is in the future; there is no billing yet, so
+it is set by hand (`UPDATE owners SET paid_until = '2027-01-01' WHERE username = '…'`). Paid accounts are skipped. The
+periods are `CLEANUP_PERIODS` in `app.ts`.
+
+1. **Unused, with backups**: no use for 6 months. A use is a login, any request with a session, or an upload
+   (`owners.last_used_at`; requests write it at most every 10 minutes). The owner is emailed that the backups will be deleted
+   on a date 30 days away unless they log in. The email counts against the daily cap; `unused_notice_at` is set only once
+   it went, so a capped or failed email is tried again on a later run.
+2. **30 days after the email**, with no use since, the backups are deleted with their images, as `purgeDueBackups` does,
+   but the account and its keys stay. Any use before then clears `unused_notice_at` (`recordUse`). A use after the date
+   doesn't: the backups are cleared first, as if the server had been awake.
+3. **No backups for 30 days**: since sign-up, or since the last backup went (deleted by the owner, or by rule 2 or the end
+   of a lock; `owners.no_backups_since`), and not used in the last hour, so a visit in progress isn't cut short. The
+   account is deleted, without an email, confirmed or not, and its slot goes to the account that has waited longest.
+   `accountDeleteAt` in the account says when.
+
+Locked accounts are skipped: their own 30-day wait decides, and nothing replaces or deletes their backups early. Each
+step takes at most `CLEANUP_BATCH_SIZE` accounts per run, oldest first, and checks each one again under the owner's
+lock, which uploads take too.
 
 ## End-to-end encryption
 
@@ -87,7 +112,7 @@ is in the app (`src/lib/encryption.ts`, `src/db/backupEncryption.ts`, Web Crypto
   refused (409), since nothing could open what it stored. The app makes a new key with `POST /api/accounts/me/data-key`.
 
 `purgeDueBackups` deletes what is due, with its images, on start and when that owner logs in, loads their account, or uses a
-reset link. There's no timer, since the free server sleeps. A date in the past can't be cancelled.
+reset link. Afterwards the account has no backups, so the cleanup's rule 3 applies (see "Cleaning up free accounts"). There's no timer, since the free server sleeps. A date in the past can't be cancelled.
 
 ## API
 
@@ -103,7 +128,7 @@ Errors are JSON: `{ "error": "<message for the user>" }`. "Session" below means 
 | POST | `/api/sessions/salt` | | `{ login }` | `{ kdfSalt, kdfIterations }`, made up for a login with no account |
 | POST | `/api/sessions` | | `{ login, loginSecret }` | `{ token, account }`. 401 if wrong, 429 after 10 wrong tries in 15 minutes |
 | DELETE | `/api/sessions/current` | ✓ | | 204: logs out |
-| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted }`. `usedRecordBytes` and `recordsQuotaBytes` are the same for records alone (everything but images), which have their own quota |
+| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted, accountDeleteAt }`. `accountDeleteAt` is when a free account with no backups will be deleted (else null). `usedRecordBytes` and `recordsQuotaBytes` are the same for records alone (everything but images), which have their own quota |
 | DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups, and gives its slot to the account that has waited longest. 403 if wrong, 423 if locked |
 | POST | `/api/accounts/me/password` | ✓ | `{ currentLoginSecret, <password>, wrappedDataKey }` (no key if the account has none) | 204: logs out other browsers. 403 if wrong, 409 if the key doesn't match the account's state |
 | POST | `/api/accounts/me/data-key` | ✓ | `{ loginSecret, <new key> }` | 204. 403 if wrong, 409 unless the state is `none` |

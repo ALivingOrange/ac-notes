@@ -3,6 +3,7 @@
 
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { cleanUpAccounts, cleanupScheduler } from './cleanup.js';
 import { ConfigError, readConfig, type Config } from './config.js';
 import { createPool, grantFreeSlots, purgeDueBackups, sweepOrphans } from './db.js';
 import { createR2Store } from './imageStore.js';
@@ -47,6 +48,24 @@ void grantFreeSlots(pool, config.limits.freeSlots).then(
 );
 
 const mailer = config.email ? relayMailer(config.email.relayUrl, config.email.relaySecret) : consoleMailer;
+
+// Free accounts left unused (see cleanup.ts): now, and then after a request once a day has passed. Not awaited either.
+const cleanUpIfDue = cleanupScheduler(async () => {
+  const { noticesSent, backupsCleared, accountsDeleted } = await cleanUpAccounts({
+    pool,
+    imageStore,
+    mailer,
+    appUrl: config.appUrl,
+    emailsPerDay: config.limits.emailsPerDay,
+    freeSlots: config.limits.freeSlots,
+  });
+  if (noticesSent + backupsCleared + accountsDeleted === 0) return;
+  console.log(
+    `Cleaned up unused accounts: emailed ${noticesSent}, cleared the backups of ${backupsCleared}, ` +
+      `deleted ${accountsDeleted} with no backups.`,
+  );
+});
+cleanUpIfDue();
 const app = createApp({
   pool,
   imageStore,
@@ -54,6 +73,7 @@ const app = createApp({
   mailer,
   appUrl: config.appUrl,
   limits: config.limits,
+  afterRequest: cleanUpIfDue,
 });
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   const images = imageStore ? `R2 bucket ${config.r2?.bucket}` : 'Postgres';

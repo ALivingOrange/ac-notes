@@ -161,8 +161,12 @@ erDiagram
     bytea recovery_hash "SHA-256 of the recovery proof"
     text recovery_wrapped_data_key "for the recovery code"
     timestamptz backups_delete_at "set while locked"
+    timestamptz storage_granted_at "null while waiting for a slot"
+    timestamptz paid_until "paid while in the future"
     timestamptz created_at
-    timestamptz last_used_at
+    timestamptz last_used_at "login, session request, or upload"
+    timestamptz no_backups_since "null while it has backups"
+    timestamptz unused_notice_at "when the unused notice went"
   }
   sessions {
     bytea token_hash PK "SHA-256 of the token"
@@ -270,7 +274,14 @@ an emailed link before backing up.
   free server sleeps, and no holding a slot for whoever is first in line, since an account that never comes back would hold
   up everyone behind it. A waiting account can log in, list, restore, and delete, but a PUT answers 403. An account keeps
   its slot until it is deleted, locked or not. `GET /api/status` tells the sign-up form how many slots are left.
-  `owners.storage_granted_at` (when an account got its slot) is something the server can see. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
+  `owners.storage_granted_at` (when an account got its slot) is something the server can see.
+- **Free accounts left unused are cleaned up** (`cleanup.ts`, on every start and after a request once a day has passed, a few per step,
+  oldest first), so slots go
+  to people who use them. Free means `owners.paid_until` is null or past; paid accounts (set by hand for now) are
+  skipped. One with backups and no use for 6 months (a login, any request with a session, or an upload) is emailed;
+  30 days after that email really went, its backups are deleted unless it was used meanwhile. One with no backups for
+  30 days (since sign-up, or since its last backup went) is deleted, and its slot goes to the next account in line.
+  Locked accounts are left to their lock's own wait. Each change is checked again under the owner's lock. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
   address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
   Quotas count what storing a backup takes (`storedBytes`: its images and its records), not the size of the zip, which
   can be a thousandth of that. The app works out the same number before uploading (`estimateStoredBytes` in
@@ -420,7 +431,8 @@ to 1800 characters by whole characters; the order of the report keeps the descri
 - **Server** (Vitest, real Postgres): every route, including accounts and sessions (only hashes are stored; 401 for
   missing or unknown tokens), reset links, the lock on backups (with an upload caught in the middle) and the deletion at
   its date, refusing plain-text uploads, isolation between accounts, quotas and the records caps, free slots (including two
-  confirmations racing for the last one), the email cap across a restart, the rate limits (with a fake clock), migrations (they are never edited, destroy no data, and keep
+  confirmations racing for the last one), the cleanup of unused free accounts (both rules at their boundaries, the email
+  cap and relay failures deferring the notice, use cancelling it, paid and locked accounts skipped), the email cap across a restart, the rate limits (with a fake clock), migrations (they are never edited, destroy no data, and keep
   rows stored at the first version), CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
   exactly the same records and image bytes. The test fixture is the app's sample campaign as the app exports it, so
   the two halves are tested against the same file.
@@ -473,8 +485,9 @@ the top of that file and unit-tested; the canvas part was checked by hand in Chr
   the backups. They can't read or destroy the backups.
 - Backups are deleted when the server starts or the owner returns, not on a timer, so they can outlast their date. They
   can't be opened after it.
-- Each account may store 40 MB, and only `FREE_SLOTS` accounts get storage at all; the rest wait. Accounts that are never
-  used again keep their slot, since nothing cleans them up yet (`owners.last_used_at` is there for that, and
-  `npm run stats` shows the oldest).
+- Each account may store 40 MB, and only `FREE_SLOTS` accounts get storage at all; the rest wait. A free account that is
+  never used again keeps its slot for up to about 7 months (6 unused, 30 days after the email, 30 more with no backups),
+  and longer while the server's daily emails run out. The cleanup has no timer: it runs on start and at most daily after
+  a request, so on a server nobody calls it runs late.
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
 - Backups are limited to 50 MB, which is mostly map images.

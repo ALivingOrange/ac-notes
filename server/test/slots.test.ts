@@ -3,7 +3,7 @@
 // database (TEST_DATABASE_URL).
 
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS } from '../src/app.js';
+import { CLEANUP_PERIODS, DEFAULT_LIMITS } from '../src/app.js';
 import { backupFromZip, backupToZip, storedBytes, type CampaignBackup } from '../src/backupFormat.js';
 import { getServerStats, grantFreeSlots } from '../src/db.js';
 import { createMemoryStore } from '../src/imageStore.js';
@@ -286,7 +286,7 @@ describe('the numbers for npm run stats', () => {
     await pool.query("UPDATE owners SET last_used_at = '2026-03-04T05:06:07Z' WHERE username = 'second'");
     await pool.query("UPDATE owners SET last_used_at = '2025-01-01T00:00:00Z' WHERE username = 'third'"); // no slot
 
-    const stats = await getServerStats(pool, new Date(clock.now));
+    const stats = await getServerStats(pool, CLEANUP_PERIODS, new Date(clock.now));
     const bigImages = big.images.reduce((total, image) => total + image.bytes.byteLength, 0);
     expect(stats).toEqual({
       accounts: 4,
@@ -294,6 +294,10 @@ describe('the numbers for npm run stats', () => {
       slotsUsed: 2,
       waitingAccounts: 1,
       lockedAccounts: 0,
+      paidAccounts: 0,
+      noticeDueAccounts: 1, // "second", last used over 6 months ago
+      noticedAccounts: 0,
+      deletionDueAccounts: 0,
       campaigns: 2,
       postgresBytes: storedBytes(backupFromZip(encryptedSampleZip())) + storedBytes(big) - bigImages,
       imageStoreBytes: bigImages,

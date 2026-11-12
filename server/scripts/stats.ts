@@ -3,6 +3,7 @@
 // from .env, as `npm run dev` does. Prints counts only: never a username, an
 // email, or anything a user wrote.
 
+import { CLEANUP_PERIODS } from '../src/app.js';
 import { ConfigError, readLimits, readR2 } from '../src/config.js';
 import { createPool, getServerStats } from '../src/db.js';
 
@@ -29,7 +30,7 @@ try {
 
 const pool = createPool(databaseUrl);
 try {
-  const stats = await getServerStats(pool);
+  const stats = await getServerStats(pool, CLEANUP_PERIODS);
   const lines: [string, string | number][] = [
     ['Accounts', stats.accounts],
     ['Confirmed accounts', stats.confirmedAccounts],
@@ -37,6 +38,10 @@ try {
     ['Slots used / total', `${stats.slotsUsed} / ${freeSlots}`],
     ['Waiting for a slot', stats.waitingAccounts],
     ['Locked accounts', stats.lockedAccounts],
+    ['Paid accounts', stats.paidAccounts],
+    ['Unused, to be emailed', stats.noticeDueAccounts],
+    ['Emailed, backups to be cleared', stats.noticedAccounts],
+    ['No backups, to be deleted', stats.deletionDueAccounts],
     ['Campaigns', stats.campaigns],
     ['In Postgres', megabytes(stats.postgresBytes)],
     ['In R2', megabytes(stats.imageStoreBytes)],
