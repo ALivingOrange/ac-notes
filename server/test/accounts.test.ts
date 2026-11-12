@@ -423,7 +423,12 @@ describe('logging in', () => {
 });
 
 describe('changing the password', () => {
-  function change(token: string, current: string, password: string, wrappedDataKey: string | undefined = NEW_WRAPPED_KEY) {
+  function change(
+    token: string,
+    current: string,
+    password: string,
+    wrappedDataKey: string | undefined = NEW_WRAPPED_KEY,
+  ) {
     const form = { currentLoginSecret: loginSecretOf(current), ...passwordSettings(password), wrappedDataKey };
     return postJson('/api/accounts/me/password', form, token);
   }
@@ -532,7 +537,11 @@ describe('resetting a forgotten password', () => {
     expect((await ask('A'.repeat(43), RECOVERY_PROOF)).status).toBe(400);
     const right = await ask(link, RECOVERY_PROOF);
     expect(right.status).toBe(200);
-    expect(await right.json()).toEqual({ recoveryWrappedDataKey: RECOVERY_WRAPPED_DATA_KEY, keyGeneration: 1, oldKey: false });
+    expect(await right.json()).toEqual({
+      recoveryWrappedDataKey: RECOVERY_WRAPPED_DATA_KEY,
+      keyGeneration: 1,
+      oldKey: false,
+    });
   });
 
   it('keeps the link and changes nothing when the recovery code is wrong', async () => {
@@ -630,7 +639,11 @@ describe('resetting without the recovery code', () => {
     await stillLocked(await requestWith(token, `/api/campaigns/${sampleId}`, { method: 'DELETE' }));
     const secret = loginSecretOf('a brand new password');
     await stillLocked(await postJson('/api/accounts/me', { loginSecret: secret }, token, 'DELETE'));
-    const newCode = { loginSecret: secret, recoveryProof: loginSecretOf('a new code'), recoveryWrappedDataKey: NEW_WRAPPED_KEY };
+    const newCode = {
+      loginSecret: secret,
+      recoveryProof: loginSecretOf('a new code'),
+      recoveryWrappedDataKey: NEW_WRAPPED_KEY,
+    };
     await stillLocked(await postJson('/api/accounts/me/recovery-code', newCode, token));
 
     const newKey = { loginSecret: secret, ...NEW_DATA_KEY };
@@ -682,7 +695,11 @@ describe('resetting without the recovery code', () => {
 
       expect((await cancelDeletion(token)).status).toBe(204);
 
-      expect(await me(token)).toMatchObject({ backupState: 'ready', wrappedDataKey: NEW_WRAPPED_KEY, backupsDeleteAt: null });
+      expect(await me(token)).toMatchObject({
+        backupState: 'ready',
+        wrappedDataKey: NEW_WRAPPED_KEY,
+        backupsDeleteAt: null,
+      });
       expect((await requestWith(elsewhere, '/api/accounts/me')).status).toBe(401);
       expect((await put(token)).status).toBe(200);
     });
@@ -701,7 +718,11 @@ describe('resetting without the recovery code', () => {
 
     it('never gives the recovery copy of the key for a wrong proof', async () => {
       const token = await lockedVolo();
-      const response = await postJson('/api/accounts/me/recovery-key', { recoveryProof: loginSecretOf('a guess') }, token);
+      const response = await postJson(
+        '/api/accounts/me/recovery-key',
+        { recoveryProof: loginSecretOf('a guess') },
+        token,
+      );
       expect(response.status).toBe(403);
       expect(await response.text()).not.toContain(RECOVERY_WRAPPED_DATA_KEY);
     });
@@ -723,14 +744,20 @@ describe('resetting without the recovery code', () => {
       const response = await resetWithCode(await resetLink(), 'the password at last');
       expect(response.status).toBe(200);
       const body = (await response.json()) as { token: string; account: AccountAnswer };
-      expect(body.account).toMatchObject({ backupState: 'ready', backupsDeleteAt: null, wrappedDataKey: NEW_WRAPPED_KEY });
+      expect(body.account).toMatchObject({
+        backupState: 'ready',
+        backupsDeleteAt: null,
+        wrappedDataKey: NEW_WRAPPED_KEY,
+      });
       expect((await put(body.token)).status).toBe(200);
     });
   });
 
   describe('when the date comes', () => {
     const dateHasPassed = () =>
-      pool.query("UPDATE owners SET backups_delete_at = now() - interval '1 second' WHERE backups_delete_at IS NOT NULL");
+      pool.query(
+        "UPDATE owners SET backups_delete_at = now() - interval '1 second' WHERE backups_delete_at IS NOT NULL",
+      );
 
     it('deletes the backups and the recovery copy, and the account starts over', async () => {
       const token = await lockedVolo();
@@ -740,9 +767,17 @@ describe('resetting without the recovery code', () => {
 
       const account = await me(token);
 
-      expect(account).toMatchObject({ backupState: 'none', backupsDeleteAt: null, wrappedDataKey: null, campaignCount: 0 });
+      expect(account).toMatchObject({
+        backupState: 'none',
+        backupsDeleteAt: null,
+        wrappedDataKey: null,
+        campaignCount: 0,
+      });
       expect(await campaignCount()).toBe(1); // the other account's
-      const stored = await pool.query('SELECT recovery_hash, recovery_wrapped_data_key FROM owners WHERE username = $1', ['Volo']);
+      const stored = await pool.query(
+        'SELECT recovery_hash, recovery_wrapped_data_key FROM owners WHERE username = $1',
+        ['Volo'],
+      );
       expect(stored.rows).toEqual([{ recovery_hash: null, recovery_wrapped_data_key: null }]);
 
       const newKey = { loginSecret: loginSecretOf('a brand new password'), ...NEW_DATA_KEY };
@@ -754,7 +789,9 @@ describe('resetting without the recovery code', () => {
       const token = await lockedVolo();
       await dateHasPassed();
       expect((await cancelDeletion(token)).status).toBe(409);
-      expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(403);
+      expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(
+        403,
+      );
       expect(await campaignCount()).toBe(0);
     });
 
@@ -800,7 +837,9 @@ describe('replacing the recovery code', () => {
     const token = await signUpVolo();
     const form = { loginSecret: loginSecretOf('not the password'), ...newCode };
     expect((await postJson('/api/accounts/me/recovery-code', form, token)).status).toBe(403);
-    expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(200);
+    expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(
+      200,
+    );
   });
 
   it('makes the old code stop working', async () => {
@@ -822,7 +861,12 @@ describe('deleting the account', () => {
     expect((await put(token)).status).toBe(200);
     expect((await put(other)).status).toBe(200);
 
-    const wrong = await postJson('/api/accounts/me', { loginSecret: loginSecretOf('not the password') }, token, 'DELETE');
+    const wrong = await postJson(
+      '/api/accounts/me',
+      { loginSecret: loginSecretOf('not the password') },
+      token,
+      'DELETE',
+    );
     expect(wrong.status).toBe(403);
     expect((await postJson('/api/accounts/me', { loginSecret: loginSecretOf() }, token, 'DELETE')).status).toBe(204);
 

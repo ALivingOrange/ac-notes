@@ -99,11 +99,7 @@ export function ReplacePinsDialog({ request, onReplace, onClose }: ReplacePinsDi
               {groups.map((group) => (
                 <li key={group.map.id}>
                   <label>
-                    <input
-                      type="checkbox"
-                      checked={checked.has(group.map.id)}
-                      onChange={() => toggle(group.map.id)}
-                    />
+                    <input type="checkbox" checked={checked.has(group.map.id)} onChange={() => toggle(group.map.id)} />
                     {group.map.title || 'Untitled'}
                     {group.pins.length > 1 && <span className="muted"> ({group.pins.length} pins)</span>}
                   </label>

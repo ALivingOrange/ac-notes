@@ -147,7 +147,12 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
   return (
     // Escape is handled by the browser's <dialog>, which then fires `onClose`. A click on
     // the backdrop doesn't close it, so a drag that ends outside doesn't lose the moves.
-    <dialog ref={dialogRef} className="modal vault-import-dialog" aria-labelledby="vault-import-title" onClose={onClose}>
+    <dialog
+      ref={dialogRef}
+      className="modal vault-import-dialog"
+      aria-labelledby="vault-import-title"
+      onClose={onClose}
+    >
       {result && report && (
         <div className="dialog-content">
           <h2 id="vault-import-title">
@@ -204,12 +209,19 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
                             className="vault-folder-name"
                             draggable
                             title={`Drag to move all ${plural(group.notes.length, 'note')} in this folder`}
-                            onDragStart={(event) => startDrag(event, group.notes.map((note) => note.path))}
+                            onDragStart={(event) =>
+                              startDrag(
+                                event,
+                                group.notes.map((note) => note.path),
+                              )
+                            }
                           >
                             <span className="vault-folder-grip" aria-hidden="true">
                               ⠿
                             </span>
-                            <span className="vault-folder-title">{group.folder === '' ? 'Top level' : group.folder}</span>
+                            <span className="vault-folder-title">
+                              {group.folder === '' ? 'Top level' : group.folder}
+                            </span>
                             <span className="vault-folder-count">{group.notes.length}</span>
                           </div>
                           <ul>
@@ -241,7 +253,10 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
 
               <ul className="vault-import-notes muted">
                 {brokenLinks > 0 && (
-                  <li>{plural(brokenLinks, 'link')} point to notes that don’t exist yet. This is probably fine, just letting you know.</li>
+                  <li>
+                    {plural(brokenLinks, 'link')} point to notes that don’t exist yet. This is probably fine, just
+                    letting you know.
+                  </li>
                 )}
                 {report.skipped.length > 0 && (
                   <li>{plural(report.skipped.length, 'file')} in template or hidden folders left out.</li>

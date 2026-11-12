@@ -29,7 +29,14 @@ type Choice = { type: 'existing'; ref: LinkRef } | { type: 'newNote' } | { type:
  * Search box with an always-open list, for choosing what a pin points at.
  * Choosing "New note" then asks for the note's template.
  */
-export function TargetSearch({ options, onPick, onCreateNote, onCreateMap, onCancel, mapLocationTitle }: TargetSearchProps) {
+export function TargetSearch({
+  options,
+  onPick,
+  onCreateNote,
+  onCreateMap,
+  onCancel,
+  mapLocationTitle,
+}: TargetSearchProps) {
   const listId = useId();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);

@@ -48,7 +48,14 @@ import {
   type AccountSecrets,
 } from '../lib/encryption';
 import { generateRecoveryCode, normalizeRecoveryCode } from '../lib/recoveryCode';
-import { backupFromZip, backupToZip, BackupError, importCampaign, readCampaignBackup, type CampaignBackup } from './backup';
+import {
+  backupFromZip,
+  backupToZip,
+  BackupError,
+  importCampaign,
+  readCampaignBackup,
+  type CampaignBackup,
+} from './backup';
 import { decryptBackup, decryptCampaignName, encryptBackup } from './backupEncryption';
 import { forgetDataKey, loadDataKey, loadKeptDataKey, saveDataKey, type KeptDataKey } from './dataKeyStore';
 import type { Campaign } from './schema';
@@ -189,7 +196,10 @@ interface SendOptions {
  * If the server says the session is unknown (it was logged out elsewhere, or
  * ran out), this browser forgets it, so the app shows the login form again.
  */
-async function send(path: string, { method = 'GET', json, zip, loggedIn = false }: SendOptions = {}): Promise<Response> {
+async function send(
+  path: string,
+  { method = 'GET', json, zip, loggedIn = false }: SendOptions = {},
+): Promise<Response> {
   const baseUrl = syncServerUrl();
   if (!baseUrl) throw new CloudSyncError('Online backup isn’t available in this copy of the app.');
 
@@ -299,7 +309,10 @@ function optionalString(value: unknown): string | null {
  */
 function readAccount(account: AccountAnswer): AccountAnswer {
   const { usedRecordBytes, recordsQuotaBytes, ...rest } = account;
-  const records = { usedRecordBytes: optionalBytes(usedRecordBytes), recordsQuotaBytes: optionalBytes(recordsQuotaBytes) };
+  const records = {
+    usedRecordBytes: optionalBytes(usedRecordBytes),
+    recordsQuotaBytes: optionalBytes(recordsQuotaBytes),
+  };
   const generation: unknown = account.keyGeneration;
   return {
     ...rest,
@@ -599,8 +612,13 @@ async function rewrapFromRecovery(
 }
 
 /** A key the server gave for a recovery code, and whether it is an old key (an older server never says so). */
-async function readRecoveryWrappedKey(response: Response): Promise<{ recoveryWrappedDataKey: string; oldKey: boolean }> {
-  const { recoveryWrappedDataKey, oldKey } = (await response.json()) as { recoveryWrappedDataKey: unknown; oldKey: unknown };
+async function readRecoveryWrappedKey(
+  response: Response,
+): Promise<{ recoveryWrappedDataKey: string; oldKey: boolean }> {
+  const { recoveryWrappedDataKey, oldKey } = (await response.json()) as {
+    recoveryWrappedDataKey: unknown;
+    oldKey: unknown;
+  };
   if (typeof recoveryWrappedDataKey !== 'string') throw new CloudSyncError(UNREADABLE_ANSWER);
   return { recoveryWrappedDataKey, oldKey: oldKey === true };
 }
@@ -867,9 +885,7 @@ export async function pullCampaign(
 ): Promise<Campaign | undefined> {
   const kept = await requireDataKey();
   const dataKey =
-    keyGeneration === undefined || keyGeneration === kept.generation
-      ? kept.key
-      : await openOldKey(kept, keyGeneration);
+    keyGeneration === undefined || keyGeneration === kept.generation ? kept.key : await openOldKey(kept, keyGeneration);
   if (!dataKey) throw new CloudSyncError(NEEDS_OLD_CODE);
   const response = await send(campaignPath(campaignId), { loggedIn: true });
   const encrypted = backupFromZip(new Uint8Array(await response.arrayBuffer()));

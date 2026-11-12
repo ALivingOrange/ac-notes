@@ -14,7 +14,14 @@ const volo: Note = {
   createdAt: 1,
   updatedAt: 1,
 };
-const city: CampaignMap = { id: 'm1', campaignId: 'c', title: 'Waterdeep', imageBlobId: 'i', createdAt: 1, updatedAt: 1 };
+const city: CampaignMap = {
+  id: 'm1',
+  campaignId: 'c',
+  title: 'Waterdeep',
+  imageBlobId: 'i',
+  createdAt: 1,
+  updatedAt: 1,
+};
 
 describe('link options', () => {
   it('describe notes and maps the same way, with ids that keep the kinds apart', () => {
@@ -25,7 +32,13 @@ describe('link options', () => {
       aliases: ['Volothamp'],
       detail: 'NPC',
     });
-    expect(mapOption(city)).toEqual({ id: 'map:m1', ref: { kind: 'map', id: 'm1' }, title: 'Waterdeep', aliases: [], detail: 'Map' });
+    expect(mapOption(city)).toEqual({
+      id: 'map:m1',
+      ref: { kind: 'map', id: 'm1' },
+      title: 'Waterdeep',
+      aliases: [],
+      detail: 'Map',
+    });
   });
 
   it('say which alias matched', () => {

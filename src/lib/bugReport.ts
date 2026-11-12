@@ -19,13 +19,15 @@ export function appBuildId(): string {
  * the user wrote in notes isn't in here: errors name notes by id at most.
  */
 export function redactSecrets(text: string): string {
-  return text
-    .replace(/#\/(verify-email|reset-password)\/\S*/g, '#/$1/[removed]')
-    .replace(/\b[0-9a-f]{64}\b/gi, '[removed token]')
-    // Session tokens and the tokens in emailed links. Base64url, so they can start or end with - or _.
-    .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[removed token]')
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[id]')
-    .replace(/\b[0-9a-z]{4}(?:[- ]?[0-9a-z]{4}){7}\b/gi, '[removed code]');
+  return (
+    text
+      .replace(/#\/(verify-email|reset-password)\/\S*/g, '#/$1/[removed]')
+      .replace(/\b[0-9a-f]{64}\b/gi, '[removed token]')
+      // Session tokens and the tokens in emailed links. Base64url, so they can start or end with - or _.
+      .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[removed token]')
+      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[id]')
+      .replace(/\b[0-9a-z]{4}(?:[- ]?[0-9a-z]{4}){7}\b/gi, '[removed code]')
+  );
 }
 
 export interface BugReportInput {
@@ -52,7 +54,9 @@ export function buildReport({ description, errors, buildId, userAgent, time }: B
   const sections = [
     `What happened:\n${description.trim() || '(not filled in)'}`,
     `App build: ${buildId}\nBrowser: ${userAgent}\nTime: ${time.toISOString()}`,
-    errors.length > 0 ? `Recent errors, newest first:\n\n${errors.toReversed().map(errorSection).join('\n\n')}` : 'No recent errors.',
+    errors.length > 0
+      ? `Recent errors, newest first:\n\n${errors.toReversed().map(errorSection).join('\n\n')}`
+      : 'No recent errors.',
   ];
   return redactSecrets(sections.join('\n\n'));
 }

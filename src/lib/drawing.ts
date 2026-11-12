@@ -53,9 +53,13 @@ function tree(x: number, y: number, size: number): string {
  * little mountains.
  */
 const FOREST_TREES =
-  tree(13, 5, 6) + tree(24, 11, 4) + tree(6, 17, 4) +
+  tree(13, 5, 6) +
+  tree(24, 11, 4) +
+  tree(6, 17, 4) +
   tree(46, 8, 3) +
-  tree(40, 28, 5) + tree(50, 37, 4) + tree(33, 38, 6);
+  tree(40, 28, 5) +
+  tree(50, 37, 4) +
+  tree(33, 38, 6);
 
 /** A wave cresting at (x, y). */
 function wave(x: number, y: number): string {
@@ -161,10 +165,15 @@ export function drawingCss(scope = ''): string {
     ],
     [['.bg', '.grid'], 'stroke:none'],
     [['.grid'], 'fill:url(#drawing-grid)'],
-    ...[...FILL_STYLES, ...LINE_STYLES, ...LABEL_SIZES].map((style): [string[], string] => [[`.${style.id}`], style.css]),
+    ...[...FILL_STYLES, ...LINE_STYLES, ...LABEL_SIZES].map((style): [string[], string] => [
+      [`.${style.id}`],
+      style.css,
+    ]),
   ];
   const prefix = scope ? `${scope} ` : '';
-  return rules.map(([selectors, body]) => `${selectors.map((selector) => prefix + selector).join(',')}{${body}}`).join('');
+  return rules
+    .map(([selectors, body]) => `${selectors.map((selector) => prefix + selector).join(',')}{${body}}`)
+    .join('');
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +321,8 @@ function distanceToSegment(point: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lengthSquared = dx * dx + dy * dy;
-  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
+  const t =
+    lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
   return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }
 
@@ -352,7 +362,11 @@ export function shapeElement(shape: Shape): ShapeElement {
     case 'line':
       return { tag: 'polyline', attributes: { class: shape.style, points: formatPoints(shape.points) } };
     case 'label':
-      return { tag: 'text', attributes: { class: shape.style, x: String(shape.x), y: String(shape.y) }, text: shape.text };
+      return {
+        tag: 'text',
+        attributes: { class: shape.style, x: String(shape.x), y: String(shape.y) },
+        text: shape.text,
+      };
   }
 }
 
@@ -475,7 +489,10 @@ function readNumber(value: string | undefined): number | undefined {
 
 function readPoints(value: string | undefined, minPoints: number): number[] | undefined {
   if (value === undefined) return undefined;
-  const numbers = value.trim().split(/[\s,]+/).map(readNumber);
+  const numbers = value
+    .trim()
+    .split(/[\s,]+/)
+    .map(readNumber);
   if (numbers.length < minPoints * 2 || numbers.length % 2 !== 0) return undefined;
   if (numbers.some((number) => number === undefined)) return undefined;
   return numbers as number[];

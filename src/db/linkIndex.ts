@@ -3,15 +3,7 @@
 
 import { linkedRefs } from '../lib/wikilinks';
 import { db } from './database';
-import {
-  isLinkRef,
-  TEMPLATES,
-  type LinkIndexEntry,
-  type LinkKind,
-  type LinkVia,
-  type Note,
-  type Pin,
-} from './schema';
+import { isLinkRef, TEMPLATES, type LinkIndexEntry, type LinkKind, type LinkVia, type Note, type Pin } from './schema';
 
 /** One outgoing link, without the source columns. */
 export interface LinkTarget {
@@ -69,11 +61,7 @@ function toEntries(sourceKind: LinkKind, sourceId: string, targets: LinkTarget[]
  * Replaces every link that comes from the given source. Duplicate targets are
  * stored once, because the table's primary key is the whole row.
  */
-export async function setLinksForSource(
-  sourceKind: LinkKind,
-  sourceId: string,
-  targets: LinkTarget[],
-): Promise<void> {
+export async function setLinksForSource(sourceKind: LinkKind, sourceId: string, targets: LinkTarget[]): Promise<void> {
   await db.transaction('rw', db.linkIndex, async () => {
     await deleteLinksForSource(sourceKind, sourceId);
     await db.linkIndex.bulkPut(toEntries(sourceKind, sourceId, targets));

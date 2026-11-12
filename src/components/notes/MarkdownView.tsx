@@ -20,7 +20,14 @@ interface MarkdownViewProps {
 }
 
 /** Rendered note body. Working wikilinks are plain `#/note/<id>` or `#/map/<id>` links that show a preview on hover. */
-export function MarkdownView({ body, campaignId, notesById, mapsById, onBrokenLinkClick, previewFor }: MarkdownViewProps) {
+export function MarkdownView({
+  body,
+  campaignId,
+  notesById,
+  mapsById,
+  onBrokenLinkClick,
+  previewFor,
+}: MarkdownViewProps) {
   const html = useMemo(() => renderBody(body, notesById, mapsById), [body, notesById, mapsById]);
   const containerRef = useRef<HTMLDivElement>(null);
   useNoteImages(containerRef, html, campaignId);
@@ -40,7 +47,13 @@ export function MarkdownView({ body, campaignId, notesById, mapsById, onBrokenLi
   return (
     <>
       {/* `renderBody` escapes everything the user wrote, so this HTML is safe. */}
-      <div ref={containerRef} className="markdown" onClick={handleClick} {...handlers} dangerouslySetInnerHTML={{ __html: html }} />
+      <div
+        ref={containerRef}
+        className="markdown"
+        onClick={handleClick}
+        {...handlers}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
       {hovered && preview && <HoverCard anchor={hovered.rect}>{preview}</HoverCard>}
     </>
   );

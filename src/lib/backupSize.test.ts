@@ -66,16 +66,31 @@ describe('backupRoom', () => {
   const account = { usedBytes: 12 * MB, quotaBytes: 40 * MB };
 
   it('adds the campaign to what is used', () => {
-    expect(backupRoom(size(3 * MB), account, 0)).toEqual({ usedAfter: 15 * MB, freeBytes: 28 * MB, fits: true, tooMuchText: false });
+    expect(backupRoom(size(3 * MB), account, 0)).toEqual({
+      usedAfter: 15 * MB,
+      freeBytes: 28 * MB,
+      fits: true,
+      tooMuchText: false,
+    });
   });
 
   it('frees the online copy the backup replaces', () => {
-    expect(backupRoom(size(30 * MB), account, 5 * MB)).toEqual({ usedAfter: 37 * MB, freeBytes: 33 * MB, fits: true, tooMuchText: false });
+    expect(backupRoom(size(30 * MB), account, 5 * MB)).toEqual({
+      usedAfter: 37 * MB,
+      freeBytes: 33 * MB,
+      fits: true,
+      tooMuchText: false,
+    });
     expect(backupRoom(size(30 * MB), account, 0).fits).toBe(false);
   });
 
   it('assumes the best case when the online copy’s size is unknown', () => {
-    expect(backupRoom(size(30 * MB), account)).toEqual({ usedAfter: 30 * MB, freeBytes: 40 * MB, fits: true, tooMuchText: false });
+    expect(backupRoom(size(30 * MB), account)).toEqual({
+      usedAfter: 30 * MB,
+      freeBytes: 40 * MB,
+      fits: true,
+      tooMuchText: false,
+    });
     expect(backupRoom(size(41 * MB), account).fits).toBe(false);
   });
 

@@ -266,8 +266,8 @@ function HomePage({ campaignName, noteCount, shortcuts }: HomePageProps) {
         <>
           <p>No notes yet. To create your first one, {newNote}.</p>
           <p>
-            The sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> can show how it works with a few
-            notes and maps.
+            The sample campaign from <a href={CAMPAIGN_HREF}>Campaigns &amp; backups</a> can show how it works with a
+            few notes and maps.
           </p>
           {/* On a new computer, the way back to campaigns backed up elsewhere. */}
           {syncServerUrl() && !loadSession() && (

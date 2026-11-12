@@ -34,7 +34,9 @@ if (!vault) {
   process.exit(1);
 }
 
-const { imageType, importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>('src/lib/obsidianImport/index.ts');
+const { imageType, importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>(
+  'src/lib/obsidianImport/index.ts',
+);
 const { backupFileName, backupToZip } = await load<typeof Backup>('src/db/backup.ts');
 
 const vaultRoot = resolve(vault);
@@ -68,7 +70,9 @@ for (const note of report.notes) byTemplate.set(note.template, (byTemplate.get(n
 const placed = report.notes.filter((note) => note.template !== 'blank').length;
 
 console.log(`\nNotes (${report.notes.length}):`);
-for (const note of [...report.notes].sort((a, b) => a.template.localeCompare(b.template) || a.path.localeCompare(b.path))) {
+for (const note of [...report.notes].sort(
+  (a, b) => a.template.localeCompare(b.template) || a.path.localeCompare(b.path),
+)) {
   const fields = note.fields.length > 0 ? `  [${note.fields.join(', ')}]` : '';
   console.log(`  ${note.template.padEnd(8)} ${note.path}  (${note.reason})${fields}`);
 }
@@ -105,9 +109,15 @@ if (report.brokenLinks.size > 0) {
 }
 
 console.log('\nSummary:');
-console.log(`  ${report.notes.length} notes: ${[...byTemplate].map(([template, count]) => `${count} ${template}`).join(', ')}`);
-console.log(`  ${placed} of ${report.notes.length} got a template (${Math.round((placed / Math.max(report.notes.length, 1)) * 100)}%)`);
+console.log(
+  `  ${report.notes.length} notes: ${[...byTemplate].map(([template, count]) => `${count} ${template}`).join(', ')}`,
+);
+console.log(
+  `  ${placed} of ${report.notes.length} got a template (${Math.round((placed / Math.max(report.notes.length, 1)) * 100)}%)`,
+);
 console.log(`  ${backup.maps.length} maps, ${backup.pins.length} pins`);
-console.log(`  ${report.resolvedLinks} links in note text resolved, ${[...report.brokenLinks.values()].reduce((a, b) => a + b, 0)} broken, ${report.attachments} attachments left out`);
+console.log(
+  `  ${report.resolvedLinks} links in note text resolved, ${[...report.brokenLinks.values()].reduce((a, b) => a + b, 0)} broken, ${report.attachments} attachments left out`,
+);
 console.log(`\nWrote ${outPath}`);
 console.log('Import it in the app: Campaigns & backups → Import from .zip…');

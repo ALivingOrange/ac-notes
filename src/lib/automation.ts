@@ -25,7 +25,6 @@ import {
 import { compareByTitle } from './compare';
 import { parseBody } from './wikilinks';
 
-
 /**
  * The location note whose "Region map" field points at the map. If several
  * do, the first by title (then id) wins, so the answer doesn't depend on
@@ -56,7 +55,10 @@ export function locationIdOfNote(note: Note): string | undefined {
  * location field set to `locationId`. Templates without a location field, or
  * maps without a location, start with no fields.
  */
-export function fieldsForPinnedNote(template: TemplateType, locationId: string | undefined): Record<string, FieldValue> {
+export function fieldsForPinnedNote(
+  template: TemplateType,
+  locationId: string | undefined,
+): Record<string, FieldValue> {
   const key = LOCATION_FIELD_KEYS[template];
   if (key === undefined || locationId === undefined) return {};
   return { [key]: { kind: 'note', id: locationId } };

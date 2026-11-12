@@ -160,7 +160,11 @@ describe('free slots', () => {
     await confirmed('nokey', target);
     for (const name of ['locked', 'nokey']) {
       await postJson('/api/password-resets', { email: `${name}@example.com` }, undefined, 'POST', target);
-      const form = { token: linkToken(`${name}@example.com`), ...passwordSettings('a new password'), giveUpBackups: true };
+      const form = {
+        token: linkToken(`${name}@example.com`),
+        ...passwordSettings('a new password'),
+        giveUpBackups: true,
+      };
       const reset = await postJson('/api/password-resets/complete', form, undefined, 'POST', target);
       expect(reset.status).toBe(200);
       expect(await reset.json()).toMatchObject({ account: { storageGranted: true } });

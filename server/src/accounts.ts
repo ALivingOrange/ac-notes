@@ -20,7 +20,13 @@ export function usernameProblem(username: string): string | undefined {
  */
 export function emailProblem(email: string): string | undefined {
   const at = email.indexOf('@');
-  if (email.length > MAX_EMAIL_LENGTH || /\s/.test(email) || at < 1 || at !== email.lastIndexOf('@') || at === email.length - 1) {
+  if (
+    email.length > MAX_EMAIL_LENGTH ||
+    /\s/.test(email) ||
+    at < 1 ||
+    at !== email.lastIndexOf('@') ||
+    at === email.length - 1
+  ) {
     return 'That doesn’t look like an email address.';
   }
   return undefined;

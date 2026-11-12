@@ -84,7 +84,12 @@ describe('deleteUnusedImages', () => {
     const campaign = await createCampaign('C');
     const id = await addNoteImage(campaign.id, png());
     const a = await createNote({ campaignId: campaign.id, title: 'A', template: 'npc', body: imageMarkdown(id) });
-    const b = await createNote({ campaignId: campaign.id, title: 'B', template: 'npc', body: imageMarkdown(id, 'Also') });
+    const b = await createNote({
+      campaignId: campaign.id,
+      title: 'B',
+      template: 'npc',
+      body: imageMarkdown(id, 'Also'),
+    });
 
     await deleteNote(a.id);
     expect(await cleanUpLater()).toBe(0);
@@ -100,7 +105,12 @@ describe('deleting maps and campaigns', () => {
     const campaign = await createCampaign('C');
     const shown = await createMap({ campaignId: campaign.id, title: 'Shown', image: png('shown') });
     const plain = await createMap({ campaignId: campaign.id, title: 'Plain', image: png('plain') });
-    await createNote({ campaignId: campaign.id, title: 'N', template: 'blank', body: imageMarkdown(shown.imageBlobId) });
+    await createNote({
+      campaignId: campaign.id,
+      title: 'N',
+      template: 'blank',
+      body: imageMarkdown(shown.imageBlobId),
+    });
 
     await deleteMap(shown.id);
     await deleteMap(plain.id);

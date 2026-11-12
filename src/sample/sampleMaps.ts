@@ -87,7 +87,10 @@ export function worldMapSvg(): string {
     { dx: 85, dy: -55, rx: 30, ry: 20 },
     { dx: -40, dy: 70, rx: 26, ry: 16 },
   ]
-    .map(({ dx, dy, rx, ry }) => `<ellipse cx="${isles.x + dx}" cy="${isles.y + dy}" rx="${rx}" ry="${ry}" fill="${PARCHMENT}" stroke="${INK}" stroke-width="3"/>`)
+    .map(
+      ({ dx, dy, rx, ry }) =>
+        `<ellipse cx="${isles.x + dx}" cy="${isles.y + dy}" rx="${rx}" ry="${ry}" fill="${PARCHMENT}" stroke="${INK}" stroke-width="3"/>`,
+    )
     .join('');
   // Faint lines of latitude.
   const latitudes = [180, 360, 540, 720]
@@ -120,9 +123,17 @@ export function continentMapSvg(): string {
   const height = 1000;
   const calder = at(PLACES.continent.calder, width, height);
 
-  const peaks: Point[] = [{ x: 880, y: 330 }, { x: 950, y: 270 }, { x: 1020, y: 220 }, { x: 1090, y: 170 }];
+  const peaks: Point[] = [
+    { x: 880, y: 330 },
+    { x: 950, y: 270 },
+    { x: 1020, y: 220 },
+    { x: 1090, y: 170 },
+  ];
   const mountains = peaks
-    .map(({ x, y }) => `<path d="M${x - 40} ${y + 40} L${x} ${y - 30} L${x + 40} ${y + 40}" fill="#c9b48c" stroke="${INK}" stroke-width="3"/>`)
+    .map(
+      ({ x, y }) =>
+        `<path d="M${x - 40} ${y + 40} L${x} ${y - 30} L${x + 40} ${y + 40}" fill="#c9b48c" stroke="${INK}" stroke-width="3"/>`,
+    )
     .join('');
 
   return svg(
@@ -151,16 +162,31 @@ export function countryMapSvg(): string {
   const capital = at(PLACES.country.highmoor, width, height);
   const wood = at(PLACES.country.thornwood, width, height);
 
-  const volcanoes: Point[] = [{ x: coast.x + 30, y: coast.y - 60 }, { x: coast.x + 90, y: coast.y - 20 }];
+  const volcanoes: Point[] = [
+    { x: coast.x + 30, y: coast.y - 60 },
+    { x: coast.x + 90, y: coast.y - 20 },
+  ];
   const ashPeaks = volcanoes
-    .map(({ x, y }) => `<path d="M${x - 30} ${y + 30} L${x - 8} ${y - 25} H${x + 8} L${x + 30} ${y + 30}" fill="#a39684" stroke="${INK}" stroke-width="3"/>`)
+    .map(
+      ({ x, y }) =>
+        `<path d="M${x - 30} ${y + 30} L${x - 8} ${y - 25} H${x + 8} L${x + 30} ${y + 30}" fill="#a39684" stroke="${INK}" stroke-width="3"/>`,
+    )
     .join('');
   const treeSpots: Point[] = [
-    { x: -60, y: -30 }, { x: 0, y: -50 }, { x: 60, y: -30 }, { x: -90, y: 30 },
-    { x: -30, y: 40 }, { x: 30, y: 40 }, { x: 90, y: 30 }, { x: 0, y: 100 },
+    { x: -60, y: -30 },
+    { x: 0, y: -50 },
+    { x: 60, y: -30 },
+    { x: -90, y: 30 },
+    { x: -30, y: 40 },
+    { x: 30, y: 40 },
+    { x: 90, y: 30 },
+    { x: 0, y: 100 },
   ];
   const trees = treeSpots
-    .map(({ x, y }) => `<circle cx="${wood.x + x}" cy="${wood.y + y}" r="24" fill="#9db37a" stroke="${INK}" stroke-width="2"/>`)
+    .map(
+      ({ x, y }) =>
+        `<circle cx="${wood.x + x}" cy="${wood.y + y}" r="24" fill="#9db37a" stroke="${INK}" stroke-width="2"/>`,
+    )
     .join('');
 
   return svg(
@@ -198,15 +224,31 @@ export function regionMapSvg(): string {
   const ruins = at(PLACES.region.ashfallRuins, width, height);
 
   const peaks: Point[] = [
-    { x: 1020, y: 230 }, { x: 1110, y: 170 }, { x: 1200, y: 240 }, { x: 1290, y: 160 },
-    { x: 1380, y: 230 }, { x: 1150, y: 330 }, { x: 1260, y: 320 }, { x: 1350, y: 330 },
+    { x: 1020, y: 230 },
+    { x: 1110, y: 170 },
+    { x: 1200, y: 240 },
+    { x: 1290, y: 160 },
+    { x: 1380, y: 230 },
+    { x: 1150, y: 330 },
+    { x: 1260, y: 320 },
+    { x: 1350, y: 330 },
   ];
   const mountains = peaks
-    .map(({ x, y }) => `<path d="M${x - 55} ${y + 60} L${x} ${y - 40} L${x + 55} ${y + 60}" fill="#c9b48c" stroke="${INK}" stroke-width="3"/>`)
+    .map(
+      ({ x, y }) =>
+        `<path d="M${x - 55} ${y + 60} L${x} ${y - 40} L${x + 55} ${y + 60}" fill="#c9b48c" stroke="${INK}" stroke-width="3"/>`,
+    )
     .join('');
   const treeSpots: Point[] = [
-    { x: 900, y: 760 }, { x: 950, y: 800 }, { x: 1010, y: 770 }, { x: 1060, y: 820 }, { x: 960, y: 860 },
-    { x: 1030, y: 880 }, { x: 1110, y: 790 }, { x: 1150, y: 860 }, { x: 880, y: 840 },
+    { x: 900, y: 760 },
+    { x: 950, y: 800 },
+    { x: 1010, y: 770 },
+    { x: 1060, y: 820 },
+    { x: 960, y: 860 },
+    { x: 1030, y: 880 },
+    { x: 1110, y: 790 },
+    { x: 1150, y: 860 },
+    { x: 880, y: 840 },
   ];
   const trees = treeSpots
     .map(({ x, y }) => `<circle cx="${x}" cy="${y}" r="26" fill="#9db37a" stroke="${INK}" stroke-width="2"/>`)
@@ -259,7 +301,10 @@ export function cityMapSvg(): string {
     }
   }
   const piers = [0, 1, 2, 3]
-    .map((i) => `<rect x="${docks.x - 150 + i * 90}" y="${docks.y + 20}" width="22" height="130" fill="#b08d5e" stroke="${INK}" stroke-width="2"/>`)
+    .map(
+      (i) =>
+        `<rect x="${docks.x - 150 + i * 90}" y="${docks.y + 20}" width="22" height="130" fill="#b08d5e" stroke="${INK}" stroke-width="2"/>`,
+    )
     .join('');
 
   return svg(
@@ -303,7 +348,10 @@ export function tavernMapSvg(): string {
     .map(({ x, y }) => `<circle cx="${x}" cy="${y}" r="42" fill="#c9a46c" stroke="${INK}" stroke-width="3"/>`)
     .join('');
   const steps = [0, 1, 2, 3, 4, 5]
-    .map((i) => `<line x1="${stairs.x - 60}" y1="${stairs.y - 60 + i * 24}" x2="${stairs.x + 60}" y2="${stairs.y - 60 + i * 24}" stroke="${INK}" stroke-width="3"/>`)
+    .map(
+      (i) =>
+        `<line x1="${stairs.x - 60}" y1="${stairs.y - 60 + i * 24}" x2="${stairs.x + 60}" y2="${stairs.y - 60 + i * 24}" stroke="${INK}" stroke-width="3"/>`,
+    )
     .join('');
 
   return svg(
@@ -357,12 +405,21 @@ export function cellarMapSvg(): string {
   const barrels: string[] = [];
   for (let row = 0; row < 2; row++) {
     for (let column = 0; column < 5; column++) {
-      barrels.push(`<circle cx="${470 + column * 75}" cy="${130 + row * 70}" r="26" fill="#9c7a4c" stroke="${INK}" stroke-width="3"/>`);
+      barrels.push(
+        `<circle cx="${470 + column * 75}" cy="${130 + row * 70}" r="26" fill="#9c7a4c" stroke="${INK}" stroke-width="3"/>`,
+      );
     }
   }
-  const crateSpots: Point[] = [{ x: 910, y: 110 }, { x: 970, y: 110 }, { x: 910, y: 170 }, { x: 1050, y: 110 }];
+  const crateSpots: Point[] = [
+    { x: 910, y: 110 },
+    { x: 970, y: 110 },
+    { x: 910, y: 170 },
+    { x: 1050, y: 110 },
+  ];
   const crates = crateSpots
-    .map(({ x, y }) => `<rect x="${x}" y="${y}" width="46" height="46" fill="#a88a5c" stroke="${INK}" stroke-width="3"/>`)
+    .map(
+      ({ x, y }) => `<rect x="${x}" y="${y}" width="46" height="46" fill="#a88a5c" stroke="${INK}" stroke-width="3"/>`,
+    )
     .join('');
   const stairs = [0, 1, 2, 3, 4, 5]
     .map((i) => `<line x1="${110 + i * 30}" y1="110" x2="${110 + i * 30}" y2="200" stroke="${INK}" stroke-width="3"/>`)
@@ -371,16 +428,28 @@ export function cellarMapSvg(): string {
     .map((i) => `<line x1="580" y1="${455 + i * 22}" x2="660" y2="${455 + i * 22}" stroke="${INK}" stroke-width="3"/>`)
     .join('');
   const waveSpots: Point[] = [
-    { x: 380, y: 700 }, { x: 520, y: 580 }, { x: 640, y: 760 },
-    { x: 780, y: 620 }, { x: 860, y: 760 }, { x: 1150, y: 745 },
+    { x: 380, y: 700 },
+    { x: 520, y: 580 },
+    { x: 640, y: 760 },
+    { x: 780, y: 620 },
+    { x: 860, y: 760 },
+    { x: 1150, y: 745 },
   ];
   const waves = waveSpots
     .map(({ x, y }) => `<path d="M${x - 30} ${y} q15 -12 30 0 t30 0" stroke="#e8f2f6" stroke-width="3"/>`)
     .join('');
   // Stones knocked out of the vault wall, as offsets from the breach.
-  const stones: Point[] = [{ x: -20, y: -40 }, { x: 5, y: 38 }, { x: 25, y: -30 }, { x: -10, y: 30 }];
+  const stones: Point[] = [
+    { x: -20, y: -40 },
+    { x: 5, y: 38 },
+    { x: 25, y: -30 },
+    { x: -10, y: 30 },
+  ];
   const rubble = stones
-    .map(({ x, y }) => `<circle cx="${breach.x + x}" cy="${breach.y + y}" r="9" fill="#8a7f6c" stroke="${INK}" stroke-width="2"/>`)
+    .map(
+      ({ x, y }) =>
+        `<circle cx="${breach.x + x}" cy="${breach.y + y}" r="9" fill="#8a7f6c" stroke="${INK}" stroke-width="2"/>`,
+    )
     .join('');
 
   return svg(

@@ -37,7 +37,11 @@ export function LockedBackupsPanel(props: {
           can’t back up online. Campaigns in this browser aren’t affected, and you can still export them to a file.
         </p>
       )}
-      <p>{props.old ? 'Found your old recovery code? Enter it to keep them.' : 'Found your recovery code? Enter it to keep them.'}</p>
+      <p>
+        {props.old
+          ? 'Found your old recovery code? Enter it to keep them.'
+          : 'Found your recovery code? Enter it to keep them.'}
+      </p>
       <form className="account-form" onSubmit={submit}>
         <Field
           label={props.old ? 'Old recovery code' : 'Recovery code'}
@@ -63,11 +67,7 @@ export function LockedBackupsPanel(props: {
 }
 
 /** Asks for the password when this browser doesn't have the key, or the account needs a new one. */
-export function UnlockPanel(props: {
-  isNewKey: boolean;
-  disabled: boolean;
-  onUnlock: (password: string) => void;
-}) {
+export function UnlockPanel(props: { isNewKey: boolean; disabled: boolean; onUnlock: (password: string) => void }) {
   const [password, setPassword] = useState('');
 
   function submit(event: FormEvent) {

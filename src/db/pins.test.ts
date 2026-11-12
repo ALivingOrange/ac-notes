@@ -130,7 +130,13 @@ describe('pins repository', () => {
 
   it('retargets pins in place and keeps the LinkIndex derivable', async () => {
     const map = await makeMap();
-    const pin = await createPin({ mapId: map.id, x: 10, y: 20, target: { kind: 'note', id: 'waterdeep' }, label: 'City' });
+    const pin = await createPin({
+      mapId: map.id,
+      x: 10,
+      y: 20,
+      target: { kind: 'note', id: 'waterdeep' },
+      label: 'City',
+    });
     const kept = await createPin({ mapId: map.id, x: 30, y: 40, target: { kind: 'note', id: 'waterdeep' } });
 
     await retargetPins([pin.id, 'missing'], { kind: 'map', id: 'waterdeep-map' });

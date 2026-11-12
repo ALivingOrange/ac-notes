@@ -186,7 +186,11 @@ export function VaultMapTree({ maps, choices, onChange }: VaultMapTreeProps) {
           {notImported.map((map) => (
             <li key={map.path}>
               <label
-                className={choices.included?.[map.path] === false ? 'vault-note vault-map vault-note-moved' : 'vault-note vault-map'}
+                className={
+                  choices.included?.[map.path] === false
+                    ? 'vault-note vault-map vault-note-moved'
+                    : 'vault-note vault-map'
+                }
                 title={map.path}
               >
                 <input type="checkbox" checked={false} onChange={() => setIncluded(map.path, true)} />

@@ -35,8 +35,7 @@ export class AppDB extends Dexie {
       // The primary key is made of every column, so the same link can only be
       // stored once, and rebuilding the index from scratch produces exactly the
       // same rows as incremental updates.
-      linkIndex:
-        '[sourceKind+sourceId+via+targetKind+targetId], [sourceKind+sourceId], [targetKind+targetId]',
+      linkIndex: '[sourceKind+sourceId+via+targetKind+targetId], [sourceKind+sourceId], [targetKind+targetId]',
     });
     // Version 2 adds favorites and recents to campaigns (not indexed, so the
     // stores stay the same). Existing campaigns start with empty lists.

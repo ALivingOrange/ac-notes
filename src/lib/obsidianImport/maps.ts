@@ -11,14 +11,7 @@
 //     circle (by title) when the parent has several.
 // The import dialog can untick or tick images and move maps in the tree.
 
-import {
-  isLinkRef,
-  type CampaignMap,
-  type FieldValue,
-  type Note,
-  type Pin,
-  type StoredImage,
-} from '../../db/schema';
+import { isLinkRef, type CampaignMap, type FieldValue, type Note, type Pin, type StoredImage } from '../../db/schema';
 import type { PreparedNote } from './convertNote';
 import { linkTargets } from './links';
 import type { ImportedMapReport, MapChoices, VaultImage } from './types';
@@ -103,7 +96,11 @@ export function pickImages(
 
   const picks = new Map<string, { imported: boolean; reason: string }>();
   for (const image of images) {
-    const folder = image.path.split('/').slice(0, -1).reverse().find((name) => MAP_FOLDER.test(name));
+    const folder = image.path
+      .split('/')
+      .slice(0, -1)
+      .reverse()
+      .find((name) => MAP_FOLDER.test(name));
     const location = linkedFrom.get(image.path);
     const pick =
       folder !== undefined
@@ -209,7 +206,7 @@ export function buildMapTree(input: MapTreeInput): {
     if (!imported(image.path)) continue;
     let parent = importedParent(image.path);
     const visited = new Set<string>();
-    for (let up = parent; up !== undefined && !visited.has(up); ) {
+    for (let up = parent; up !== undefined && !visited.has(up);) {
       if (up === image.path) {
         parent = undefined;
         break;
@@ -244,7 +241,9 @@ export function buildMapTree(input: MapTreeInput): {
   for (const parent of maps) {
     const children = maps
       .filter((map) => map.primaryParentMapId === parent.id)
-      .sort((a, b) => a.title.localeCompare(b.title) || (pathById.get(a.id) ?? '').localeCompare(pathById.get(b.id) ?? ''));
+      .sort(
+        (a, b) => a.title.localeCompare(b.title) || (pathById.get(a.id) ?? '').localeCompare(pathById.get(b.id) ?? ''),
+      );
     childPinPositions(children.length).forEach((position, index) => {
       const child = children[index];
       if (child) pins.push({ id: input.newId(), mapId: parent.id, ...position, target: { kind: 'map', id: child.id } });

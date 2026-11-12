@@ -5,7 +5,6 @@
 import type { CampaignMap, LinkIndexEntry, Pin } from '../db/schema';
 import { compareByTitle } from './compare';
 
-
 /**
  * The map to zoom out to from `map`:
  * 1. its primaryParentMapId, if that map still exists;

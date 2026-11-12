@@ -36,7 +36,10 @@ export function useLinkHover(delayMs = 350) {
         : undefined;
     if (!link || !ref) return;
     currentLinkRef.current = link;
-    timerRef.current = window.setTimeout(() => setHovered({ ...ref, rect: link.getBoundingClientRect(), element: link }), delayMs);
+    timerRef.current = window.setTimeout(
+      () => setHovered({ ...ref, rect: link.getBoundingClientRect(), element: link }),
+      delayMs,
+    );
   }
 
   function leave(next: EventTarget | null) {

@@ -131,8 +131,8 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
       </p>
       {mode === 'signUp' && (
         <p className="field-hint">
-          To make room for everyone, a free account with no online backups is removed after 30 days. If an account
-          isn’t used for 6 months, we email you, and its backups are deleted a month later unless you log in.
+          To make room for everyone, a free account with no online backups is removed after 30 days. If an account isn’t
+          used for 6 months, we email you, and its backups are deleted a month later unless you log in.
         </p>
       )}
       {mode === 'signUp' && status && <SpotsNotice status={status} />}

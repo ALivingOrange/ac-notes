@@ -86,7 +86,13 @@ async function volo(target: App = app): Promise<string> {
   const response = await postJson('/api/accounts', form, undefined, 'POST', target);
   expect(response.status).toBe(201);
   const { token } = (await response.json()) as { token: string };
-  const confirmed = await postJson('/api/email-verifications', { token: linkToken('volo@example.com') }, undefined, 'POST', target);
+  const confirmed = await postJson(
+    '/api/email-verifications',
+    { token: linkToken('volo@example.com') },
+    undefined,
+    'POST',
+    target,
+  );
   expect(confirmed.status).toBe(204);
   return token;
 }
@@ -105,11 +111,21 @@ async function resetWithoutCode(target: App = app): Promise<string> {
 }
 
 function newKey(token: string, key = SECOND_KEY, target: App = app) {
-  return postJson('/api/accounts/me/data-key', { loginSecret: loginSecretOf(NEW_PASSWORD), ...key }, token, 'POST', target);
+  return postJson(
+    '/api/accounts/me/data-key',
+    { loginSecret: loginSecretOf(NEW_PASSWORD), ...key },
+    token,
+    'POST',
+    target,
+  );
 }
 
 function cancel(token: string, keys: Record<string, string>, recoveryProof = RECOVERY_PROOF) {
-  return postJson('/api/accounts/me/recover', { loginSecret: loginSecretOf(NEW_PASSWORD), recoveryProof, ...keys }, token);
+  return postJson(
+    '/api/accounts/me/recover',
+    { loginSecret: loginSecretOf(NEW_PASSWORD), recoveryProof, ...keys },
+    token,
+  );
 }
 
 /**
@@ -177,7 +193,9 @@ describe('a paid account’s reset without the recovery code', () => {
 
     await lockedUntil(await put(token));
     await lockedUntil(await remove(token));
-    await lockedUntil(await postJson('/api/accounts/me', { loginSecret: loginSecretOf(NEW_PASSWORD) }, token, 'DELETE'));
+    await lockedUntil(
+      await postJson('/api/accounts/me', { loginSecret: loginSecretOf(NEW_PASSWORD) }, token, 'DELETE'),
+    );
     expect(await campaignIds()).toEqual([sampleId]);
     // Restoring isn't refused, but gives only what the old key opens.
     expect((await requestWith(token, `/api/campaigns/${sampleId}`)).status).toBe(200);
@@ -192,11 +210,17 @@ describe('a paid account’s reset without the recovery code', () => {
     const { oldBackupsDeleteAt } = await me(token);
     const summaries = await list(token);
     expect(summaries).toHaveLength(2);
-    expect(summaries).toContainEqual(expect.objectContaining({ id: backup.campaign.id, keyGeneration: 2, lockedUntil: null }));
+    expect(summaries).toContainEqual(
+      expect.objectContaining({ id: backup.campaign.id, keyGeneration: 2, lockedUntil: null }),
+    );
     expect(summaries).toContainEqual(
       expect.objectContaining({ id: sampleId, keyGeneration: 1, lockedUntil: oldBackupsDeleteAt }),
     );
-    expect(backupFromZip(new Uint8Array(await (await requestWith(token, `/api/campaigns/${backup.campaign.id}`)).arrayBuffer()))).toEqual(backup);
+    expect(
+      backupFromZip(
+        new Uint8Array(await (await requestWith(token, `/api/campaigns/${backup.campaign.id}`)).arrayBuffer()),
+      ),
+    ).toEqual(backup);
     // And can delete those.
     expect((await remove(token, backup.campaign.id)).status).toBe(204);
   });
@@ -222,7 +246,9 @@ describe('a paid account’s reset without the recovery code', () => {
     expect((await newKey(again, { ...SECOND_KEY, recoveryProof: loginSecretOf('a third code') })).status).toBe(409);
     expect((await put(again, makeBackup())).status).toBe(423);
     // The newest code brings the newest key back; the old key still waits for its own.
-    expect((await cancel(again, { wrappedDataKey: SECOND_KEY.wrappedDataKey }, SECOND_KEY.recoveryProof)).status).toBe(204);
+    expect((await cancel(again, { wrappedDataKey: SECOND_KEY.wrappedDataKey }, SECOND_KEY.recoveryProof)).status).toBe(
+      204,
+    );
     expect(await me(again)).toMatchObject({ backupState: 'ready', oldBackupsDeleteAt });
     expect((await put(again, backup)).status).toBe(200);
   });
@@ -264,7 +290,12 @@ describe('the old recovery code', () => {
     const link = linkToken('volo@example.com');
     const asked = await postJson('/api/password-resets/recovery-key', { token: link, recoveryProof: RECOVERY_PROOF });
     expect(await asked.json()).toMatchObject({ oldKey: true });
-    const form = { token: link, ...passwordSettings('yet another'), recoveryProof: RECOVERY_PROOF, wrappedDataKey: OLD_KEY_WRAPPED };
+    const form = {
+      token: link,
+      ...passwordSettings('yet another'),
+      recoveryProof: RECOVERY_PROOF,
+      wrappedDataKey: OLD_KEY_WRAPPED,
+    };
     expect((await postJson('/api/password-resets/complete', form)).status).toBe(403);
   });
 
@@ -291,7 +322,9 @@ describe('the old recovery code', () => {
     expect(summaries).toContainEqual(expect.objectContaining({ id: sampleId, keyGeneration: 1, lockedUntil: null }));
     expect(summaries).toContainEqual(expect.objectContaining({ id: backup.campaign.id, keyGeneration: 2 }));
     // The old code is no longer needed, nor accepted.
-    expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(403);
+    expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(
+      403,
+    );
     const stored = await pool.query('SELECT old_recovery_hash, old_recovery_wrapped_data_key FROM owners');
     expect(stored.rows).toEqual([{ old_recovery_hash: null, old_recovery_wrapped_data_key: null }]);
   });
@@ -317,7 +350,11 @@ describe('the old recovery code', () => {
     const token = await paidVoloWithNewKey();
     expect((await cancel(token, { wrappedDataKey: OLD_KEY_WRAPPED })).status).toBe(409);
     expect((await cancel(token, {})).status).toBe(400);
-    const wrongPassword = { loginSecret: loginSecretOf('not it'), recoveryProof: RECOVERY_PROOF, oldWrappedDataKey: OLD_KEY_WRAPPED };
+    const wrongPassword = {
+      loginSecret: loginSecretOf('not it'),
+      recoveryProof: RECOVERY_PROOF,
+      oldWrappedDataKey: OLD_KEY_WRAPPED,
+    };
     expect((await postJson('/api/accounts/me/recover', wrongPassword, token)).status).toBe(403);
     expect((await cancel(token, { oldWrappedDataKey: OLD_KEY_WRAPPED }, loginSecretOf('a guess'))).status).toBe(403);
     // The newest key's code cancels nothing: its backups aren't locked.
@@ -336,7 +373,9 @@ describe('the old recovery code', () => {
 
 describe('when the old key’s date comes', () => {
   const oldDateHasPassed = () =>
-    pool.query("UPDATE owners SET old_backups_delete_at = now() - interval '1 second' WHERE old_backups_delete_at IS NOT NULL");
+    pool.query(
+      "UPDATE owners SET old_backups_delete_at = now() - interval '1 second' WHERE old_backups_delete_at IS NOT NULL",
+    );
 
   it('deletes only the old key’s campaigns and its recovery copy', async () => {
     const token = await paidVoloWithNewKey();
@@ -352,9 +391,15 @@ describe('when the old key’s date comes', () => {
       campaignCount: 1,
     });
     expect(await campaignIds()).toEqual([backup.campaign.id]);
-    const stored = await pool.query('SELECT old_recovery_hash, old_recovery_wrapped_data_key, no_backups_since FROM owners');
-    expect(stored.rows).toEqual([{ old_recovery_hash: null, old_recovery_wrapped_data_key: null, no_backups_since: null }]);
-    expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(403);
+    const stored = await pool.query(
+      'SELECT old_recovery_hash, old_recovery_wrapped_data_key, no_backups_since FROM owners',
+    );
+    expect(stored.rows).toEqual([
+      { old_recovery_hash: null, old_recovery_wrapped_data_key: null, no_backups_since: null },
+    ]);
+    expect((await postJson('/api/accounts/me/recovery-key', { recoveryProof: RECOVERY_PROOF }, token)).status).toBe(
+      403,
+    );
     // Now the campaign can be backed up again, under the new key.
     expect((await put(token)).status).toBe(200);
   });
@@ -423,7 +468,9 @@ describe('paid accounts and free slots', () => {
     expect(account.oldBackupsDeleteAt).not.toBeNull();
     expect((await put(reset, backup, '', full)).status).toBe(403);
     // The cleanup of free accounts leaves an old key's wait alone.
-    await pool.query("UPDATE owners SET last_used_at = now() - interval '1 year', unused_notice_at = now() - interval '40 days'");
+    await pool.query(
+      "UPDATE owners SET last_used_at = now() - interval '1 year', unused_notice_at = now() - interval '40 days'",
+    );
     const mailer = { send: async () => {} };
     await cleanUpAccounts({ pool, mailer, appUrl: 'http://app.test', emailsPerDay: 90, freeSlots: 0 });
     expect(await campaignIds()).toHaveLength(2);
@@ -434,7 +481,12 @@ describe('paid accounts and free slots', () => {
     expect((await put(token)).status).toBe(200);
     const reset = await resetWithoutCode();
     expect((await newKey(reset)).status).toBe(409);
-    expect(await me(reset)).toMatchObject({ backupState: 'locked', keyGeneration: 1, oldBackupsDeleteAt: null, paid: false });
+    expect(await me(reset)).toMatchObject({
+      backupState: 'locked',
+      keyGeneration: 1,
+      oldBackupsDeleteAt: null,
+      paid: false,
+    });
     expect((await me(reset)).wrappedDataKey).toBeNull();
   });
 });

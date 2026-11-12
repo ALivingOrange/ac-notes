@@ -256,7 +256,10 @@ export function BodyEditor({ id, value, onChange, options, nameIndex, onAddImage
             void addImages(files);
           }}
         />
-        <span className={imageError && addingImages === 0 ? 'body-editor-hint body-editor-error' : 'body-editor-hint'} role="status">
+        <span
+          className={imageError && addingImages === 0 ? 'body-editor-hint body-editor-error' : 'body-editor-hint'}
+          role="status"
+        >
           {addingImages > 0 ? 'Adding image…' : (imageError ?? 'Or paste or drop a picture into the text.')}
         </span>
       </div>

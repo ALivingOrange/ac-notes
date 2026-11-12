@@ -115,7 +115,9 @@ export function convertNote(
     })
     .map((entry) => {
       const isTags = TAG_KEYS.includes(normalizeKey(entry.key));
-      const values = isTags ? entry.values.map((tag) => `#${tag.replace(/^#/, '')}`).join(' ') : entry.values.join(', ');
+      const values = isTags
+        ? entry.values.map((tag) => `#${tag.replace(/^#/, '')}`).join(' ')
+        : entry.values.join(', ');
       return `**${entry.key}:** ${values}`;
     });
 

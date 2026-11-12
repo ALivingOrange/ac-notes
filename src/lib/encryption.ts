@@ -87,7 +87,12 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 
 /** The login secret or recovery proof (256 bits as 64 hex characters) and wrap key that `base` gives. */
 async function expandSecret(base: CryptoKey, hkdfSalt: string): Promise<{ proof: string; wrapKey: CryptoKey }> {
-  const hkdf = (info: string): HkdfParams => ({ name: 'HKDF', hash: 'SHA-256', salt: utf8(hkdfSalt), info: utf8(info) });
+  const hkdf = (info: string): HkdfParams => ({
+    name: 'HKDF',
+    hash: 'SHA-256',
+    salt: utf8(hkdfSalt),
+    info: utf8(info),
+  });
   const proofBits = await crypto.subtle.deriveBits(hkdf(PROOF_INFO), base, KEY_BITS);
   const wrapKey = await crypto.subtle.deriveKey(hkdf(WRAP_INFO), base, { name: 'AES-GCM', length: KEY_BITS }, false, [
     'encrypt',
@@ -113,7 +118,11 @@ export interface AccountSecrets {
  * iterations. Slow on purpose. Throws a KdfSettingsError if the salt or
  * iterations, which may come from the server, aren't acceptable.
  */
-export async function deriveAccountSecrets(password: string, salt: string, iterations: number): Promise<AccountSecrets> {
+export async function deriveAccountSecrets(
+  password: string,
+  salt: string,
+  iterations: number,
+): Promise<AccountSecrets> {
   if (!Number.isInteger(iterations) || iterations < MIN_KDF_ITERATIONS || iterations > MAX_KDF_ITERATIONS) {
     throw new KdfSettingsError(`Won't use ${iterations} rounds for a password.`);
   }
@@ -126,7 +135,9 @@ export async function deriveAccountSecrets(password: string, salt: string, itera
   if (saltBytes.length !== KDF_SALT_BYTES) throw new KdfSettingsError('The salt for a password is the wrong size.');
 
   // The same password can be typed as different characters (é, or e and an accent).
-  const passwordKey = await crypto.subtle.importKey('raw', utf8(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  const passwordKey = await crypto.subtle.importKey('raw', utf8(password.normalize('NFC')), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
   const stretched = await crypto.subtle.deriveBits(
     { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations },
     passwordKey,
@@ -154,7 +165,11 @@ export async function deriveRecoverySecrets(recoveryCode: string): Promise<Recov
 }
 
 /** IV followed by the ciphertext (which ends with GCM's 16-byte tag). */
-async function encrypt(key: CryptoKey, plain: Uint8Array<ArrayBuffer>, place: string): Promise<Uint8Array<ArrayBuffer>> {
+async function encrypt(
+  key: CryptoKey,
+  plain: Uint8Array<ArrayBuffer>,
+  place: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8(place) }, key, plain);
   const sealed = new Uint8Array(IV_BYTES + cipher.byteLength);

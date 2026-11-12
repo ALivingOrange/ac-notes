@@ -85,7 +85,9 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
   const images = listImages(options.images ?? [], templateFolders);
   const imageLookup = buildImageLookup(images);
   const picks = pickImages(images, prepared, imageLookup, options.maps);
-  const mapIds = new Map(images.filter((image) => picks.get(image.path)?.imported).map((image) => [image.path, newId()]));
+  const mapIds = new Map(
+    images.filter((image) => picks.get(image.path)?.imported).map((image) => [image.path, newId()]),
+  );
   const findMap = (target: string, from: VaultNote) => {
     const image = resolveImage(imageLookup, target, from);
     return image && mapIds.get(image.path);
@@ -105,7 +107,16 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
   };
 
   const notes = prepared.map((note) => convertNote(note, lookup, campaign.id, now, report, findMap, findNoteImage));
-  const tree = buildMapTree({ images, picks, mapIds, notes, choices: options.maps, campaignId: campaign.id, now, newId });
+  const tree = buildMapTree({
+    images,
+    picks,
+    mapIds,
+    notes,
+    choices: options.maps,
+    campaignId: campaign.id,
+    now,
+    newId,
+  });
   report.maps = tree.reports.map((map) =>
     !map.imported && noteImageIds.has(map.path) ? { ...map, reason: 'shown in a note' } : map,
   );

@@ -63,11 +63,13 @@ describe('shortcuts', () => {
 
   it('refuses a binding another action already has, and plain navigation keys', () => {
     const ctrlK = { code: 'KeyK', ctrl: true, alt: false, shift: false };
-    expect(bindingProblem(DEFAULT_SHORTCUTS, 'newNote', ctrlK)).toBe('Ctrl+K is already the shortcut for “Search notes”.');
-    expect(bindingProblem(DEFAULT_SHORTCUTS, 'search', ctrlK)).toBe('Ctrl+K is already a shortcut for this.');
-    expect(bindingProblem(DEFAULT_SHORTCUTS, 'search', { code: 'Enter', ctrl: false, alt: false, shift: false })).toMatch(
-      /move around the page/,
+    expect(bindingProblem(DEFAULT_SHORTCUTS, 'newNote', ctrlK)).toBe(
+      'Ctrl+K is already the shortcut for “Search notes”.',
     );
+    expect(bindingProblem(DEFAULT_SHORTCUTS, 'search', ctrlK)).toBe('Ctrl+K is already a shortcut for this.');
+    expect(
+      bindingProblem(DEFAULT_SHORTCUTS, 'search', { code: 'Enter', ctrl: false, alt: false, shift: false }),
+    ).toMatch(/move around the page/);
     expect(bindingProblem(DEFAULT_SHORTCUTS, 'search', { code: 'Enter', ctrl: true, alt: false, shift: false })).toBe(
       undefined,
     );

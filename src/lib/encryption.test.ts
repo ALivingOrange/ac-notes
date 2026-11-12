@@ -102,7 +102,9 @@ describe('data keys', () => {
     expect(recoveryWrappedDataKey.startsWith(CIPHERTEXT_PREFIX)).toBe(true);
 
     expect(await opensTheSame(dataKey, await unwrapDataKey(password.wrapKey, wrappedDataKey, 'password'))).toBe(true);
-    expect(await opensTheSame(dataKey, await unwrapDataKey(recovery.wrapKey, recoveryWrappedDataKey, 'recovery'))).toBe(true);
+    expect(await opensTheSame(dataKey, await unwrapDataKey(recovery.wrapKey, recoveryWrappedDataKey, 'recovery'))).toBe(
+      true,
+    );
 
     const { wrapKey: otherKey } = await deriveRecoverySecrets(OTHER_CODE);
     await expect(unwrapDataKey(otherKey, recoveryWrappedDataKey, 'recovery')).rejects.toThrow(DecryptionError);
@@ -139,7 +141,11 @@ describe('data keys', () => {
     const { recoveryWrappedDataKey } = await newWrappedKey();
     const { wrapKey: otherKey } = await deriveRecoverySecrets(OTHER_CODE);
     await expect(
-      rewrapDataKey(recoveryWrappedDataKey, { wrapKey: otherKey, wrap: 'recovery' }, { wrapKey: otherKey, wrap: 'password' }),
+      rewrapDataKey(
+        recoveryWrappedDataKey,
+        { wrapKey: otherKey, wrap: 'recovery' },
+        { wrapKey: otherKey, wrap: 'password' },
+      ),
     ).rejects.toThrow(DecryptionError);
   });
 });

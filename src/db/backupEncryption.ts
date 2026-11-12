@@ -49,7 +49,9 @@ async function encryptNote(key: CryptoKey, note: Note): Promise<Note> {
   return {
     ...note,
     title: await encryptText(key, note.title, place.noteTitle(note.id)),
-    aliases: await Promise.all(note.aliases.map((alias, index) => encryptText(key, alias, place.noteAlias(note.id, index)))),
+    aliases: await Promise.all(
+      note.aliases.map((alias, index) => encryptText(key, alias, place.noteAlias(note.id, index))),
+    ),
     // Written as JSON first, so a link and a text field look the same once encrypted.
     fields: await mapFields(note.fields, (field, value) =>
       encryptText(key, JSON.stringify(value), place.noteField(note.id, field)),
@@ -122,7 +124,9 @@ async function decryptNote(key: CryptoKey, note: Note): Promise<Note> {
   return {
     ...note,
     title: await openText(key, note.title, place.noteTitle(note.id)),
-    aliases: await Promise.all(note.aliases.map((alias, index) => openText(key, alias, place.noteAlias(note.id, index)))),
+    aliases: await Promise.all(
+      note.aliases.map((alias, index) => openText(key, alias, place.noteAlias(note.id, index))),
+    ),
     fields: await mapFields(note.fields, (field, value) => decryptField(key, note.id, field, value)),
     body: await openText(key, note.body, place.noteBody(note.id)),
   };

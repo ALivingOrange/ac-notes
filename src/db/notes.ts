@@ -115,7 +115,10 @@ export async function createStubForLink(sourceNoteId: string, name: string): Pro
     const campaignMaps = await db.maps.where('campaignId').equals(source.campaignId).toArray();
     let target: LinkRef | undefined = resolveName(buildNameIndex(campaignNotes, campaignMaps), title);
     if (!target) {
-      const stub = await applyCreationRules(buildNote({ campaignId: source.campaignId, title, template: 'blank' }), undefined);
+      const stub = await applyCreationRules(
+        buildNote({ campaignId: source.campaignId, title, template: 'blank' }),
+        undefined,
+      );
       await writeNote(stub);
       campaignNotes.push(stub);
       target = { kind: 'note', id: stub.id };

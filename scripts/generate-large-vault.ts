@@ -36,8 +36,37 @@ function pick<T>(items: readonly T[]): T {
   return items[Math.floor(random() * items.length)]!;
 }
 
-const SYLLABLES = ['ar', 'bel', 'cor', 'dun', 'el', 'fen', 'gar', 'hal', 'is', 'jor', 'kel', 'lor', 'mor', 'nim', 'or', 'pel', 'quin', 'ros', 'sar', 'tor', 'ul', 'val', 'wen', 'yr', 'zan'];
-const WORDS = 'the old road winds past a ruined tower where travelers once paid the toll to a silent keeper and now only crows remain watching the river bend toward the sea'.split(' ');
+const SYLLABLES = [
+  'ar',
+  'bel',
+  'cor',
+  'dun',
+  'el',
+  'fen',
+  'gar',
+  'hal',
+  'is',
+  'jor',
+  'kel',
+  'lor',
+  'mor',
+  'nim',
+  'or',
+  'pel',
+  'quin',
+  'ros',
+  'sar',
+  'tor',
+  'ul',
+  'val',
+  'wen',
+  'yr',
+  'zan',
+];
+const WORDS =
+  'the old road winds past a ruined tower where travelers once paid the toll to a silent keeper and now only crows remain watching the river bend toward the sea'.split(
+    ' ',
+  );
 
 function name(index: number): string {
   // Unique: the index is spelled out in syllables.
@@ -65,9 +94,19 @@ const FOLDERS: Record<Kind, string> = {
   session: 'Sessions',
   lore: 'Lore',
 };
-const SHARES: [Kind, number][] = [['npc', 0.45], ['location', 0.2], ['faction', 0.05], ['item', 0.15], ['session', 0.05], ['lore', 0.1]];
+const SHARES: [Kind, number][] = [
+  ['npc', 0.45],
+  ['location', 0.2],
+  ['faction', 0.05],
+  ['item', 0.15],
+  ['session', 0.05],
+  ['lore', 0.1],
+];
 
-interface VaultNote { kind: Kind; title: string }
+interface VaultNote {
+  kind: Kind;
+  title: string;
+}
 const notes: VaultNote[] = [];
 for (let i = 0; i < noteCount; i++) {
   let roll = random();

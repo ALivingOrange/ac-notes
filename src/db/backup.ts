@@ -77,7 +77,10 @@ export async function readCampaignBackup(campaignId: string, now = new Date()): 
     if (!campaign) throw new Error(`Campaign not found: ${campaignId}`);
     const notes = await db.notes.where('campaignId').equals(campaignId).toArray();
     const maps = await db.maps.where('campaignId').equals(campaignId).toArray();
-    const pins = await db.pins.where('mapId').anyOf(maps.map((map) => map.id)).toArray();
+    const pins = await db.pins
+      .where('mapId')
+      .anyOf(maps.map((map) => map.id))
+      .toArray();
     // The images the maps and note bodies use. One that went missing is just left out.
     const usedIds = new Set(maps.map((map) => map.imageBlobId));
     for (const note of notes) {
@@ -261,7 +264,9 @@ function isPin(value: unknown): value is Pin {
 }
 
 function isManifestImage(value: unknown): value is ManifestImage {
-  return isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file) && IMAGE_FILE.test(value.file);
+  return (
+    isObject(value) && isUuid(value.id) && isString(value.type) && isString(value.file) && IMAGE_FILE.test(value.file)
+  );
 }
 
 function damaged(what: string): BackupError {
@@ -295,7 +300,10 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   }
 
   const manifestBytes = files[MANIFEST_FILE];
-  if (!manifestBytes) throw new BackupError(`This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}). For external notes, unzip and then see if the importer works.`);
+  if (!manifestBytes)
+    throw new BackupError(
+      `This zip isn’t an AC Notes backup (it has no ${MANIFEST_FILE}). For external notes, unzip and then see if the importer works.`,
+    );
   let manifest: unknown;
   try {
     manifest = JSON.parse(strFromU8(manifestBytes));
@@ -304,7 +312,9 @@ export function backupFromZip(bytes: Uint8Array): CampaignBackup {
   }
 
   if (!isObject(manifest) || manifest.format !== BACKUP_FORMAT) {
-    throw new BackupError('This zip isn’t an AC Notes backup. For external notes, unzip and then see if the importer works.');
+    throw new BackupError(
+      'This zip isn’t an AC Notes backup. For external notes, unzip and then see if the importer works.',
+    );
   }
   if (!isNumber(manifest.version) || manifest.version > BACKUP_VERSION) {
     throw new BackupError('This backup was made by a newer version of AC Notes. Update the app, then try again.');

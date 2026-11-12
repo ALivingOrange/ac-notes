@@ -5,7 +5,13 @@ import { unzipSync, zipSync } from 'fflate';
 import pg from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LIMITS, MAX_UPLOAD_BYTES, type Limits } from '../src/app.js';
-import { backupFromZip, backupToZip, MAX_UNZIPPED_BYTES, storedBytes, type CampaignBackup } from '../src/backupFormat.js';
+import {
+  backupFromZip,
+  backupToZip,
+  MAX_UNZIPPED_BYTES,
+  storedBytes,
+  type CampaignBackup,
+} from '../src/backupFormat.js';
 import { createPool, inRequestTransaction, inTransaction, QuotaExceededError } from '../src/db.js';
 import { createMemoryStore, type ImageStore } from '../src/imageStore.js';
 import { migrate, MIGRATIONS, SCHEMA_VERSION } from '../src/migrate.js';
@@ -256,7 +262,7 @@ describe('refused uploads', () => {
     expect(await errorOf(response)).toBe(
       'Some records in this backup already belong to another of your online backups, ' +
         'so saving it would overwrite them.',
-    )
+    );
     expect(await countRows()).toMatchObject({ campaigns: 1, notes: 14 });
     expect(unpack(await download(sampleId))).toEqual(unpack(before));
   });
@@ -546,9 +552,7 @@ describe('migrations', () => {
    * migration must never change, so never update a hash to make this pass, unless
    * that migration has not reached `main` yet. A new migration adds its hash here.
    */
-  const MIGRATION_HASHES = [
-    '002af7ec575b799b15ccd344d411de9e2f86639268073d0c60f3caa51328ad47',
-  ];
+  const MIGRATION_HASHES = ['002af7ec575b799b15ccd344d411de9e2f86639268073d0c60f3caa51328ad47'];
 
   /**
    * What a migration must not do, since it would lose users' data or break the
@@ -556,7 +560,8 @@ describe('migrations', () => {
    * If one ever truly has to, the project owner approves it, and it is made an
    * exception here by its number. See "Database migrations" in server/README.md.
    */
-  const DESTRUCTIVE_SQL = /\bDROP\s+(?!CONSTRAINT\b|INDEX\b|DEFAULT\b|NOT\s+NULL\b)|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bRENAME\b/i;
+  const DESTRUCTIVE_SQL =
+    /\bDROP\s+(?!CONSTRAINT\b|INDEX\b|DEFAULT\b|NOT\s+NULL\b)|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bRENAME\b/i;
 
   async function schemaVersion(): Promise<number | undefined> {
     const result = await pool.query<{ version: number }>('SELECT version FROM schema_version');
@@ -564,7 +569,9 @@ describe('migrations', () => {
   }
 
   async function dropAllTables() {
-    await pool.query('DROP TABLE IF EXISTS schema_version, owners, sessions, email_tokens, campaigns, notes, maps, pins, images, emails_sent CASCADE');
+    await pool.query(
+      'DROP TABLE IF EXISTS schema_version, owners, sessions, email_tokens, campaigns, notes, maps, pins, images, emails_sent CASCADE',
+    );
   }
 
   it('are never edited once written', () => {
@@ -628,12 +635,10 @@ describe('migrations', () => {
       `INSERT INTO pins (owner_id, id, map_id, x, y, target_kind, target_id) VALUES ($1, $2, $3, 10, 20, 'note', $4)`,
       [owner, pin, map, note],
     );
-    await pool.query(`INSERT INTO images (owner_id, id, campaign_id, mime, bytes) VALUES ($1, $2, $3, 'image/png', $4)`, [
-      owner,
-      image,
-      campaign,
-      Buffer.from([1, 2, 3]),
-    ]);
+    await pool.query(
+      `INSERT INTO images (owner_id, id, campaign_id, mime, bytes) VALUES ($1, $2, $3, 'image/png', $4)`,
+      [owner, image, campaign, Buffer.from([1, 2, 3])],
+    );
 
     await migrate(pool);
 

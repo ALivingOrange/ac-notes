@@ -110,10 +110,7 @@ export async function deleteMap(id: string): Promise<void> {
  * `makeParentLookup` needs to find zoom-out parents.
  */
 export function listLinksToMaps(): Promise<LinkIndexEntry[]> {
-  return db.linkIndex
-    .where('[targetKind+targetId]')
-    .between(['map', Dexie.minKey], ['map', Dexie.maxKey])
-    .toArray();
+  return db.linkIndex.where('[targetKind+targetId]').between(['map', Dexie.minKey], ['map', Dexie.maxKey]).toArray();
 }
 
 /** Where a map sits among the others, for breadcrumbs and zooming out. */
