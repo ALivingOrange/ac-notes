@@ -58,4 +58,29 @@ describe('PinEditor', () => {
     await waitFor(async () => expect((await getPin(pin.id))?.label).toBeUndefined(), SAVE_TIMEOUT);
     expect(await getPin(pin.id)).toMatchObject({ x: 40, y: 60, target: { kind: 'note', id: city.id } });
   });
+
+  it('can delete a broken pin straight from the target search', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    const map = await createMap({ campaignId: campaign.id, title: 'Faerûn', image: new Blob(['map']) });
+    const pin = await createPin({ mapId: map.id, x: 40, y: 60, target: { kind: 'map', id: 'gone' } });
+    const deleted: Pin[] = [];
+    let closed = false;
+    const { user } = renderWithUser(
+      <PinEditor
+        pin={pin}
+        titleOf={() => undefined}
+        targetOptions={[]}
+        onCreateNote={() => Promise.reject(new Error('not used'))}
+        onCreateMap={() => undefined}
+        onOpen={() => undefined}
+        onDeleted={(pin) => deleted.push(pin)}
+        onClose={() => (closed = true)}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Delete pin' }));
+    await waitFor(() => expect(closed).toBe(true));
+    expect(await getPin(pin.id)).toBeUndefined();
+    expect(deleted.map((p) => p.id)).toEqual([pin.id]);
+  });
 });

@@ -91,14 +91,23 @@ export function PinEditor({
       </div>
 
       {retargeting ? (
-        <TargetSearch
-          options={targetOptions}
-          mapLocationTitle={mapLocationTitle}
-          onPick={retarget}
-          onCreateNote={(title, template) => action.run(() => onCreateNote(title, template).then(retarget))}
-          onCreateMap={(title) => onCreateMap(title, retarget)}
-          onCancel={() => (broken ? onClose() : setRetargeting(false))}
-        />
+        <>
+          <TargetSearch
+            options={targetOptions}
+            mapLocationTitle={mapLocationTitle}
+            onPick={retarget}
+            onCreateNote={(title, template) => action.run(() => onCreateNote(title, template).then(retarget))}
+            onCreateMap={(title) => onCreateMap(title, retarget)}
+            onCancel={() => (broken ? onClose() : setRetargeting(false))}
+          />
+          {broken && (
+            <div className="pin-editor-buttons">
+              <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
+                Delete pin
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <div className="field">
