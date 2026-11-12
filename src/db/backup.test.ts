@@ -125,6 +125,25 @@ describe('campaign backups', () => {
     expect(await getAllLinks()).toEqual(links);
   });
 
+  it("includes a note's main image, which no body names, and keeps it on import", async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const main = await addNoteImage(campaign.id, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    const note = await createNote({
+      campaignId: campaign.id,
+      title: 'Volo',
+      template: 'npc',
+      fields: { mainImage: main },
+    });
+
+    const zip = await exportCampaign(campaign.id);
+    expect(backupFromZip(zip).images.map((image) => image.id)).toEqual([main]);
+    await deleteCampaign(campaign.id);
+    await importCampaign(backupFromZip(zip));
+
+    expect((await db.notes.get(note.id))?.fields.mainImage).toBe(main);
+    expect(await db.images.get(main)).toBeDefined();
+  });
+
   it('importing over the same campaign replaces it as a whole', async () => {
     const { campaign, world } = await buildCampaign('Waterdeep');
     const before = await snapshot(campaign.id);

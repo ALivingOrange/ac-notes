@@ -1,5 +1,6 @@
 import { useSettings } from '../../hooks/useSettings';
 import { saveSettings } from '../../lib/settings';
+import { AppearanceSection } from './AppearanceSection';
 import { MapsSection } from './MapsSection';
 import { ShortcutsSection } from './ShortcutsSection';
 
@@ -14,6 +15,10 @@ export function SettingsPage() {
         onChange={(shortcuts) => saveSettings({ ...settings, shortcuts })}
       />
       <MapsSection maps={settings.maps} onChange={(maps) => saveSettings({ ...settings, maps })} />
+      <AppearanceSection
+        appearance={settings.appearance}
+        onChange={(appearance) => saveSettings({ ...settings, appearance })}
+      />
     </div>
   );
 }

@@ -128,3 +128,50 @@
   cursor: default;
   background: var(--bg-raised);
 }
+
+/* Appearance: label, control, and the value or swatch beside it. */
+.appearance-grid {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 22rem);
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-top: 0.75rem;
+}
+
+.appearance-grid > label {
+  font-weight: 600;
+}
+
+.appearance-grid select {
+  width: 100%;
+}
+
+.appearance-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.appearance-control input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.appearance-value {
+  min-width: 4.5rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.appearance-swatch {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
+.appearance-grid .form-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}

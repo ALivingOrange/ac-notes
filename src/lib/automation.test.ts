@@ -96,6 +96,7 @@ describe('automation rules', () => {
     expect(isEmptyNote(note({ fields: { status: 'Alive' } }))).toBe(false);
     expect(isEmptyNote(note({ fields: { location: { kind: 'note', id: 'x' } } }))).toBe(false);
     expect(isEmptyNote(note({ body: 'Runs the inn.' }))).toBe(false);
+    expect(isEmptyNote(note({ fields: { mainImage: '0f8fad5b-d9cb-469f-a165-70867728950e' } }))).toBe(false);
   });
 
   it('offers to retarget pins only when a location gets its first Region map', () => {

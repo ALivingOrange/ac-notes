@@ -55,7 +55,7 @@ function replaceText(textarea: HTMLTextAreaElement, start: number, end: number, 
 }
 
 /** Picture types the file picker offers (exact types only; see isNoteImageType). */
-const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/apng,image/bmp,image/svg+xml';
+export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/apng,image/bmp,image/svg+xml';
 
 function hasFiles(transfer: DataTransfer): boolean {
   return Array.from(transfer.types).includes('Files');

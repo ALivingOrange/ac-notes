@@ -5,7 +5,7 @@
 // from the notes and pins (invariant 2).
 
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { imageIdsInBody } from '../lib/noteImages';
+import { imageIdsInBody, mainImageId } from '../lib/noteImages';
 import { deleteCampaignRecords } from './campaigns';
 import { db } from './database';
 import { linksFromNote, linksFromPins, setLinksForSource } from './linkIndex';
@@ -81,10 +81,12 @@ export async function readCampaignBackup(campaignId: string, now = new Date()): 
       .where('mapId')
       .anyOf(maps.map((map) => map.id))
       .toArray();
-    // The images the maps and note bodies use. One that went missing is just left out.
+    // The images the maps, note bodies, and notes' main images use. One that went missing is just left out.
     const usedIds = new Set(maps.map((map) => map.imageBlobId));
     for (const note of notes) {
       for (const imageId of imageIdsInBody(note.body)) usedIds.add(imageId);
+      const main = mainImageId(note.fields);
+      if (main !== undefined) usedIds.add(main);
     }
     const images = (await db.images.bulkGet([...usedIds])).flatMap((image) =>
       image?.campaignId === campaignId ? [{ id: image.id, blob: image.blob }] : [],

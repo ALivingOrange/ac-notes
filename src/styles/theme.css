@@ -1,34 +1,46 @@
 /* ---------------------------------------------------------------------------
    Theme
+
+   applyAppearance (src/lib/appearance.ts) sets these on the root element at
+   startup: --accent-hue, --tint-hue, --tint-strength, --font-body,
+   --text-scale, --line-height, --radius, and data-theme when light or dark is
+   forced from Settings.
    --------------------------------------------------------------------------- */
 
 :root {
   color-scheme: light dark;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  line-height: 1.5;
 
-  --bg: #ffffff;
-  --bg-sidebar: #f4f5f7;
-  --bg-raised: #ffffff;
-  --bg-hover: #e8ebf0;
+  /* The default style, for the moment before the app starts. A test keeps
+     these equal to DEFAULT_APPEARANCE. */
+  --accent-hue: 261;
+  --tint-hue: 85;
+  --tint-strength: 0%;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-scale: 1;
+  --line-height: 1.5;
+  --radius: 6px;
+
+  font-family: var(--font-body);
+  font-size: calc(100% * var(--text-scale));
+  line-height: var(--line-height);
+
+  --tint: oklch(0.62 0.13 var(--tint-hue));
+  --bg: color-mix(in oklab, #ffffff, var(--tint) var(--tint-strength));
+  --bg-sidebar: color-mix(in oklab, #f4f5f7, var(--tint) var(--tint-strength));
+  --bg-raised: color-mix(in oklab, #ffffff, var(--tint) var(--tint-strength));
+  --bg-hover: color-mix(in oklab, #e8ebf0, var(--tint) var(--tint-strength));
   --text: #1f2933;
   --text-muted: #616e7c;
-  --border: #d3d8de;
-  --accent: #2f6fdf;
+  --border: color-mix(in oklab, #d3d8de, var(--tint) var(--tint-strength));
+  --accent: oklch(0.564 0.183 var(--accent-hue));
   --accent-text: #ffffff;
-  --accent-soft: #dce8fb;
+  --accent-soft: oklch(0.928 0.029 var(--accent-hue));
   --danger: #c0392b;
   --broken: #c0392b;
   --favorite: #d69e00;
   --warning: #9a5b00;
   --warning-soft: #fdf0d8;
   --tutorial-red: #e3241b;
-  --radius: 6px;
 
   /* Map pins sit on the map's image, which looks the same in dark mode, so
      these aren't redefined below. They match the light --accent and --danger. */
@@ -39,18 +51,21 @@
   --pin-edge: #ffffff;
 }
 
+/* The two dark blocks below must stay identical (a test checks this): one for
+   a dark device, unless light is forced, and one for dark forced from Settings. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1b2028;
-    --bg-sidebar: #151920;
-    --bg-raised: #242a34;
-    --bg-hover: #2d3440;
+  :root:not([data-theme='light']) {
+    --tint: oklch(0.45 0.13 var(--tint-hue));
+    --bg: color-mix(in oklab, #1b2028, var(--tint) var(--tint-strength));
+    --bg-sidebar: color-mix(in oklab, #151920, var(--tint) var(--tint-strength));
+    --bg-raised: color-mix(in oklab, #242a34, var(--tint) var(--tint-strength));
+    --bg-hover: color-mix(in oklab, #2d3440, var(--tint) var(--tint-strength));
     --text: #e4e7eb;
     --text-muted: #9aa5b1;
-    --border: #3a4250;
-    --accent: #6d9ff2;
+    --border: color-mix(in oklab, #3a4250, var(--tint) var(--tint-strength));
+    --accent: oklch(0.703 0.134 var(--accent-hue));
     --accent-text: #0e1420;
-    --accent-soft: #263552;
+    --accent-soft: oklch(0.33 0.055 var(--accent-hue));
     --danger: #ef7d70;
     --broken: #ef7d70;
     --favorite: #f2c94c;
@@ -58,6 +73,31 @@
     --warning-soft: #3a2f1c;
     --tutorial-red: #ff4a3d;
   }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --tint: oklch(0.45 0.13 var(--tint-hue));
+  --bg: color-mix(in oklab, #1b2028, var(--tint) var(--tint-strength));
+  --bg-sidebar: color-mix(in oklab, #151920, var(--tint) var(--tint-strength));
+  --bg-raised: color-mix(in oklab, #242a34, var(--tint) var(--tint-strength));
+  --bg-hover: color-mix(in oklab, #2d3440, var(--tint) var(--tint-strength));
+  --text: #e4e7eb;
+  --text-muted: #9aa5b1;
+  --border: color-mix(in oklab, #3a4250, var(--tint) var(--tint-strength));
+  --accent: oklch(0.703 0.134 var(--accent-hue));
+  --accent-text: #0e1420;
+  --accent-soft: oklch(0.33 0.055 var(--accent-hue));
+  --danger: #ef7d70;
+  --broken: #ef7d70;
+  --favorite: #f2c94c;
+  --warning: #f0b450;
+  --warning-soft: #3a2f1c;
+  --tutorial-red: #ff4a3d;
 }
 
 * {

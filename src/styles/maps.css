@@ -325,7 +325,8 @@
 /*
  * A map pin the mouse rests on opens into a round peek at its map
  * (MapPinBubble), centered on the marker, above the other pins. Its label
- * moves down to sit under the bubble.
+ * moves down to sit under the bubble. A note pin whose note has a main image
+ * opens the same way (NotePinBubble).
  */
 .map-pin-open {
   z-index: 1;
@@ -346,6 +347,13 @@
     0 8px 24px rgb(0 0 0 / 0.45);
   animation: map-pin-bubble-open 180ms ease-out;
   transition: transform 90ms ease-out;
+}
+
+.map-pin-note .map-pin-bubble {
+  background: var(--pin-note);
+  box-shadow:
+    0 0 0 2px var(--pin-note),
+    0 8px 24px rgb(0 0 0 / 0.45);
 }
 
 .map-pin-bubble img {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageIdFromSrc, imageIdsInBody, imageMarkdown, isNoteImageType } from './noteImages';
+import { imageIdFromSrc, imageIdsInBody, imageMarkdown, isNoteImageType, mainImageId } from './noteImages';
 
 const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -31,5 +31,14 @@ describe('note images', () => {
     for (const type of ['', 'text/html', 'image/png;,text/html', 'IMAGE/PNG', 'application/pdf']) {
       expect(isNoteImageType(type)).toBe(false);
     }
+  });
+
+  it('reads the main image only if the field is exactly an id', () => {
+    expect(mainImageId({ mainImage: id })).toBe(id);
+    expect(mainImageId({})).toBeUndefined();
+    expect(mainImageId({ mainImage: id.toUpperCase() })).toBeUndefined();
+    expect(mainImageId({ mainImage: `${id} ` })).toBeUndefined();
+    expect(mainImageId({ mainImage: 'https://example.com/x.png' })).toBeUndefined();
+    expect(mainImageId({ mainImage: { kind: 'note', id } })).toBeUndefined();
   });
 });

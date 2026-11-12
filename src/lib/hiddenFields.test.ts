@@ -10,6 +10,11 @@ describe('hiddenFields', () => {
     expect(hiddenFields('blank', {})).toBeUndefined();
   });
 
+  it('never counts the main image as a hidden field', () => {
+    expect(hiddenFields('npc', { mainImage: 'some-id' })).toBeUndefined();
+    expect(hiddenFieldsHint('blank', { mainImage: 'some-id', faction: link })?.startsWith('1 hidden field')).toBe(true);
+  });
+
   it('ignores empty text', () => {
     expect(hiddenFields('blank', { status: '  ' })).toBeUndefined();
   });

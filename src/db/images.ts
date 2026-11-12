@@ -1,9 +1,10 @@
 // Image repository. An image belongs to one campaign and is used by that
-// campaign's maps (`imageBlobId`) and note bodies (`![](image:<id>)`). It is
+// campaign's maps (`imageBlobId`), note bodies (`![](image:<id>)`), and notes'
+// main images (`fields.mainImage`). It is
 // deleted only once nothing in its campaign uses it, so deleting a note or a
 // map never takes a picture something else still shows (invariant 4).
 
-import { imageIdsInBody, isNoteImageType } from '../lib/noteImages';
+import { imageIdsInBody, isNoteImageType, mainImageId } from '../lib/noteImages';
 import { db } from './database';
 import { newId } from './schema';
 
@@ -33,8 +34,8 @@ export async function getCampaignImage(campaignId: string, imageId: string): Pro
 }
 
 /**
- * Whether anything in the campaign uses the image: a map, or a note body that
- * names it. Must run inside a transaction over notes and maps.
+ * Whether anything in the campaign uses the image: a map, a note body that
+ * names it, or a note that has it as its main image. Must run inside a transaction over notes and maps.
  */
 export async function isImageUsed(campaignId: string, imageId: string): Promise<boolean> {
   const mapUses = await db.maps
@@ -46,14 +47,14 @@ export async function isImageUsed(campaignId: string, imageId: string): Promise<
   const noteUses = await db.notes
     .where('campaignId')
     .equals(campaignId)
-    .filter((note) => imageIdsInBody(note.body).has(imageId))
+    .filter((note) => imageIdsInBody(note.body).has(imageId) || mainImageId(note.fields) === imageId)
     .count();
   return noteUses > 0;
 }
 
 /**
  * Deletes every image that nothing in its campaign uses (no map's image, in no
- * note body) and that was stored over UNUSED_IMAGE_GRACE_MS before `now`.
+ * note body, no note's main image) and that was stored over UNUSED_IMAGE_GRACE_MS before `now`.
  * Runs when the app starts. Not on every save: an image whose markdown was cut
  * (to paste elsewhere) or undone must still be there, and the grace period
  * covers a note still unsaved in this or another tab. Deterministic: same
@@ -68,6 +69,8 @@ export async function deleteUnusedImages(now = Date.now()): Promise<number> {
     });
     await db.notes.each((note) => {
       for (const imageId of imageIdsInBody(note.body)) used.add(usageKey(note.campaignId, imageId));
+      const main = mainImageId(note.fields);
+      if (main !== undefined) used.add(usageKey(note.campaignId, main));
     });
     const unused = await db.images
       .filter((image) => !used.has(usageKey(image.campaignId, image.id)) && now - image.addedAt > UNUSED_IMAGE_GRACE_MS)

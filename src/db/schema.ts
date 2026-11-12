@@ -59,6 +59,13 @@ export const TEMPLATE_LABELS: Record<TemplateType, string> = {
   blank: 'Blank',
 };
 
+/**
+ * The key in a note's `fields` that holds the id of its main image (a portrait,
+ * a picture of the place). Every template has it. It is not in `TEMPLATES`
+ * because it is neither a text nor a link field.
+ */
+export const MAIN_IMAGE_FIELD_KEY = 'mainImage';
+
 /** A template field holds either plain text or a link to a note/map. */
 export type FieldValue = string | LinkRef;
 
@@ -68,7 +75,10 @@ export interface Note {
   title: string;
   aliases: string[];
   template: TemplateType;
-  /** Keyed by FieldDef.key. Only fields that have a value are present. */
+  /**
+   * Keyed by FieldDef.key. Only fields that have a value are present. Also holds
+   * the note's main image under MAIN_IMAGE_FIELD_KEY, whatever the template.
+   */
   fields: Record<string, FieldValue>;
   /** Markdown. Wikilinks are stored as `[[id:<uuid>|display]]`. */
   body: string;

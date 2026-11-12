@@ -23,10 +23,12 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 which only `src/db/` and tests import. One table isn't campaign data and is never exported: `dataKeys` holds the key
 that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
-  fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
+  fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt. `fields.mainImage`
+  (`MAIN_IMAGE_FIELD_KEY`) is the id of the note's main image, on any template (see Note images)
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
 - **Image** (`CampaignImage` in code; exported as `StoredImage`, only id and blob): id, campaignId, blob, addedAt
-  (ms; set when stored here, by import too). A map's picture or one shown in a note body (see Note images)
+  (ms; set when stored here, by import too). A map's picture, one shown in a note body, or a note's main image
+  (see Note images)
 - **Pin**: id, mapId, x, y (**percentages 0–100 of image size, never pixels**), target (LinkRef | url), label?,
   ignoreScrollZoom? (only stored when true; see Map navigation)
 - **LinkRef**: `{ kind: 'note' | 'map', id: string }` — links are stored by **id**, never by title
@@ -103,8 +105,15 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   campaign's image through `createImageUrl`, or swaps in a broken placeholder if the image is missing or belongs to
   another campaign. Any other source (http, data:, blob:, a file name) renders as a broken placeholder and is never
   fetched. CSS caps the size (`.note-image`). Summaries (`firstBodyLine`) and search snippets show the alt text.
+- **Main image**: a note may have one (a portrait, a picture of the place), set under the fields in the editor
+  (`MainImageField`; stored and shrunk like an image added to the body). It is a field value, not a Note property:
+  `fields.mainImage` holds the image id on every template, read only through `mainImageId` (`src/lib/noteImages.ts`),
+  which takes nothing but a UUID. So it autosaves, exports, and encrypts like any field, with no server change; it is
+  never a "hidden field". It shows at the top of the note's hover card (`NotePreview`), and on a map a note pin whose
+  note has one opens into the same round bubble as a map pin (`NotePinBubble`; the card then sits below the bubble and
+  leaves the picture out). `useNoteImageUrl` loads it from the note images cache.
 - Lifetime: an image is deleted only when nothing in its campaign uses it (no map's `imageBlobId`, no note body
-  naming it) and it was stored over 24 hours ago (`UNUSED_IMAGE_GRACE_MS`). `deleteUnusedImages` does this once when
+  naming it, no note's main image) and it was stored over 24 hours ago (`UNUSED_IMAGE_GRACE_MS`). `deleteUnusedImages` does this once when
   the app starts, never on save, so cutting and pasting an image's markdown, undoing its removal, or a note still
   unsaved in another tab never loses the picture. Deleting a map keeps its
   image if a note body names it; deleting a campaign deletes all its images.
@@ -125,7 +134,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 
 ## Backups and storage
 - Export writes one campaign to a .zip: `campaign.json` (records as stored, plus format/version) and
-  `images/<id>.<ext>` (each image the campaign's maps and note bodies use). LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
+  `images/<id>.<ext>` (each image the campaign's maps, note bodies, and main images use). LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
   with the same id (after confirming); it refuses if any id belongs to another campaign.
 - The sidebar footer says when the open campaign was last backed up ("Backed up today", "Last backed up 12 days ago",
   "Never backed up"; `describeLastBackup` in `src/lib/backupReminder.ts`), linking to `#/campaign`, in the warning color
@@ -153,6 +162,18 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
   (see Map navigation). Off, scrolling only zooms. `scrollMode`: `zoom` (default, mouse wheel: scrolling zooms) or
   `pan` (trackpad: scrolling pans on both axes, pinch zooms). Ctrl+wheel (also how a pinch arrives) always zooms.
+- Appearance (`src/lib/appearance.ts`, `AppearanceSection`): a style is only numbers and named choices, never CSS
+  text: color mode (match device / light / dark), accent hue, background tint hue and strength (0 = the plain
+  backgrounds, exactly), font (fixed system font stacks, no web fonts), text size, line spacing, corner roundness.
+  Sliders and dropdowns only; ranges and steps are `APPEARANCE_RANGES`, used by the sliders and by `readAppearance`,
+  which clamps and gives defaults. `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets
+  seven custom properties and `data-theme` on the root element; `theme.css` builds its colors from them (`oklch` from
+  the hue, `color-mix` for the tint) and holds the default values for the moment before the app starts. A test keeps
+  those equal to `DEFAULT_APPEARANCE`, and the two dark blocks (dark device, dark forced) identical. Pin colors don't
+  follow the accent: pins sit on the image.
+- Presets: `STYLE_PRESETS` (Default, Parchment, Midnight, Typewriter); the dropdown shows "Custom" when none matches.
+  Export saves `{ format: 'ac-notes-style', version: 1, style }` as a JSON file; Import reads one through
+  `parseStylePreset` → `readAppearance` and applies it. No list of the user's own presets is kept.
 
 ## Confirmations
 - Every yes/no question is the in-app `ConfirmDialog` (`src/components/common/`), never `window.confirm`:
@@ -361,7 +382,7 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   `campaign:<id>:name`, `image:<id>`), so a ciphertext moved elsewhere fails to decrypt. Any failure aborts the
   restore with one message and imports nothing; an unreadable campaign name in the list shows `UNREADABLE_NAME`.
 - **Encrypted**: campaign name; note titles, each alias, bodies, every field value (JSON-encoded first, so a link
-  field is a string too); map titles; pin labels and web links; image bytes.
+  field is a string too; a main image's id is one); map titles; pin labels and web links; image bytes.
   **Visible to the server** (and listed in the UI under "What the server can see"): username, email, ids, timestamps, templates,
   field names, pin positions and the notes/maps they point to, favorite/recent/active-session ids, image types,
   sizes, counts, which key (a number) made each backup, and whether the account is paid.
@@ -413,6 +434,8 @@ already stored is covered too.
 - Web-link pins open only if `isWebUrl` (`src/lib/webUrl.ts`, http/https). Others stay stored and render as broken.
 - Note bodies go through markdown-it with raw HTML off; it refuses `javascript:`-style links. Markdown images show
   only `image:<uuid>` sources from the note's own campaign; any other source is never fetched (see Note images).
+- Style files (Settings → Appearance → Import) can carry only numbers and named choices: `readAppearance` clamps each
+  number and takes only known font and color-mode names, so nothing from the file reaches the page as CSS.
 - Builds carry a Content Security Policy (`vite.config.ts`): scripts only from the app's own files. It is a backstop for
   the app's page and doesn't reach blob: pages the browser opens itself, so it never replaces `createImageUrl`.
 

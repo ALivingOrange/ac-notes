@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { imageMarkdown } from '../lib/noteImages';
 import { createCampaign, deleteCampaign } from './campaigns';
 import { db } from './database';
-import { addNoteImage, deleteUnusedImages, getCampaignImage, UNUSED_IMAGE_GRACE_MS } from './images';
+import { addNoteImage, deleteUnusedImages, getCampaignImage, isImageUsed, UNUSED_IMAGE_GRACE_MS } from './images';
 import { createMap, deleteMap } from './maps';
 import { createNote, deleteNote, updateNote } from './notes';
 
@@ -31,6 +31,31 @@ describe('note images', () => {
     const id = await addNoteImage(other.id, png());
     expect(await getCampaignImage(mine.id, id)).toBeUndefined();
     expect(await getCampaignImage(mine.id, 'missing')).toBeUndefined();
+  });
+});
+
+describe('main images', () => {
+  it('counts as used, so cleanup keeps it after the grace period', async () => {
+    const campaign = await createCampaign('C');
+    const main = await addNoteImage(campaign.id, png('main'));
+    const unused = await addNoteImage(campaign.id, png('unused'));
+    await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc', fields: { mainImage: main } });
+    expect(await db.transaction('r', db.notes, db.maps, () => isImageUsed(campaign.id, main))).toBe(true);
+    expect(await db.transaction('r', db.notes, db.maps, () => isImageUsed(campaign.id, unused))).toBe(false);
+
+    expect(await cleanUpLater()).toBe(1);
+    expect(await db.images.get(main)).toBeDefined();
+    expect(await db.images.get(unused)).toBeUndefined();
+  });
+
+  it("doesn't count when it is another campaign's note that has it", async () => {
+    const campaign = await createCampaign('C');
+    const other = await createCampaign('Other');
+    const image = await addNoteImage(campaign.id, png());
+    await createNote({ campaignId: other.id, title: 'Volo', template: 'npc', fields: { mainImage: image } });
+    expect(await db.transaction('r', db.notes, db.maps, () => isImageUsed(campaign.id, image))).toBe(false);
+    expect(await cleanUpLater()).toBe(1);
+    expect(await db.images.get(image)).toBeUndefined();
   });
 });
 

@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { TEMPLATE_LABELS, type Note } from '../../db/schema';
-import { useNoteImages } from '../../hooks/useNoteImages';
+import { useNoteImages, useNoteImageUrl } from '../../hooks/useNoteImages';
+import { mainImageId } from '../../lib/noteImages';
 import { renderBody } from '../../lib/markdown';
 import { fieldTexts, type TitleLookup } from '../../lib/noteSummary';
 import type { NamedMap } from '../../lib/wikilinks';
@@ -10,14 +11,17 @@ interface NotePreviewProps {
   notesById: ReadonlyMap<string, Note>;
   mapsById: ReadonlyMap<string, NamedMap>;
   titleOf: TitleLookup;
+  /** Whether to show the note's main image under the header. On by default; off where something else already shows it. */
+  showMainImage?: boolean;
 }
 
 /** A read-only peek at a note: title, template, fields, and the start of the body. */
-export function NotePreview({ note, notesById, mapsById, titleOf }: NotePreviewProps) {
+export function NotePreview({ note, notesById, mapsById, titleOf, showMainImage = true }: NotePreviewProps) {
   const fields = fieldTexts(note, titleOf);
   const html = useMemo(() => renderBody(note.body, notesById, mapsById), [note.body, notesById, mapsById]);
   const bodyRef = useRef<HTMLDivElement>(null);
   useNoteImages(bodyRef, html, note.campaignId);
+  const imageUrl = useNoteImageUrl(note.campaignId, showMainImage ? mainImageId(note.fields) : undefined);
 
   return (
     <div className="note-preview">
@@ -25,6 +29,7 @@ export function NotePreview({ note, notesById, mapsById, titleOf }: NotePreviewP
         <strong>{note.title || 'Untitled'}</strong>
         <span className="template-tag">{TEMPLATE_LABELS[note.template]}</span>
       </div>
+      {imageUrl && <img className="note-preview-image" src={imageUrl} alt="" draggable={false} />}
       {fields.length > 0 && (
         <dl className="note-preview-fields">
           {fields.map((field) => (

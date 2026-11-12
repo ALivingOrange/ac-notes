@@ -5,6 +5,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from '../../db/campaigns';
+import { addNoteImage } from '../../db/images';
 import { createNote, getNote } from '../../db/notes';
 import { goTo, renderApp, SAVE_TIMEOUT } from '../../test/renderApp';
 
@@ -74,5 +75,23 @@ describe('NoteEditor', () => {
     await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Harbor');
     goTo('#/');
     await waitFor(async () => expect((await getNote(kept.id))?.title).toBe('Harbor'), SAVE_TIMEOUT);
+  });
+
+  it('removes a note’s main image, and saves that', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    const image = await addNoteImage(campaign.id, new Blob(['png'], { type: 'image/png' }));
+    const note = await createNote({
+      campaignId: campaign.id,
+      title: 'Volo',
+      template: 'npc',
+      fields: { status: 'Alive', mainImage: image },
+    });
+    const { user } = renderApp(campaign.id, `#/note/${note.id}`);
+
+    expect(await screen.findByRole('button', { name: 'Change…' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('button', { name: 'Set main image…' })).toBeTruthy();
+    await waitFor(async () => expect((await getNote(note.id))?.fields).toEqual({ status: 'Alive' }), SAVE_TIMEOUT);
   });
 });

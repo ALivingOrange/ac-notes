@@ -1,7 +1,14 @@
 // Changing a note's template keeps the old fields' values but doesn't show
 // them. These say which values are hidden, and which templates show them.
 
-import { TEMPLATE_LABELS, TEMPLATE_TYPES, TEMPLATES, type FieldValue, type TemplateType } from '../db/schema';
+import {
+  MAIN_IMAGE_FIELD_KEY,
+  TEMPLATE_LABELS,
+  TEMPLATE_TYPES,
+  TEMPLATES,
+  type FieldValue,
+  type TemplateType,
+} from '../db/schema';
 import { plural } from './format';
 
 export interface HiddenFields {
@@ -40,7 +47,9 @@ function isFilled(value: FieldValue | undefined): boolean {
 /** The note's filled fields that `template` doesn't show, or undefined if there are none. */
 export function hiddenFields(template: TemplateType, fields: Record<string, FieldValue>): HiddenFields | undefined {
   const shown = new Set(TEMPLATES[template].map((field) => field.key));
-  const hidden = Object.keys(fields).filter((key) => !shown.has(key) && isFilled(fields[key]));
+  const hidden = Object.keys(fields).filter(
+    (key) => key !== MAIN_IMAGE_FIELD_KEY && !shown.has(key) && isFilled(fields[key]),
+  );
   if (hidden.length === 0) return undefined;
 
   const order = knownKeys();

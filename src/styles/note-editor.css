@@ -356,6 +356,29 @@ a.link-chip:hover {
   cursor: help;
 }
 
+/* A note's main image, in the meta block */
+
+.main-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.main-image-thumbnail {
+  max-width: 6rem;
+  max-height: 6rem;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+.main-image-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
 /* Wikilinks in rendered markdown */
 
 .wikilink {

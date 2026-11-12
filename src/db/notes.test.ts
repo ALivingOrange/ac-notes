@@ -204,6 +204,18 @@ describe('notes repository', () => {
       expect(await getNote(note.id)).toBeDefined();
     });
 
+    it('keeps a note that has only a main image', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const note = await createNote({
+        campaignId: campaign.id,
+        title: '',
+        template: 'blank',
+        fields: { mainImage: '0f8fad5b-d9cb-469f-a165-70867728950e' },
+      });
+
+      expect(await deleteNoteIfEmpty(note.id)).toBe(false);
+    });
+
     it('keeps an empty note that a link or pin points at, so they do not turn broken', async () => {
       const campaign = await createCampaign('Waterdeep');
       const linked = await createNote({ campaignId: campaign.id, title: '', template: 'blank' });

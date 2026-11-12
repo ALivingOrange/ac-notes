@@ -6,6 +6,7 @@ import { createNote, createStubForLink, deleteNote, deleteNoteIfEmpty, updateNot
 import { listPinsTo, retargetPins } from '../../db/pins';
 import {
   isLinkRef,
+  MAIN_IMAGE_FIELD_KEY,
   TEMPLATE_LABELS,
   TEMPLATE_TYPES,
   TEMPLATES,
@@ -23,7 +24,7 @@ import { brokenLinksWarning } from '../../lib/format';
 import { hiddenFieldsHint } from '../../lib/hiddenFields';
 import { shrinkIfBig } from '../../lib/imageShrink';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
-import { imageMarkdown } from '../../lib/noteImages';
+import { imageMarkdown, mainImageId } from '../../lib/noteImages';
 import { isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
@@ -32,6 +33,7 @@ import { SaveStatusText } from '../common/SaveStatusText';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor, BodyModeTabs } from './BodyEditor';
 import { LinkFieldInput } from './LinkFieldInput';
+import { MainImageField } from './MainImageField';
 import { linkPreview } from './linkPreview';
 import { MarkdownView } from './MarkdownView';
 import { ReplacePinsDialog, type ReplacePinsRequest } from './ReplacePinsDialog';
@@ -273,6 +275,17 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
           />
         </div>
         {TEMPLATES[draft.template].map(renderField)}
+        <MainImageField
+          campaignId={note.campaignId}
+          imageId={mainImageId(draft.fields)}
+          onChoose={(file) =>
+            action.run(async () => {
+              const id = await addNoteImage(note.campaignId, await shrinkIfBig(file));
+              change({ fields: withField(draftRef.current.fields, MAIN_IMAGE_FIELD_KEY, id) });
+            })
+          }
+          onRemove={() => change({ fields: withField(draftRef.current.fields, MAIN_IMAGE_FIELD_KEY, undefined) })}
+        />
         {hiddenHint && <p className="hidden-fields-hint">{hiddenHint}</p>}
       </div>
 

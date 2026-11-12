@@ -5,6 +5,7 @@
 // Components read them with useSettings(), which re-renders when they change,
 // including from another tab.
 
+import { readAppearance, type Appearance } from './appearance';
 import type { ScrollMode } from './mapView';
 import { loadPreference, preferenceStorageKey, savePreference } from './preferences';
 import { readShortcutSettings, type ShortcutSettings } from './shortcuts';
@@ -12,6 +13,7 @@ import { readShortcutSettings, type ShortcutSettings } from './shortcuts';
 export interface Settings {
   shortcuts: ShortcutSettings;
   maps: MapSettings;
+  appearance: Appearance;
 }
 
 export interface MapSettings {
@@ -54,7 +56,11 @@ export function readSettings(json: string | undefined): Settings {
     stored = {};
   }
   const sections = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {};
-  return { shortcuts: readShortcutSettings(sections.shortcuts), maps: readMapSettings(sections.maps) };
+  return {
+    shortcuts: readShortcutSettings(sections.shortcuts),
+    maps: readMapSettings(sections.maps),
+    appearance: readAppearance(sections.appearance),
+  };
 }
 
 // The current settings, kept so useSyncExternalStore gets the same object until they change.

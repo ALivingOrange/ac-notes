@@ -39,10 +39,16 @@ import {
   type Point,
   type View,
 } from '../../lib/mapView';
+import { mainImageId } from '../../lib/noteImages';
 import type { TitleLookup } from '../../lib/noteSummary';
 import { pinUndoMessage, popUndo, pushUndo, type PinUndo } from '../../lib/pinUndo';
 import { matchesShortcut, SHORTCUT_ACTIONS } from '../../lib/shortcuts';
-import { PIN_POPOVER_MAX_HEIGHT_REM, PIN_POPOVER_WIDTH_REM, remToPx } from '../../lib/styleConstants';
+import {
+  PIN_BUBBLE_SIZE_PX,
+  PIN_POPOVER_MAX_HEIGHT_REM,
+  PIN_POPOVER_WIDTH_REM,
+  remToPx,
+} from '../../lib/styleConstants';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
 import { ShortcutKeys } from '../common/ShortcutKeys';
@@ -50,7 +56,7 @@ import { NotePreview } from '../notes/NotePreview';
 import { bubbleEntryStyle, bubbleRevealStyle } from './bubbleReveal';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
-import { MapPinBubble, type BubbleStage } from './MapPinBubble';
+import { MapPinBubble, NotePinBubble, type BubbleStage } from './MapPinBubble';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch } from './TargetSearch';
 
@@ -65,6 +71,12 @@ const UNDO_TOAST_MS = 7000;
 
 /** The animations of a map coming on screen (styles/maps.css) whose end ends `entering`; pins have their own. */
 const ENTERING_ANIMATIONS = new Set(['map-enter-in', 'map-enter-out', 'map-enter-bubble', 'map-reveal', 'map-unblur']);
+
+/** The pin's box grown up and down by the bubble's radius, since the bubble is centered on its marker. */
+function withBubbleRoom(rect: DOMRect): DOMRect {
+  const radius = PIN_BUBBLE_SIZE_PX / 2;
+  return new DOMRect(rect.left, rect.top - radius, rect.width, rect.height + 2 * radius);
+}
 
 /**
  * Longer than any map or bubble animation (the longest is --bubble-zoom-duration, 360ms, in maps.css). If one
@@ -203,6 +215,9 @@ export function MapViewer({
   const settings = useSettings();
   const { hovered, handlers: hoverHandlers } = useLinkHover();
   const hoveredNote = hovered?.kind === 'note' && !dragged && !popover ? notesById.get(hovered.id) : undefined;
+  // A hovered pin whose note has a main image shows it as a bubble, so the card leaves it out and keeps clear.
+  const hoveredPinHasBubble =
+    hovered?.element.dataset.pinId !== undefined && mainImageId(hoveredNote?.fields ?? {}) !== undefined;
   const {
     viewportRef,
     viewport,
@@ -414,17 +429,19 @@ export function MapViewer({
 
   function followPin(pin: Pin) {
     setPopover(undefined);
-    onFollowPin(pin, bubblePinId === pin.id && !dragged && !popover);
+    // Only a map pin's bubble is a peek at a map to zoom through.
+    const peekingAtMap = isLinkRef(pin.target) && pin.target.kind === 'map';
+    onFollowPin(pin, peekingAtMap && bubblePinId === pin.id && !dragged && !popover);
   }
 
-  function openBubbleSoon(pinId: string, mapId: string) {
+  function openBubbleSoon(pinId: string, mapId?: string) {
     window.clearTimeout(bubbleTimerRef.current);
     if (bubblePinId === pinId) {
       // Already showing: one shrinking away stays open instead; one swelling checks for the mouse when it's done.
       if (bubbleStage === 'closing') setBubbleStage(undefined);
       return;
     }
-    void preloadMapImage(mapId); // so the bubble, and the zoom in if the pin is clicked, show it at once
+    if (mapId !== undefined) void preloadMapImage(mapId); // so the bubble, and the zoom in if the pin is clicked, show it at once
     bubbleTimerRef.current = window.setTimeout(() => {
       setBubblePinId(pinId);
       setBubbleStage(undefined);
@@ -697,7 +714,12 @@ export function MapViewer({
                   const kind = broken ? 'broken' : isLinkRef(pin.target) ? pin.target.kind : 'url';
                   const label = pinLabel(pin, titleOf);
                   const childMapId = kind === 'map' && isLinkRef(pin.target) ? pin.target.id : undefined;
-                  const bubbleOpen = childMapId !== undefined && bubblePinId === pin.id && !dragged && !popover;
+                  const noteImageId =
+                    kind === 'note' && isLinkRef(pin.target)
+                      ? mainImageId(notesById.get(pin.target.id)?.fields ?? {})
+                      : undefined;
+                  const hasBubble = childMapId !== undefined || noteImageId !== undefined;
+                  const bubbleOpen = hasBubble && bubblePinId === pin.id && !dragged && !popover;
                   let className = `map-pin map-pin-${kind}`;
                   if (dragged?.pinId === pin.id) className += ' map-pin-dragging';
                   if (bubbleOpen) className += ' map-pin-open';
@@ -712,12 +734,10 @@ export function MapViewer({
                       data-pin-id={pin.id}
                       aria-label={broken ? `${label}, broken pin` : `${label}, ${kind === 'url' ? 'web link' : kind}`}
                       title={broken ? 'Click to fix' : undefined}
-                      onPointerEnter={childMapId ? () => openBubbleSoon(pin.id, childMapId) : undefined}
+                      onPointerEnter={hasBubble ? () => openBubbleSoon(pin.id, childMapId) : undefined}
                       // Stays open while the map holds still before zooming in through it.
                       onPointerLeave={
-                        childMapId && !leaving
-                          ? (event) => handleBubblePinLeave(pin.id, event.currentTarget)
-                          : undefined
+                        hasBubble && !leaving ? (event) => handleBubblePinLeave(pin.id, event.currentTarget) : undefined
                       }
                       onPointerDown={(event) => handlePinPointerDown(event, pin)}
                       onPointerMove={handlePinPointerMove}
@@ -733,9 +753,18 @@ export function MapViewer({
                       }}
                     >
                       <span className="map-pin-marker" aria-hidden="true" />
-                      {bubbleOpen && (
+                      {bubbleOpen && childMapId !== undefined && (
                         <MapPinBubble
                           mapId={childMapId}
+                          stage={bubbleStage}
+                          closeFrom={bubbleCloseFrom}
+                          onAnimationEnd={handleBubbleAnimationEnd}
+                        />
+                      )}
+                      {bubbleOpen && noteImageId !== undefined && (
+                        <NotePinBubble
+                          campaignId={map.campaignId}
+                          imageId={noteImageId}
                           stage={bubbleStage}
                           closeFrom={bubbleCloseFrom}
                           onAnimationEnd={handleBubbleAnimationEnd}
@@ -852,8 +881,14 @@ export function MapViewer({
       )}
 
       {hovered && hoveredNote && (
-        <HoverCard anchor={hovered.rect}>
-          <NotePreview note={hoveredNote} notesById={notesById} mapsById={mapsById} titleOf={titleOf} />
+        <HoverCard anchor={hoveredPinHasBubble ? withBubbleRoom(hovered.rect) : hovered.rect}>
+          <NotePreview
+            note={hoveredNote}
+            notesById={notesById}
+            mapsById={mapsById}
+            titleOf={titleOf}
+            showMainImage={!hoveredPinHasBubble}
+          />
         </HoverCard>
       )}
 

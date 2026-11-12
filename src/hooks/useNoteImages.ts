@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { getCampaignImage } from '../db/images';
 import { createImageCache } from '../lib/imageCache';
 import { createImageUrl } from '../lib/imageUrl';
@@ -60,4 +60,31 @@ export function useNoteImages(container: RefObject<HTMLElement | null>, html: st
       for (const key of keys) cache.release(key);
     };
   }, [container, html, campaignId]);
+}
+
+/**
+ * The URL of one image of the campaign (a note's main image), from the same
+ * cache as the images in note bodies. Returns undefined while loading, and
+ * null if there is no image id, the image is missing, or it belongs to another
+ * campaign. An image that is already loaded is returned on the first render.
+ */
+export function useNoteImageUrl(campaignId: string, imageId: string | undefined): string | null | undefined {
+  const key = imageId === undefined ? undefined : `${campaignId}/${imageId}`;
+  const [state, setState] = useState<{ key: string; url: string | null }>();
+
+  useEffect(() => {
+    if (key === undefined) return;
+    let cancelled = false;
+    void cache.acquire(key).then((url) => {
+      if (!cancelled) setState({ key, url });
+    });
+    return () => {
+      cancelled = true;
+      cache.release(key);
+    };
+  }, [key]);
+
+  if (key === undefined) return null;
+  if (state?.key === key) return state.url;
+  return cache.peek(key);
 }

@@ -3,9 +3,11 @@
 // image itself is in the images table, like a map's. Any other source (a web
 // address, data:, blob:, a file name) is never fetched; it renders as broken.
 
+import { MAIN_IMAGE_FIELD_KEY, type FieldValue } from '../db/schema';
 import { isPictureType } from './imageUrl';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const IMAGE_ID = new RegExp(`^${UUID}$`);
 const IMAGE_SRC = new RegExp(`^image:(${UUID})$`);
 /** Every `image:<uuid>` in a text, wherever it is. */
 const IMAGE_REFERENCE = new RegExp(`image:(${UUID})`, 'g');
@@ -27,6 +29,15 @@ export function imageIdFromSrc(src: string): string | undefined {
  */
 export function imageIdsInBody(body: string): Set<string> {
   return new Set(Array.from(body.matchAll(IMAGE_REFERENCE), (match) => match[1] ?? ''));
+}
+
+/**
+ * The id of the note's main image, or undefined if it has none. Imported files
+ * may be hostile, so anything that isn't exactly an id counts as no main image.
+ */
+export function mainImageId(fields: Record<string, FieldValue>): string | undefined {
+  const value = fields[MAIN_IMAGE_FIELD_KEY];
+  return typeof value === 'string' && IMAGE_ID.test(value) ? value : undefined;
 }
 
 /** Whether a file can be added to a note: exact picture types only (`isPictureType`). */
