@@ -778,6 +778,23 @@ function isStrayClick(shape: Shape): boolean {
   return smallest < MIN_SHAPE_SIZE;
 }
 
+/** A drawing as it is saved, drawn inline and not editable. */
+export function DrawingArt({ drawing }: { drawing: Drawing }) {
+  return (
+    <>
+      <style>{ART_CSS}</style>
+      <svg className={ART_CLASS} viewBox={`0 0 ${drawing.width} ${drawing.height}`} aria-hidden="true">
+        <defs dangerouslySetInnerHTML={{ __html: allPatternsSvg() }} />
+        <rect className={`bg ${drawing.background}`} width={drawing.width} height={drawing.height} />
+        {drawing.grid && <rect className="grid" width={drawing.width} height={drawing.height} />}
+        {drawing.shapes.map((shape, index) => (
+          <ShapeView key={index} shape={shape} />
+        ))}
+      </svg>
+    </>
+  );
+}
+
 /**
  * One shape, as the same element the saved SVG has. With `hitArea`, a line
  * also gets a wide invisible stroke, so it is easy to click.

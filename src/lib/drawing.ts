@@ -354,6 +354,197 @@ export function flattenPoints(points: Point[]): number[] {
 }
 
 // ---------------------------------------------------------------------------
+// Cutting out a part
+// ---------------------------------------------------------------------------
+
+/** A cut-out is scaled up so its longest side is this many pixels (as long as the "Wide" size). */
+export const CROP_LONGEST_SIDE = 1600;
+/** The smallest box that can be cut out, in pixels of the drawing on each side. */
+export const MIN_CROP_SIZE = 40;
+
+/** `box` in whole pixels and kept inside the drawing. */
+export function cropBox(drawing: Pick<Drawing, 'width' | 'height'>, box: Bounds): Bounds {
+  const clamp = (value: number, max: number) => Math.max(0, Math.min(max, Math.round(value)));
+  const left = clamp(box.x, drawing.width);
+  const top = clamp(box.y, drawing.height);
+  const right = clamp(box.x + box.width, drawing.width);
+  const bottom = clamp(box.y + box.height, drawing.height);
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Whether a box (from `cropBox`) is big enough to cut out. */
+export function canCrop(box: Bounds): boolean {
+  return box.width >= MIN_CROP_SIZE && box.height >= MIN_CROP_SIZE;
+}
+
+/** Whether any part of the segment from (ax, ay) to (bx, by) is inside the box, edges included (Liang–Barsky). */
+function segmentTouchesBox(ax: number, ay: number, bx: number, by: number, box: Bounds): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  let enter = 0;
+  let leave = 1;
+  // Each side of the box limits the part of the segment that is on its inner side.
+  const sides: [number, number][] = [
+    [-dx, ax - box.x],
+    [dx, box.x + box.width - ax],
+    [-dy, ay - box.y],
+    [dy, box.y + box.height - ay],
+  ];
+  for (const [direction, room] of sides) {
+    if (direction === 0) {
+      if (room < 0) return false;
+    } else {
+      const t = room / direction;
+      if (direction < 0) enter = Math.max(enter, t);
+      else leave = Math.min(leave, t);
+    }
+  }
+  return enter <= leave;
+}
+
+/** Whether a point is inside a polygon of flat points, by the nonzero winding rule (how SVG fills it). */
+function polygonContains(points: number[], x: number, y: number): boolean {
+  let winding = 0;
+  const count = points.length / 2;
+  for (let i = 0; i < count; i++) {
+    const ax = points[i * 2] ?? 0;
+    const ay = points[i * 2 + 1] ?? 0;
+    const bx = points[((i + 1) % count) * 2] ?? 0;
+    const by = points[((i + 1) % count) * 2 + 1] ?? 0;
+    // Which side of the edge the point is on: positive is left.
+    const side = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+    if (ay <= y && by > y && side > 0) winding++;
+    else if (ay > y && by <= y && side < 0) winding--;
+  }
+  return winding !== 0;
+}
+
+/** Whether any edge of a list of flat points touches the box; `closed` adds the edge from the last point to the first. */
+function edgesTouchBox(points: number[], closed: boolean, box: Bounds): boolean {
+  const count = points.length / 2;
+  if (count === 1) return segmentTouchesBox(points[0] ?? 0, points[1] ?? 0, points[0] ?? 0, points[1] ?? 0, box);
+  const edges = closed ? count : count - 1;
+  for (let i = 0; i < edges; i++) {
+    const next = (i + 1) % count;
+    if (
+      segmentTouchesBox(
+        points[i * 2] ?? 0,
+        points[i * 2 + 1] ?? 0,
+        points[next * 2] ?? 0,
+        points[next * 2 + 1] ?? 0,
+        box,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether any of the shape would be drawn inside the box. A label counts only if its middle is inside. */
+export function shapeShowsIn(shape: Shape, box: Bounds): boolean {
+  const right = box.x + box.width;
+  const bottom = box.y + box.height;
+  switch (shape.kind) {
+    case 'rect':
+      return (
+        shape.x < right &&
+        shape.x + shape.width > box.x &&
+        shape.y < bottom &&
+        shape.y + shape.height > box.y &&
+        shape.width > 0 &&
+        shape.height > 0
+      );
+    case 'ellipse': {
+      if (shape.rx === 0 || shape.ry === 0) return false;
+      const nearestX = Math.max(box.x, Math.min(right, shape.cx));
+      const nearestY = Math.max(box.y, Math.min(bottom, shape.cy));
+      return ((nearestX - shape.cx) / shape.rx) ** 2 + ((nearestY - shape.cy) / shape.ry) ** 2 <= 1;
+    }
+    case 'line':
+      return edgesTouchBox(shape.points, false, box);
+    case 'area':
+      return (
+        edgesTouchBox(shape.points, true, box) ||
+        polygonContains(shape.points, box.x + box.width / 2, box.y + box.height / 2)
+      );
+    case 'label':
+      return shape.x >= box.x && shape.x <= right && shape.y >= box.y && shape.y <= bottom;
+  }
+}
+
+/**
+ * A new drawing of what is inside `box` (from `cropBox`, and `canCrop`): the box scaled up, keeping its
+ * proportions, so its longest side is CROP_LONGEST_SIDE. The background and grid are kept, and so are the
+ * shapes that show in the box, in their order. A shape is not clipped: one that reaches outside the box
+ * keeps its whole outline, with coordinates below 0 or past the size, and the picture's viewBox hides the
+ * rest. Styles are not scaled either: line widths, textures, and label sizes stay as they are, so the
+ * cut-out looks like a zoomed-in view of the same map.
+ */
+export function cropDrawing(drawing: Drawing, box: Bounds): Drawing {
+  const scale = CROP_LONGEST_SIDE / Math.max(box.width, box.height);
+  const toX = (value: number) => Math.round((value - box.x) * scale);
+  const toY = (value: number) => Math.round((value - box.y) * scale);
+  const toPoints = (points: number[]) => points.map((value, i) => (i % 2 === 0 ? toX(value) : toY(value)));
+
+  const move = (shape: Shape): Shape => {
+    switch (shape.kind) {
+      case 'rect': {
+        const left = toX(shape.x);
+        const top = toY(shape.y);
+        return {
+          ...shape,
+          x: left,
+          y: top,
+          width: toX(shape.x + shape.width) - left,
+          height: toY(shape.y + shape.height) - top,
+        };
+      }
+      case 'ellipse':
+        return {
+          ...shape,
+          cx: toX(shape.cx),
+          cy: toY(shape.cy),
+          rx: Math.round(shape.rx * scale),
+          ry: Math.round(shape.ry * scale),
+        };
+      case 'area':
+      case 'line':
+        return { ...shape, points: toPoints(shape.points) };
+      case 'label':
+        return { ...shape, x: toX(shape.x), y: toY(shape.y) };
+    }
+  };
+
+  return {
+    width: Math.round(box.width * scale),
+    height: Math.round(box.height * scale),
+    background: drawing.background,
+    grid: drawing.grid,
+    shapes: drawing.shapes.filter((shape) => shapeShowsIn(shape, box)).map(move),
+  };
+}
+
+/**
+ * Where a point of the drawing lands in the cut-out. Both are percentages (0–100) of their drawing,
+ * like a pin. Undefined if the point is outside the box.
+ */
+export function pointInCrop(drawing: Pick<Drawing, 'width' | 'height'>, box: Bounds, point: Point): Point | undefined {
+  const x = (point.x / 100) * drawing.width;
+  const y = (point.y / 100) * drawing.height;
+  if (x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height) return undefined;
+  return { x: ((x - box.x) / box.width) * 100, y: ((y - box.y) / box.height) * 100 };
+}
+
+/** The middle of the box as percentages (0–100) of the drawing, like a pin. */
+export function cropCenter(drawing: Pick<Drawing, 'width' | 'height'>, box: Bounds): Point {
+  return {
+    x: ((box.x + box.width / 2) / drawing.width) * 100,
+    y: ((box.y + box.height / 2) / drawing.height) * 100,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // SVG
 // ---------------------------------------------------------------------------
 

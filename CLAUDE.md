@@ -132,6 +132,13 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   drawing, not the shape. A saved SVG holds only the patterns it uses; the parser skips `<defs>`.
 - Editing autosaves through `replaceMapImage` (same image id, so pins stay put) and `reloadMapImage` (the image
   cache is keyed by map id + version). The size is fixed once the map exists, since pins are percentages.
+- "New map from area" (map page, drawn maps only; `MapFromAreaDialog`): drag a box over part of the drawing to make
+  a child map of it. `cropDrawing` copies the shapes that show in the box (`shapeShowsIn`: exact, not by bounding box;
+  a label only if its middle is inside), scaled so the box's longest side is 1600 px. Shapes are not clipped (they run
+  off the canvas and the viewBox hides the rest) and styles are not scaled. `createChildMap` (`src/db/maps.ts`) stores
+  the new map, a pin to it at the box's center on the parent, and, if ticked, copies of the parent's note and web-link
+  pins inside the box, in one transaction. Map pins are never copied: that would change where those maps zoom out to.
+  The new map is a copy; after that the two drawings are edited separately.
 - Backup zips compress SVG images (level 6); other images are stored as they are. Keep client and server alike.
 
 ## Backups and storage

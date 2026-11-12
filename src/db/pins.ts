@@ -19,7 +19,7 @@ export interface NewPin {
 /** The parts of a pin a user can edit. Set label or ignoreScrollZoom to undefined to clear it. */
 export type PinChanges = Partial<Pick<Pin, 'x' | 'y' | 'target' | 'label' | 'ignoreScrollZoom'>>;
 
-function assertPercentage(name: 'x' | 'y', value: number): void {
+export function assertPercentage(name: 'x' | 'y', value: number): void {
   if (!Number.isFinite(value) || value < 0 || value > 100) {
     throw new RangeError(`Pin ${name} must be a percentage from 0 to 100, got ${value}`);
   }

@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
 import { db } from './database';
-import { getOutgoingLinks } from './linkIndex';
-import { createMap, deleteMap, getMap, getMapContext, getMapImage, listMaps, replaceMapImage, updateMap } from './maps';
+import { getOutgoingLinks, rebuildLinkIndex } from './linkIndex';
+import {
+  createChildMap,
+  createMap,
+  deleteMap,
+  getMap,
+  getMapContext,
+  getMapImage,
+  listMaps,
+  replaceMapImage,
+  updateMap,
+} from './maps';
+import { createNote } from './notes';
 import { createPin, deletePin, listPinsForMap } from './pins';
 
 describe('maps repository', () => {
@@ -107,5 +118,97 @@ describe('maps repository', () => {
     await deletePin(coastPin.id);
     expect((await getMapContext(coast.id))?.ancestors).toEqual([]);
     expect(await getMapContext('missing')).toBeUndefined();
+  });
+
+  describe('createChildMap', () => {
+    async function setup() {
+      const campaign = await createCampaign('Faerûn');
+      const parent = await createMap({ campaignId: campaign.id, title: 'World', image: new Blob(['w']) });
+      const note = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc' });
+      await createPin({ mapId: parent.id, x: 10, y: 10, target: { kind: 'note', id: note.id } });
+      return { campaign, parent, note };
+    }
+
+    it('stores the map, the pin to it, and the copied pins together', async () => {
+      const { campaign, parent, note } = await setup();
+      const image = new Blob(['crop'], { type: 'image/png' });
+      const child = await createChildMap({
+        parentMapId: parent.id,
+        title: 'Coast',
+        image,
+        pin: { x: 30, y: 40 },
+        pins: [
+          { x: 5, y: 6, target: { kind: 'note', id: note.id }, label: 'Inn', ignoreScrollZoom: true },
+          { x: 70, y: 80, target: { kind: 'url', url: 'https://example.com' } },
+        ],
+      });
+
+      expect(await getMap(child.id)).toEqual(child);
+      expect(child.campaignId).toBe(campaign.id);
+      expect(child).not.toHaveProperty('primaryParentMapId');
+      expect(await (await getMapImage(child.id))?.text()).toBe('crop');
+
+      const parentPins = await listPinsForMap(parent.id);
+      const toChild = parentPins.filter((pin) => pin.target.kind === 'map' && pin.target.id === child.id);
+      expect(toChild).toHaveLength(1);
+      expect(toChild[0]).toMatchObject({ x: 30, y: 40 });
+      expect(toChild[0]).not.toHaveProperty('label');
+
+      const copies = (await listPinsForMap(child.id)).sort((a, b) => a.x - b.x);
+      expect(copies).toHaveLength(2);
+      expect(copies[0]).toMatchObject({
+        x: 5,
+        y: 6,
+        target: { kind: 'note', id: note.id },
+        label: 'Inn',
+        ignoreScrollZoom: true,
+      });
+      expect(copies[1]).toMatchObject({ x: 70, y: 80, target: { kind: 'url', url: 'https://example.com' } });
+      expect(copies[1]).not.toHaveProperty('label');
+      expect(copies[1]).not.toHaveProperty('ignoreScrollZoom');
+      expect(new Set([...parentPins, ...copies].map((pin) => pin.id)).size).toBe(4);
+
+      const context = await getMapContext(child.id);
+      expect(context?.ancestors.map((m) => m.id)).toEqual([parent.id]);
+      expect(context?.parentPin).toEqual(toChild[0]);
+    });
+
+    it('keeps the LinkIndex equal to a rebuild', async () => {
+      const { parent, note } = await setup();
+      await createChildMap({
+        parentMapId: parent.id,
+        title: 'Coast',
+        image: new Blob(['crop']),
+        pin: { x: 30, y: 40 },
+        pins: [{ x: 5, y: 6, target: { kind: 'note', id: note.id } }],
+      });
+
+      const incremental = await db.linkIndex.toArray();
+      expect(incremental.length).toBeGreaterThan(0);
+      await rebuildLinkIndex();
+      expect(await db.linkIndex.toArray()).toEqual(incremental);
+    });
+
+    it('stores nothing when the parent is missing', async () => {
+      await expect(
+        createChildMap({ parentMapId: 'missing', title: 'X', image: new Blob(['x']), pin: { x: 1, y: 1 }, pins: [] }),
+      ).rejects.toThrow('Map not found: missing');
+      expect([await db.maps.count(), await db.images.count(), await db.pins.count()]).toEqual([0, 0, 0]);
+    });
+
+    it('stores nothing when a copied pin is outside 0-100', async () => {
+      const { parent } = await setup();
+      const before = [await db.maps.count(), await db.images.count(), await db.pins.count()];
+      await expect(
+        createChildMap({
+          parentMapId: parent.id,
+          title: 'X',
+          image: new Blob(['x']),
+          pin: { x: 1, y: 1 },
+          pins: [{ x: 101, y: 5, target: { kind: 'url', url: 'https://example.com' } }],
+        }),
+      ).rejects.toThrow(RangeError);
+      expect([await db.maps.count(), await db.images.count(), await db.pins.count()]).toEqual(before);
+    });
   });
 });

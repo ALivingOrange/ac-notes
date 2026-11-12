@@ -6,7 +6,8 @@ import { compareByTitle } from '../lib/compare';
 import { makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
 import { db } from './database';
 import { isImageUsed } from './images';
-import { deleteLinksForSource } from './linkIndex';
+import { deleteLinksForSource, refreshPinLinks } from './linkIndex';
+import { assertPercentage } from './pins';
 import { newId, type CampaignMap, type LinkIndexEntry, type Pin } from './schema';
 
 export interface NewMap {
@@ -19,25 +20,85 @@ export interface NewMap {
 /** The parts of a map a user can edit. Set primaryParentMapId to undefined to clear it. */
 export type MapChanges = Partial<Pick<CampaignMap, 'title' | 'primaryParentMapId'>>;
 
-export async function createMap(input: NewMap): Promise<CampaignMap> {
-  const now = Date.now();
+/** Builds a map record and its image row. The caller stores both. */
+function buildMap(campaignId: string, title: string, image: Blob, now: number) {
   const map: CampaignMap = {
     id: newId(),
-    campaignId: input.campaignId,
-    title: input.title,
+    campaignId,
+    title,
     imageBlobId: newId(),
     createdAt: now,
     updatedAt: now,
   };
+  return { map, imageRow: { id: map.imageBlobId, campaignId, blob: image, addedAt: now } };
+}
+
+export async function createMap(input: NewMap): Promise<CampaignMap> {
+  const { map, imageRow } = buildMap(input.campaignId, input.title, input.image, Date.now());
   if (input.primaryParentMapId !== undefined) {
     map.primaryParentMapId = input.primaryParentMapId;
   }
 
   await db.transaction('rw', db.maps, db.images, async () => {
-    await db.images.add({ id: map.imageBlobId, campaignId: map.campaignId, blob: input.image, addedAt: now });
+    await db.images.add(imageRow);
     await db.maps.add(map);
   });
   return map;
+}
+
+/** A pin to put on a new map: a copy of one on its parent, already placed. */
+export type CopiedPin = Pick<Pin, 'x' | 'y' | 'target' | 'label' | 'ignoreScrollZoom'>;
+
+export interface NewChildMap {
+  parentMapId: string;
+  title: string;
+  image: Blob;
+  /** Where on the parent the pin to the new map goes, in percentages. */
+  pin: { x: number; y: number };
+  /** Pins for the new map itself. */
+  pins: CopiedPin[];
+}
+
+/**
+ * Makes a map of part of another: the new map (in the parent's campaign), a pin
+ * to it on the parent, and the given pins on it, all or nothing. The new map has
+ * no primaryParentMapId: the pin makes the parent its zoom-out target, as for
+ * any map pinned from another.
+ */
+export async function createChildMap(input: NewChildMap): Promise<CampaignMap> {
+  assertPercentage('x', input.pin.x);
+  assertPercentage('y', input.pin.y);
+  for (const pin of input.pins) {
+    assertPercentage('x', pin.x);
+    assertPercentage('y', pin.y);
+  }
+
+  return db.transaction('rw', db.maps, db.images, db.pins, db.linkIndex, async () => {
+    const parent = await db.maps.get(input.parentMapId);
+    if (!parent) throw new Error(`Map not found: ${input.parentMapId}`);
+
+    const { map, imageRow } = buildMap(parent.campaignId, input.title, input.image, Date.now());
+    await db.images.add(imageRow);
+    await db.maps.add(map);
+
+    await db.pins.add({
+      id: newId(),
+      mapId: parent.id,
+      x: input.pin.x,
+      y: input.pin.y,
+      target: { kind: 'map', id: map.id },
+    });
+    for (const copied of input.pins) {
+      const pin: Pin = { id: newId(), mapId: map.id, x: copied.x, y: copied.y, target: copied.target };
+      if (copied.label !== undefined) pin.label = copied.label;
+      if (copied.ignoreScrollZoom !== undefined) pin.ignoreScrollZoom = copied.ignoreScrollZoom;
+      await db.pins.add(pin);
+    }
+
+    await refreshPinLinks(parent.id);
+    await refreshPinLinks(map.id);
+    return map;
+  });
 }
 
 export function getMap(id: string): Promise<CampaignMap | undefined> {

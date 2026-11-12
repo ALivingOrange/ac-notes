@@ -26,6 +26,7 @@ import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { BacklinksPanel } from '../notes/BacklinksPanel';
 import { LocationPanel } from '../notes/LocationPanel';
 import { EditDrawingDialog } from './EditDrawingDialog';
+import { MapFromAreaDialog } from './MapFromAreaDialog';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
 import { MapViewer, type Leaving, type MapViewerHandle } from './MapViewer';
@@ -78,6 +79,8 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
   const drawing = useMapDrawing(map.id);
   /** The drawing as it was when "Edit drawing" was clicked, while it is being edited. */
   const [editingDrawing, setEditingDrawing] = useState<Drawing>();
+  /** Whether "New map from area" is open. */
+  const [choosingArea, setChoosingArea] = useState(false);
   const parent = context?.ancestors.at(-1);
   const parentImage = useMapImage(parent?.id);
   const [title, setTitle] = useState(map.title);
@@ -211,6 +214,11 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
             Edit drawing
           </button>
         )}
+        {drawing && (
+          <button type="button" className="small-button" onClick={() => setChoosingArea(true)}>
+            New map from area
+          </button>
+        )}
         <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
           Delete
         </button>
@@ -222,6 +230,15 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
           drawing={editingDrawing}
           pins={(pins ?? []).map((pin) => ({ id: pin.id, x: pin.x, y: pin.y, label: pinLabel(pin, lookup.titleOf) }))}
           onClose={() => setEditingDrawing(undefined)}
+        />
+      )}
+      {choosingArea && drawing && (
+        <MapFromAreaDialog
+          map={map}
+          drawing={drawing}
+          pins={pins ?? []}
+          pinLabel={(pin) => pinLabel(pin, lookup.titleOf)}
+          onClose={() => setChoosingArea(false)}
         />
       )}
 

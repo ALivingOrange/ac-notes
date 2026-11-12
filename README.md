@@ -55,6 +55,8 @@ works offline.
 - Or draft one in the app (**Draft one**): rectangles, freehand areas, and lines (hold Shift for straight ones) and
   text labels, in fixed styles such as grass, forest, water, building, road, river, and wall. Optional grid to snap
   rectangles to, select and move, undo and redo. Edit the drawing later with **Edit drawing**; pins stay put.
+- Zoom in on part of a drafted map with **New map from area**: drag a box over, say, an island, and a new map starts
+  as a scaled-up copy of what is inside, pinned at that spot. Pins to notes inside the box can come along.
 - Pan by dragging and zoom with the scroll wheel, or use the **+**, **−**, and **Fit to screen** buttons in the
   corner, or the keys + / − / 0 and the arrow keys.
 - On a trackpad, choose **Pan (trackpad)** in Settings: two-finger scrolling moves the map and pinching zooms.
