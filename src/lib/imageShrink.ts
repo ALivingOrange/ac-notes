@@ -1,4 +1,5 @@
-// Rules for offering to shrink a big image when a map is made (NewMapDialog).
+// Rules for shrinking a big image: offered when a map is made (NewMapDialog),
+// and done without asking for an image added to a note (shrinkIfBig).
 // Fixed numbers, no guessing: the same image always gets the same offer.
 // The canvas work itself is in shrinkImage below; everything above it is pure.
 
@@ -147,4 +148,13 @@ export async function shrinkImage(image: Blob): Promise<ShrinkCheck> {
   } finally {
     bitmap?.close();
   }
+}
+
+/**
+ * The image to store for a note: the smaller copy when shrinkImage would offer
+ * one (a portrait doesn't need full size), else the image as it is.
+ */
+export async function shrinkIfBig(image: Blob): Promise<Blob> {
+  const check = await shrinkImage(image);
+  return check.kind === 'offer' ? check.result : image;
 }

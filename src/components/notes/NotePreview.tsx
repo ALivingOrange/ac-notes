@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { TEMPLATE_LABELS, type Note } from '../../db/schema';
+import { useNoteImages } from '../../hooks/useNoteImages';
 import { renderBody } from '../../lib/markdown';
 import { fieldTexts, type TitleLookup } from '../../lib/noteSummary';
 import type { NamedMap } from '../../lib/wikilinks';
@@ -15,6 +16,8 @@ interface NotePreviewProps {
 export function NotePreview({ note, notesById, mapsById, titleOf }: NotePreviewProps) {
   const fields = fieldTexts(note, titleOf);
   const html = useMemo(() => renderBody(note.body, notesById, mapsById), [note.body, notesById, mapsById]);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useNoteImages(bodyRef, html, note.campaignId);
 
   return (
     <div className="note-preview">
@@ -34,7 +37,7 @@ export function NotePreview({ note, notesById, mapsById, titleOf }: NotePreviewP
       )}
       {note.body.trim() !== '' ? (
         // `renderBody` escapes everything the user wrote, so this HTML is safe.
-        <div className="markdown note-preview-body" dangerouslySetInnerHTML={{ __html: html }} />
+        <div ref={bodyRef} className="markdown note-preview-body" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         fields.length === 0 && <p className="markdown-empty">Nothing written yet.</p>
       )}

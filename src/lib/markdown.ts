@@ -1,9 +1,10 @@
 // Renders a stored note body (markdown) to HTML, including wikilinks.
 // Raw HTML in notes is escaped (markdown-it's default), so the output is safe
-// to insert into the page.
+// to insert into the page. Images come out without a source; see `renderImage`.
 
 import MarkdownIt, { type Env, type StateInline } from 'markdown-it';
 import { DELETED_TEXT } from './format';
+import { imageIdFromSrc } from './noteImages';
 import { mapHref, noteHref } from './routes';
 import { matchWikilinkAt, type NamedMap, type NamedNote, type WikilinkSegment } from './wikilinks';
 
@@ -15,8 +16,29 @@ interface RenderEnv extends Env {
 const md = new MarkdownIt({ html: false, linkify: false });
 const escape = md.utils.escapeHtml;
 
-// Images would be fetched from the network, and the app makes no network calls.
-md.disable('image');
+/**
+ * A note image, `![alt](image:<id>)`, becomes an <img> with no source: the
+ * page that shows the body fills it in from the campaign's own image, through
+ * createImageUrl (`useNoteImages`), or marks it broken if the image is gone.
+ * Any other source would be fetched from the network (or a page's origin),
+ * which the app never does, so it renders as a broken placeholder instead.
+ */
+function renderImage(src: string, alt: string): string {
+  const imageId = imageIdFromSrc(src);
+  if (imageId === undefined) {
+    return (
+      `<span class="note-image-broken" title="Only images added to a note in AC Notes are shown.">` +
+      `${escape(alt || 'Image not shown')}</span>`
+    );
+  }
+  return `<img class="note-image" data-image-id="${escape(imageId)}" alt="${escape(alt)}">`;
+}
+
+md.renderer.rules.image = (tokens, index, options, env, renderer) => {
+  const token = tokens[index];
+  if (!token) return '';
+  return renderImage(String(token.attrGet('src') ?? ''), renderer.renderInlineAsText(token.children ?? [], options, env));
+};
 
 function wikilinkRule(state: StateInline, silent: boolean): boolean {
   const match = matchWikilinkAt(state.src, state.pos);

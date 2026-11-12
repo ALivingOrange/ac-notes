@@ -17,6 +17,7 @@ works offline.
   region map, a faction's headquarters and leader, an item's owner and location) use a search picker, which can
   also create the note you typed.
 - Write the body in Markdown, and switch between **Write** and **Preview** (Ctrl+E, even while typing).
+- Put pictures in a note, such as an NPC's portrait: paste or drop them into the text, or press **Add image**.
 - Link to a note or map by typing `[[`, which suggests matches, or by writing `[[Title]]` or
   `[[Title|other text]]`. Links match titles and aliases, ignoring case.
 - Give a note **aliases** (other names) so links and search find it under those too.

@@ -7,6 +7,7 @@ import {
   TEMPLATE_TYPES as SERVER_TEMPLATE_TYPES,
 } from '../../server/src/backupFormat.ts';
 import { createDataKey, deriveRecoverySecrets } from '../lib/encryption';
+import { imageMarkdown } from '../lib/noteImages';
 import { buildNameIndex, toStorage } from '../lib/wikilinks';
 import {
   backupFileName,
@@ -27,6 +28,7 @@ import {
   setFavoriteNote,
 } from './campaigns';
 import { db } from './database';
+import { addNoteImage } from './images';
 import { getAllLinks, rebuildLinkIndex } from './linkIndex';
 import { createMap, deleteMap } from './maps';
 import { createNote, listNotes, updateNote } from './notes';
@@ -62,6 +64,9 @@ async function buildCampaign(name: string) {
     aliases: ['Volothamp'],
     pinnedOnMapId: city.id,
   });
+  // A portrait in a note body: an image no map uses.
+  const portrait = await addNoteImage(campaign.id, new Blob([new Uint8Array([82, 73, 70, 70, 1, 2])], { type: 'image/webp' }));
+  await updateNote(volo.id, { body: `${imageMarkdown(portrait, 'Volo')}\nA wandering author.` });
   const index = buildNameIndex(await listNotes(campaign.id));
   await updateNote(session.id, {
     fields: { date: '2026-10-01' },
@@ -98,7 +103,8 @@ describe('campaign backups', () => {
     const before = await snapshot(campaign.id);
     const otherBefore = await snapshot(other.campaign.id);
     expect(before.notes).toHaveLength(3);
-    expect(before.images).toHaveLength(2);
+    // Two map images and a note's portrait.
+    expect(before.images).toHaveLength(3);
     expect(before.links.length).toBeGreaterThanOrEqual(6);
 
     const zip = await exportCampaign(campaign.id);

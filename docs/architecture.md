@@ -93,7 +93,7 @@ backup or export finishes; `storage` events carry it to other tabs.
 
 ## One format for files and the network
 
-The app could already export a campaign to a .zip file (`campaign.json` plus one file per map image) and import it
+The app could already export a campaign to a .zip file (`campaign.json` plus one file per image) and import it
 again. The network uses **exactly that file**:
 
 ```mermaid
@@ -365,7 +365,7 @@ flowchart LR
 
 ## Untrusted files
 
-Imported backups, Obsidian vaults, and map images may be hostile, and the login and every note are one script
+Imported backups, Obsidian vaults, and images (maps' and notes') may be hostile, and the login and every note are one script
 away in the app's origin. The rules hold where the content is used rather than when it is imported, so they cover
 whatever is already stored, and no import path can skip them.
 
@@ -377,7 +377,11 @@ whatever is already stored, and no import path can skip them.
   browsers read `image/png;,text/html` as HTML. Files are stored unchanged.
 - **Web-link pins.** `isWebUrl` allows http and https. Any other pin is shown as broken and can't be followed. The
   check can't be made on import, since a restored backup's URLs are still encrypted when it is read.
-- **Note bodies.** markdown-it runs with raw HTML off, and refuses `javascript:`-style link targets.
+- **Note bodies.** markdown-it runs with raw HTML off, and refuses `javascript:`-style link targets. Its image rule
+  only accepts `![alt](image:<uuid>)`: `renderBody` writes an `<img>` with no `src`, and `useNoteImages` sets it to a
+  `createImageUrl` URL for that image, only if it belongs to the note's campaign. Any other source (http, `data:`,
+  `blob:`, a relative path) becomes a broken placeholder and is never fetched: an outside image would be a network
+  call, and would tell its host when the note was opened.
 - **Content Security Policy.** Builds carry `script-src 'self'; object-src 'none'; base-uri 'self'` as a meta tag.
   It stops script injected into the app's page, and `blob:` pages the app opens itself inherit it. A `blob:` URL the
   browser opens on its own (tested in Chromium by loading it in a new tab directly) does not inherit it, so it is a
@@ -455,9 +459,31 @@ flowchart LR
 Both hosts deploy from `main` through their GitHub integrations, so CI needs no deploy secrets. Render waits for the
 CI checks to pass before deploying (`autoDeployTrigger: checksPass` in `render.yaml`).
 
-## Shrinking big map images
+## Note images
 
-`NewMapDialog` checks each chosen image with `shrinkImage` (`src/lib/imageShrink.ts`). The rules are fixed numbers at
+A note shows a picture with `![alt](image:<uuid>)`. The bytes go in the same `images` table as map images; each image
+row has the `campaignId` it belongs to and `addedAt`, when it was stored (Dexie version 4 added both, taking each map
+image's campaign from its map and the upgrade time; it deleted images no map used, which could never be shown).
+`BodyEditor` takes pasted or dropped picture files, and **Add image** opens a file picker. Each file is shrunk if big
+(`shrinkIfBig`, below), stored (`addNoteImage` in `src/db/images.ts`), and only then is its markdown inserted at the
+caret, so a preview never shows it broken.
+
+- **Who uses an image.** A map, by `imageBlobId`, or a note body that contains `image:<uuid>` anywhere (even in code;
+  over-counting only keeps an image longer). Only the image's own campaign counts.
+- **When it goes.** `deleteUnusedImages` runs once at startup and deletes images nothing uses that were stored over
+  24 hours ago (`UNUSED_IMAGE_GRACE_MS`). Not on every save: the user may cut an image's markdown to paste it into
+  another note, or undo a deletion, and the picture must still be there. The grace period also covers a note that
+  isn't saved yet in another tab, which a fresh tab's cleanup can't see. Deleting a map
+  deletes its image only if no note body names it; deleting a campaign deletes all of its images.
+- **Backups.** Export holds every image the campaign's maps and note bodies use. Online backups need no change:
+  each image is already encrypted on its own (`image:<id>`), the server accepts images no map uses, and since note
+  bodies are encrypted, it can't tell which note shows which image.
+- **Obsidian.** An image embedded in a note (`![[portrait.png]]`) that isn't imported as a map becomes a note image.
+
+## Shrinking big images
+
+`NewMapDialog` checks each chosen image with `shrinkImage` (`src/lib/imageShrink.ts`). An image added to a note goes
+through the same check, and `shrinkIfBig` keeps the smaller copy whenever one would be offered, without asking. The rules are fixed numbers at
 the top of that file and unit-tested; the canvas part was checked by hand in Chromium, Firefox, and WebKit.
 
 - **Big** means a longest side over `SHRINK_MAX_SIDE_PX` (4096) or a file over `SHRINK_MIN_BYTES` (2 MB). SVG (drawn
@@ -471,7 +497,7 @@ the top of that file and unit-tested; the canvas part was checked by hand in Chr
   are picture types for `createImageUrl` and the backup format.
 - **Offer.** Shown only if the copy is at most 90% of the original's bytes; otherwise the dialog says the image is
   kept. "Create map" waits for the check. An image that can't be decoded or encoded just gets no offer.
-- Only a new map's image is changed, at creation; stored images never are.
+- Only a new map's image and a newly added note image are changed; stored images never are.
 
 ## Limits
 
@@ -490,4 +516,4 @@ the top of that file and unit-tested; the canvas part was checked by hand in Chr
   and longer while the server's daily emails run out. The cleanup has no timer: it runs on start and at most daily after
   a request, so on a server nobody calls it runs late.
 - Render's free server sleeps when idle, so the first request after a while takes up to a minute (the app says so).
-- Backups are limited to 50 MB, which is mostly map images.
+- Backups are limited to 50 MB, which is mostly images.

@@ -50,4 +50,10 @@ describe('note summaries', () => {
     expect(firstBodyLine('- **Bold** `code` item', titleOf)).toBe('Bold code item');
     expect(noteSummary(note({}), titleOf)).toBe('');
   });
+
+  it('shows an image as its alt text, and skips a line holding only an image without one', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    expect(firstBodyLine(`![Volo, smiling](image:${id}) The author.`, titleOf)).toBe('Volo, smiling The author.');
+    expect(firstBodyLine(`![](image:${id})\nA wandering sage.`, titleOf)).toBe('A wandering sage.');
+  });
 });

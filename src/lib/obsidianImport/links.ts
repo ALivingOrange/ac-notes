@@ -1,8 +1,10 @@
 // Links: [[wikilinks]] and [text](Note.md) links to notes in the vault become
 // id links; links to missing notes stay [[Title]] (broken). Links to images
-// that became maps become map links.
+// that became maps become map links, and other embedded images become note
+// images (`![](image:<id>)`).
 
 import type { LinkRef } from '../../db/schema';
+import { imageMarkdown } from '../noteImages';
 import { serializeLink } from '../wikilinks';
 import { outsideCode, replaceMatches } from './codeBlocks';
 import type { VaultImportReport } from './types';
@@ -62,6 +64,12 @@ function cleanDisplay(display: string | undefined): string | undefined {
 /** Finds the map made from the image a link target names, as seen from one note. */
 export type MapFinder = (target: string, from: VaultNote) => string | undefined;
 
+/** Finds the vault image a link target names and returns the id it is stored under in the note. */
+export type NoteImageFinder = (target: string, from: VaultNote) => string | undefined;
+
+/** Obsidian embeds may give a size in place of text: `![[portrait.png|200]]`, `|200x300`. */
+const EMBED_SIZE = /^\d+(x\d+)?$/;
+
 /** The targets of the links in `text` (outside code), in order: names or paths, as written. */
 export function linkTargets(text: string): string[] {
   const targets: string[] = [];
@@ -88,6 +96,7 @@ export function linkConverter(
   from: VaultNote,
   report: VaultImportReport,
   findMap: MapFinder,
+  findNoteImage: NoteImageFinder = () => undefined,
 ): LinkConverter {
   function replace(match: RegExpMatchArray): string {
     const link = readLink(match);
@@ -107,6 +116,12 @@ export function linkConverter(
       return serializeLink(
         display === undefined ? { type: 'idLink', kind: 'map', id: mapId } : { type: 'idLink', kind: 'map', id: mapId, display },
       );
+    }
+    const isEmbed = match[1] === '!' || match[3] === '!';
+    const imageId = !resolved && isEmbed ? findNoteImage(link.target, from) : undefined;
+    if (imageId !== undefined) {
+      const alt = cleanDisplay(link.display);
+      return imageMarkdown(imageId, alt === undefined || EMBED_SIZE.test(alt) || link.escapedPipe ? '' : alt);
     }
     if (!resolved) {
       if (ATTACHMENT.test(link.target)) {

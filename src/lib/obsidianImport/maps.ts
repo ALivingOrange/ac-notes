@@ -117,6 +117,12 @@ export function pickImages(
   return picks;
 }
 
+/** The image's bytes, typed by its file extension (a folder read in the browser may not say). */
+export function typedBlob(image: VaultImage): Blob {
+  const type = imageType(image.path) ?? image.blob.type;
+  return image.blob.type === type ? image.blob : image.blob.slice(0, image.blob.size, type);
+}
+
 /** Where the pins to `count` child maps go on their parent: the middle, or around a circle starting at the top. */
 export function childPinPositions(count: number): { x: number; y: number }[] {
   if (count === 1) return [{ x: 50, y: 50 }];
@@ -219,10 +225,8 @@ export function buildMapTree(input: MapTreeInput): {
   for (const image of images) {
     const id = mapIds.get(image.path);
     if (id === undefined) continue;
-    const type = imageType(image.path) ?? image.blob.type;
-    const blob = image.blob.type === type ? image.blob : image.blob.slice(0, image.blob.size, type);
     const imageId = input.newId();
-    stored.push({ id: imageId, blob });
+    stored.push({ id: imageId, blob: typedBlob(image) });
     const parent = parents.get(image.path);
     const time = Math.floor(image.modifiedAt ?? input.now);
     maps.push({

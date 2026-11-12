@@ -67,3 +67,43 @@ describe('renderBody', () => {
     expect(renderBody('<script>alert(1)</script>', notesById)).not.toContain('<script');
   });
 });
+
+describe('renderBody: images', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+  it('renders a stored image as an <img> with no source, for the page to fill in', () => {
+    expect(renderBody(`![Volo's portrait](image:${id})`, notesById)).toBe(
+      `<p><img class="note-image" data-image-id="${id}" alt="Volo's portrait"></p>\n`,
+    );
+    expect(renderBody(`![](image:${id})`, notesById)).toContain(`data-image-id="${id}" alt=""`);
+  });
+
+  it.each([
+    'https://example.com/portrait.png',
+    'http://example.com/portrait.png',
+    '//example.com/portrait.png',
+    'data:image/png;base64,iVBORw0KGgo=',
+    'blob:https://app.example/1234',
+    'portrait.png',
+    '/images/portrait.png',
+    `image:${id.toUpperCase()}`,
+    `image:${id}x`,
+    `image:${id}/../x`,
+  ])('never fetches ![alt](%s): it renders as a broken placeholder', (src) => {
+    const html = renderBody(`![The portrait](${src})`, notesById);
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('src=');
+    expect(html).toContain('class="note-image-broken"');
+    expect(html).toContain('>The portrait</span>');
+  });
+
+  it('gives a broken image without alt text a label, and escapes alt text', () => {
+    expect(renderBody('![](https://example.com/x.png)', notesById)).toContain('>Image not shown</span>');
+    const html = renderBody(`![<b>"x"</b>](image:${id})`, notesById);
+    expect(html).toContain('alt="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"');
+  });
+
+  it('leaves image syntax alone inside code', () => {
+    expect(renderBody(`\`![](image:${id})\``, notesById)).toBe(`<p><code>![](image:${id})</code></p>\n`);
+  });
+});

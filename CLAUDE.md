@@ -23,6 +23,8 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
   fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
+- **Image** (`CampaignImage` in code; exported as `StoredImage`, only id and blob): id, campaignId, blob, addedAt
+  (ms; set when stored here, by import too). A map's picture or one shown in a note body (see Note images)
 - **Pin**: id, mapId, x, y (**percentages 0–100 of image size, never pixels**), target (LinkRef | url), label?,
   ignoreScrollZoom? (only stored when true; see Map navigation)
 - **LinkRef**: `{ kind: 'note' | 'map', id: string }` — links are stored by **id**, never by title
@@ -80,12 +82,30 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.
 
-## Big map images
+## Big images
 - When an image chosen in "New map" is big (longest side over 4096 px or file over 2 MB; not SVG, GIF, or APNG),
   `NewMapDialog` offers a smaller copy: longest side 4096 px (aspect ratio kept, so pins are unaffected), WebP at a
   fixed quality, else PNG if it has any transparency or JPEG if not. Shown with both sizes; "Keep original" is always
   an option, and a copy that doesn't save at least 10% isn't offered. Rules and the canvas code: `src/lib/imageShrink.ts`.
-  Only a new map's image is shrunk; stored images and drawings never are.
+- An image added to a note is shrunk by the same rules without asking (`shrinkIfBig`): the smaller copy whenever one
+  would be offered, else the original.
+- Only a new map's image and images added in the note editor are shrunk; stored images, drawings, and imported
+  files never are.
+
+## Note images
+- A note body shows a picture with `![alt](image:<uuid>)` (alt text optional). The image is in the images table with
+  the note's campaignId. Pasting or dropping a picture file into the body, or "Add image" under it, stores the file
+  first (`addNoteImage`, `src/db/images.ts`), then inserts the markdown at the caret, so nothing shows broken while
+  saving. Exact picture types only (`isPictureType`, `src/lib/imageUrl.ts`). Helpers: `src/lib/noteImages.ts`.
+- `renderBody` turns an `image:<uuid>` source into an `<img>` with no src; `useNoteImages` fills it in from that
+  campaign's image through `createImageUrl`, or swaps in a broken placeholder if the image is missing or belongs to
+  another campaign. Any other source (http, data:, blob:, a file name) renders as a broken placeholder and is never
+  fetched. CSS caps the size (`.note-image`). Summaries (`firstBodyLine`) and search snippets show the alt text.
+- Lifetime: an image is deleted only when nothing in its campaign uses it (no map's `imageBlobId`, no note body
+  naming it) and it was stored over 24 hours ago (`UNUSED_IMAGE_GRACE_MS`). `deleteUnusedImages` does this once when
+  the app starts, never on save, so cutting and pasting an image's markdown, undoing its removal, or a note still
+  unsaved in another tab never loses the picture. Deleting a map keeps its
+  image if a note body names it; deleting a campaign deletes all its images.
 
 ## Drawn maps
 - "New map" can draw a map instead of taking an image ("Draft one"; `DrawingEditor`, rules in `src/lib/drawing.ts`).
@@ -103,7 +123,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 
 ## Backups and storage
 - Export writes one campaign to a .zip: `campaign.json` (records as stored, plus format/version) and
-  `images/<id>.<ext>`. LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
+  `images/<id>.<ext>` (each image the campaign's maps and note bodies use). LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
   with the same id (after confirming); it refuses if any id belongs to another campaign.
 - The sidebar footer says when the open campaign was last backed up ("Backed up today", "Last backed up 12 days ago",
   "Never backed up"; `describeLastBackup` in `src/lib/backupReminder.ts`), linking to `#/campaign`, in the warning color
@@ -186,7 +206,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   to, embeds, or names it in a field. A location's Region map is its map field, else the first map it links to. A
   map's primary parent is the region map of the nearest location up its Parent location chain (loops broken).
   Each map gets a pin on its parent: centered for one child, else around a circle (radius 25%, by title). Links to
-  imported images become `[[map:<id>]]`; others stay "not imported".
+  imported images become `[[map:<id>]]`. An image embedded in a note (`![[portrait.png]]`, `![alt](portrait.png)`)
+  that isn't a map becomes a note image (`![alt](image:<id>)`, stored once, Obsidian sizes like `|200` dropped);
+  other attachments stay "not imported".
 
 ## Server (online backup)
 - IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up
@@ -366,11 +388,12 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 ## Untrusted content
 Imported files (backups, vaults, map images) may be hostile. Each rule holds at the point of use, so what is
 already stored is covered too.
-- Images: every image shown gets its URL from `createImageUrl` (`src/lib/imageUrl.ts`). A blob: URL has the app's
+- Images: every image shown gets its URL from `createImageUrl` (`src/lib/imageUrl.ts`), note images included. A blob: URL has the app's
   origin and can be opened in its own tab, so SVGs become data: URLs and types other than exact picture types are
   replaced by `application/octet-stream`. Stored images are not changed.
 - Web-link pins open only if `isWebUrl` (`src/lib/webUrl.ts`, http/https). Others stay stored and render as broken.
-- Note bodies go through markdown-it with raw HTML off; it refuses `javascript:`-style links.
+- Note bodies go through markdown-it with raw HTML off; it refuses `javascript:`-style links. Markdown images show
+  only `image:<uuid>` sources from the note's own campaign; any other source is never fetched (see Note images).
 - Builds carry a Content Security Policy (`vite.config.ts`): scripts only from the app's own files. It is a backstop for
   the app's page and doesn't reach blob: pages the browser opens itself, so it never replaces `createImageUrl`.
 

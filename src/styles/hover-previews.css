@@ -63,3 +63,8 @@
   margin-top: 0.5rem;
   padding: 0;
 }
+
+/* Note images stay small in a preview card. */
+.note-preview .markdown img.note-image {
+  max-height: 8rem;
+}
