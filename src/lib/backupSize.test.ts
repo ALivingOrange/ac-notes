@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readCampaignBackup, type CampaignBackup } from '../db/backup';
 import { encryptBackup } from '../db/backupEncryption';
 import { createCampaign } from '../db/campaigns';
+import { addNoteImage } from '../db/images';
 import { createMap } from '../db/maps';
 import { createNote, updateNote } from '../db/notes';
 import { createPin } from '../db/pins';
@@ -41,11 +42,13 @@ describe('estimateStoredBytes', () => {
     const npc = await createNote({ campaignId: campaign.id, title: 'Nightshade', template: 'npc', aliases: ['Widow'] });
     await updateNote(npc.id, {
       fields: { location: { kind: 'map', id: map.id }, status: 'Plotting "treason"' },
-      body: 'Line one\nLine two 🐉',
+      body: `Line one\nLine two 🐉\n![Portrait](image:${await addNoteImage(campaign.id, new Blob(['portrait bytes'], { type: 'image/png' }))})`,
     });
     await createPin({ mapId: map.id, x: 10, y: 20, target: { kind: 'note', id: npc.id }, label: 'Lair' });
     await createPin({ mapId: map.id, x: 30, y: 40, target: { kind: 'url', url: 'https://example.com' } });
     const backup = await readCampaignBackup(campaign.id, new Date(0));
+    // The map's image and the note's portrait both count.
+    expect(backup.images).toHaveLength(2);
 
     const encrypted = await encryptBackup(backup, await dataKey());
     expect(estimateStoredBytes(backup)).toBe(await serverCount(encrypted));

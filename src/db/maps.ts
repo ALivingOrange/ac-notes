@@ -1,9 +1,11 @@
-// Map repository. A map owns its image and the pins placed on it.
+// Map repository. A map owns the pins placed on it, and its image unless a note
+// body shows that image too.
 
 import Dexie from 'dexie';
 import { compareByTitle } from '../lib/compare';
 import { makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
 import { db } from './database';
+import { isImageUsed } from './images';
 import { deleteLinksForSource } from './linkIndex';
 import { newId, type CampaignMap, type Pin } from './schema';
 
@@ -32,7 +34,7 @@ export async function createMap(input: NewMap): Promise<CampaignMap> {
   }
 
   await db.transaction('rw', db.maps, db.images, async () => {
-    await db.images.add({ id: map.imageBlobId, blob: input.image });
+    await db.images.add({ id: map.imageBlobId, campaignId: map.campaignId, blob: input.image, addedAt: now });
     await db.maps.add(map);
   });
   return map;
@@ -81,24 +83,25 @@ export async function replaceMapImage(mapId: string, image: Blob): Promise<void>
   await db.transaction('rw', db.maps, db.images, async () => {
     const map = await db.maps.get(mapId);
     if (!map) throw new Error(`Map not found: ${mapId}`);
-    await db.images.put({ id: map.imageBlobId, blob: image });
+    await db.images.put({ id: map.imageBlobId, campaignId: map.campaignId, blob: image, addedAt: Date.now() });
     await db.maps.put({ ...map, updatedAt: Date.now() });
   });
 }
 
 /**
- * Deletes the map along with its image, its own pins, and the links those pins
- * made. Pins on other maps, links from notes, and child maps' primaryParentMapId
- * are left alone and render as broken (or fall back) instead.
+ * Deletes the map along with its own pins, the links those pins made, and its
+ * image, unless a note body (or another map) still shows that image. Pins on
+ * other maps, links from notes, and child maps' primaryParentMapId are left
+ * alone and render as broken (or fall back) instead.
  */
 export async function deleteMap(id: string): Promise<void> {
-  await db.transaction('rw', db.maps, db.images, db.pins, db.linkIndex, async () => {
+  await db.transaction('rw', [db.maps, db.images, db.notes, db.pins, db.linkIndex], async () => {
     const map = await db.maps.get(id);
     if (!map) return;
     await db.pins.where('mapId').equals(id).delete();
-    await db.images.delete(map.imageBlobId);
     await deleteLinksForSource('map', id);
     await db.maps.delete(id);
+    if (!(await isImageUsed(map.campaignId, map.imageBlobId))) await db.images.delete(map.imageBlobId);
   });
 }
 

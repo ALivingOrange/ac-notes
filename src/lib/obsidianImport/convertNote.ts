@@ -4,7 +4,7 @@ import { TEMPLATES, type FieldValue, type Note, type TemplateType } from '../../
 import { outsideCode } from './codeBlocks';
 import { detectTemplate, type Detection } from './detectTemplate';
 import { bodyFieldCandidates, cleanText, inlineTags, isEmptiedTableHeader, type FieldCandidate } from './fields';
-import { linkConverter, linkTargets, type MapFinder } from './links';
+import { linkConverter, linkTargets, type MapFinder, type NoteImageFinder } from './links';
 import { ALIAS_KEYS, DISPLAY_KEYS, FIELD_NAMES, normalizeKey, TAG_KEYS, TYPE_KEYS } from './names';
 import type { VaultImportReport } from './types';
 import { frontmatterValues, type Lookup, type VaultNote } from './vaultNotes';
@@ -55,8 +55,9 @@ export function convertNote(
   now: number,
   report: VaultImportReport,
   findMap: MapFinder,
+  findNoteImage?: NoteImageFinder,
 ): Note {
-  const links = linkConverter(lookup, note, report, findMap);
+  const links = linkConverter(lookup, note, report, findMap, findNoteImage);
   const lines = note.body.split('\n');
   const { template } = detection;
 

@@ -1,10 +1,11 @@
 // Campaign backups. A backup is a .zip file holding:
 //   campaign.json        the campaign and its notes, maps, and pins, as stored
-//   images/<id>.<ext>    one file per map image
+//   images/<id>.<ext>    one file per image a map or note body uses
 // The LinkIndex is left out. It is derived data, so importing derives it again
 // from the notes and pins (invariant 2).
 
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { imageIdsInBody } from '../lib/noteImages';
 import { deleteCampaignRecords } from './campaigns';
 import { db } from './database';
 import { linksFromNote, linksFromPins, setLinksForSource } from './linkIndex';
@@ -27,7 +28,7 @@ export const BACKUP_FORMAT = 'ac-notes-campaign';
 export const BACKUP_VERSION = 2;
 
 const MANIFEST_FILE = 'campaign.json';
-/** Map images are the zip's only other files: images/<id>.<ext>. */
+/** Images (maps' and notes') are the zip's only other files: images/<id>.<ext>. */
 const IMAGE_FILE = /^images\/[^/]+$/;
 
 /** Everything in one campaign, as stored. */
@@ -41,7 +42,7 @@ export interface CampaignBackup {
   images: StoredImage[];
 }
 
-/** One map image in campaign.json. The bytes are in `file`. */
+/** One image in campaign.json. The bytes are in `file`. */
 interface ManifestImage {
   id: string;
   /** MIME type, e.g. "image/png". */
@@ -77,15 +78,21 @@ export async function readCampaignBackup(campaignId: string, now = new Date()): 
     const notes = await db.notes.where('campaignId').equals(campaignId).toArray();
     const maps = await db.maps.where('campaignId').equals(campaignId).toArray();
     const pins = await db.pins.where('mapId').anyOf(maps.map((map) => map.id)).toArray();
-    const images = await db.images.bulkGet(maps.map((map) => map.imageBlobId));
+    // The images the maps and note bodies use. One that went missing is just left out.
+    const usedIds = new Set(maps.map((map) => map.imageBlobId));
+    for (const note of notes) {
+      for (const imageId of imageIdsInBody(note.body)) usedIds.add(imageId);
+    }
+    const images = (await db.images.bulkGet([...usedIds])).flatMap((image) =>
+      image?.campaignId === campaignId ? [{ id: image.id, blob: image.blob }] : [],
+    );
     return {
       exportedAt: now.toISOString(),
       campaign,
       notes: notes.sort(byId),
       maps: maps.sort(byId),
       pins: pins.sort(byId),
-      // A map whose image went missing is still exported; it just has no image file.
-      images: images.flatMap((image) => image ?? []).sort(byId),
+      images: images.sort(byId),
     };
   });
 }
@@ -375,7 +382,8 @@ export async function importCampaign(backup: CampaignBackup): Promise<Campaign> 
     await db.notes.bulkPut(backup.notes);
     await db.maps.bulkPut(backup.maps);
     await db.pins.bulkPut(backup.pins);
-    await db.images.bulkPut(backup.images);
+    const addedAt = Date.now();
+    await db.images.bulkPut(backup.images.map((image) => ({ ...image, campaignId: backup.campaign.id, addedAt })));
 
     for (const note of backup.notes) {
       await setLinksForSource('note', note.id, linksFromNote(note));

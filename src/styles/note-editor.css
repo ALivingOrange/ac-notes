@@ -278,6 +278,23 @@ a.link-chip:hover {
   font-size: 0.925rem;
 }
 
+/* Add image, and what adding one is doing */
+.body-editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.4rem;
+}
+
+.body-editor-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.body-editor-error {
+  color: var(--danger);
+}
+
 .markdown,
 .markdown-empty {
   padding: 0.25rem 0.1rem;
@@ -311,6 +328,32 @@ a.link-chip:hover {
   padding-left: 1rem;
   border-left: 3px solid var(--border);
   color: var(--text-muted);
+}
+
+/* Images in rendered markdown (see lib/noteImages.ts). Shown no bigger than the note is wide, nor too tall. */
+.markdown img.note-image {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 32rem;
+  height: auto;
+  vertical-align: top;
+  border-radius: var(--radius);
+}
+
+/* Not filled in yet: nothing shows while it loads. */
+.markdown img.note-image:not([src]) {
+  visibility: hidden;
+}
+
+/* An image from outside the app, or one that was deleted */
+.note-image-broken {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  color: var(--broken);
+  border: 1px dashed currentColor;
+  border-radius: var(--radius);
+  font-size: 0.9em;
+  cursor: help;
 }
 
 /* Wikilinks in rendered markdown */

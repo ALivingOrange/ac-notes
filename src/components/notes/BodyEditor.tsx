@@ -1,7 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useSettings } from '../../hooks/useSettings';
 import { getCaretCoordinates } from '../../lib/caret';
+import { recordError } from '../../lib/errorLog';
 import { suggestionDetail, type LinkOption } from '../../lib/linkOptions';
+import { noteImageFiles } from '../../lib/noteImages';
 import { hasExactName, searchByName } from '../../lib/search';
 import { formatBindings, matchesShortcut } from '../../lib/shortcuts';
 import { findOpenWikilink, wikilinkFor, type NameIndex } from '../../lib/wikilinks';
@@ -14,6 +25,8 @@ interface BodyEditorProps {
   /** The notes and maps the `[[` autocomplete offers. */
   options: LinkOption[];
   nameIndex: NameIndex;
+  /** Stores an image file for the note and returns the markdown that shows it. */
+  onAddImage: (file: File) => Promise<string>;
 }
 
 interface OpenLink {
@@ -41,9 +54,29 @@ function replaceText(textarea: HTMLTextAreaElement, start: number, end: number, 
   }
 }
 
-/** Markdown textarea with `[[` autocomplete over note titles and aliases, and map titles. */
-export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEditorProps) {
+/** Picture types the file picker offers (exact types only; see isNoteImageType). */
+const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/apng,image/bmp,image/svg+xml';
+
+function hasFiles(transfer: DataTransfer): boolean {
+  return Array.from(transfer.types).includes('Files');
+}
+
+/**
+ * Markdown textarea with `[[` autocomplete over note titles and aliases, and
+ * map titles. Images can be pasted, dropped, or chosen with Add image: each is
+ * stored first, then its markdown goes in at the caret, so it never shows
+ * broken while saving.
+ */
+export function BodyEditor({ id, value, onChange, options, nameIndex, onAddImage }: BodyEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // The latest text, for adding an image's markdown after the textarea is gone (switched to Preview).
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  });
+  const [addingImages, setAddingImages] = useState(0);
+  const [imageError, setImageError] = useState<string | null>(null);
   const listId = useId();
   const [openLink, setOpenLink] = useState<OpenLink | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -108,6 +141,55 @@ export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEdit
     replaceText(textarea, openLink.start, end, linkText);
   }
 
+  /** Stores the image files, then puts their markdown at the caret, one per line. */
+  async function addImages(files: File[]) {
+    const images = noteImageFiles(files);
+    setImageError(
+      images.length < files.length ? 'Only picture files (PNG, JPEG, WebP, GIF, AVIF, BMP, SVG) can be added.' : null,
+    );
+    if (images.length === 0) return;
+    setAddingImages((count) => count + 1);
+    try {
+      const markdown: string[] = [];
+      for (const file of images) markdown.push(await onAddImage(file));
+      const text = markdown.join('\n');
+      const textarea = textareaRef.current;
+      if (textarea) {
+        replaceText(textarea, textarea.selectionStart, textarea.selectionEnd, text);
+      } else {
+        const current = valueRef.current;
+        onChange(current === '' || current.endsWith('\n') ? current + text : `${current}\n${text}`);
+      }
+    } catch (error) {
+      console.error('Couldn’t add the image', error);
+      recordError(error, 'adding an image to a note');
+      setImageError('Couldn’t add the image. Try again, or try another file.');
+    } finally {
+      setAddingImages((count) => count - 1);
+    }
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(event.clipboardData.files);
+    // Text copied from some programs (a word processor, a spreadsheet) comes with a picture of it too.
+    if (files.length === 0 || event.clipboardData.types.includes('text/plain')) return;
+    event.preventDefault();
+    void addImages(files);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLTextAreaElement>) {
+    if (hasFiles(event.dataTransfer)) event.preventDefault();
+  }
+
+  function handleDrop(event: DragEvent<HTMLTextAreaElement>) {
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    // Otherwise the browser would open the file in place of the app.
+    event.preventDefault();
+    textareaRef.current?.focus();
+    void addImages(files);
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (!showList || !openLink) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -144,6 +226,9 @@ export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEdit
         onScroll={refreshSuggestions}
         onKeyDown={handleKeyDown}
         onBlur={() => setOpenLink(null)}
+        onPaste={handlePaste}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
       />
       {showList && (
         <SuggestionList
@@ -155,6 +240,26 @@ export function BodyEditor({ id, value, onChange, options, nameIndex }: BodyEdit
           style={{ top: openLink.top, left: openLink.left }}
         />
       )}
+      <div className="body-editor-tools">
+        <button type="button" className="small-button" onClick={() => fileInputRef.current?.click()}>
+          Add image
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = ''; // so choosing the same file again still counts
+            void addImages(files);
+          }}
+        />
+        <span className={imageError && addingImages === 0 ? 'body-editor-hint body-editor-error' : 'body-editor-hint'} role="status">
+          {addingImages > 0 ? 'Adding image…' : (imageError ?? 'Or paste or drop a picture into the text.')}
+        </span>
+      </div>
     </div>
   );
 }

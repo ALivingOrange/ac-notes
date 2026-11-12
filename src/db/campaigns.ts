@@ -70,7 +70,7 @@ export async function countCampaignRecords(id: string): Promise<{ notes: number;
 
 /**
  * Deletes a campaign and everything in it: its notes, its maps with their
- * images and pins, and the links all of those made. Nothing outside the
+ * pins, its images (maps' and notes'), and the links all of those made. Nothing outside the
  * campaign is touched. The UI asks the user to confirm first.
  */
 export async function deleteCampaign(id: string): Promise<void> {
@@ -89,7 +89,7 @@ export async function deleteCampaignRecords(id: string): Promise<void> {
     await deleteLinksForSource('map', map.id);
     await db.pins.where('mapId').equals(map.id).delete();
   }
-  await db.images.bulkDelete(maps.map((map) => map.imageBlobId));
+  await db.images.where('campaignId').equals(id).delete();
   await db.maps.bulkDelete(maps.map((map) => map.id));
   await db.notes.bulkDelete(noteIds);
   await db.campaigns.delete(id);

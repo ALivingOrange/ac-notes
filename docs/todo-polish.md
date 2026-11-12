@@ -115,8 +115,9 @@ changes under a mouse that hasn't moved.
 - [x] The command palette searches only notes, so the sidebar is the only way to find a map. Adding maps, as the
   `[[` autocomplete does, would let the palette reach everything. (Done: it finds map titles, and note body text
   with a highlighted snippet; see "Command palette search" in `docs/architecture.md`.)
-- [ ] Markdown images are turned off (`markdown.ts`), so a note can't hold a picture such as an NPC portrait.
-  These images could be stored in the images table, like map images.
+- [x] Markdown images are turned off (`markdown.ts`), so a note can't hold a picture such as an NPC portrait.
+  These images could be stored in the images table, like map images. (Done: `![](image:<id>)`, see Note images in
+  `CLAUDE.md`.)
 - [ ] `BacklinksPanel` uses the fixed id `backlinks-heading`. Using `useId()`, as the sidebar does, would keep it
   unique if two panels ever render at once.
 

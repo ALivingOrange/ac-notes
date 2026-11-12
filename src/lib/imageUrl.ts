@@ -21,6 +21,14 @@ const PICTURE_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whether a type is exactly one the app shows as a picture: the types above, or
+ * SVG. Anything else, even "image/png;,text/html", is not.
+ */
+export function isPictureType(type: string): boolean {
+  return type === SVG_TYPE || PICTURE_TYPES.has(type);
+}
+
+/**
  * A URL for an <img> that can't run anything as the app, whatever the image
  * holds or claims to be. Every image shown in the app must get its URL here.
  *   - SVG (which can hold scripts) becomes a data: URL. Its origin is its own,

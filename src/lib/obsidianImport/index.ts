@@ -2,7 +2,8 @@
 //
 // The result is a CampaignBackup, the same thing a backup .zip holds, so it is
 // saved with importCampaign or written to a .zip (scripts/import-obsidian.ts).
-// Images can become maps (see maps.ts); other attachments are not imported.
+// Images can become maps (see maps.ts), and images embedded in a note are
+// shown in it; other attachments are not imported.
 //
 // Vaults are organized in many different ways, so the importer applies a fixed
 // list of rules and makes every note it can't place a `blank` note (they show
@@ -17,6 +18,8 @@
 //     become id links. Links to missing notes stay as [[Title]] (broken).
 //   - Maps: images in a Maps folder or linked from a location note, in a tree
 //     that follows the locations' parent locations, with a pin on each parent.
+//   - Note images: an image embedded in a note (`![[portrait.png]]`) that
+//     isn't a map is stored and shown there (`![](image:<id>)`), as is.
 //
 // This file runs the steps; each lives in its own file here: vaultFiles (which
 // files are notes), vaultNotes (reading them, finding them by name),
@@ -24,9 +27,10 @@
 // detectTemplate, links, codeBlocks, convertNote (one note), and maps.
 // readFolder reads a folder chosen in the browser.
 
-import { newId as randomId, type Campaign } from '../../db/schema';
+import { newId as randomId, type Campaign, type StoredImage } from '../../db/schema';
+import { isPictureType } from '../imageUrl';
 import { convertNote, prepareNote } from './convertNote';
-import { buildImageLookup, buildMapTree, listImages, pickImages, resolveImage } from './maps';
+import { buildImageLookup, buildMapTree, listImages, pickImages, resolveImage, typedBlob } from './maps';
 import type { VaultFile, VaultImportOptions, VaultImportReport, VaultImportResult } from './types';
 import { configuredTemplateFolders, isMarkdown, skipReason, trimSlashes } from './vaultFiles';
 import { buildLookup, readNote, type VaultNote } from './vaultNotes';
@@ -87,9 +91,28 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
     return image && mapIds.get(image.path);
   };
 
-  const notes = prepared.map((note) => convertNote(note, lookup, campaign.id, now, report, findMap));
+  // Images embedded in notes that aren't maps, by path: each is stored once, however many notes show it.
+  const noteImageIds = new Map<string, string>();
+  const findNoteImage = (target: string, from: VaultNote) => {
+    const image = resolveImage(imageLookup, target, from);
+    if (!image || mapIds.has(image.path) || !isPictureType(typedBlob(image).type)) return undefined;
+    let id = noteImageIds.get(image.path);
+    if (id === undefined) {
+      id = newId();
+      noteImageIds.set(image.path, id);
+    }
+    return id;
+  };
+
+  const notes = prepared.map((note) => convertNote(note, lookup, campaign.id, now, report, findMap, findNoteImage));
   const tree = buildMapTree({ images, picks, mapIds, notes, choices: options.maps, campaignId: campaign.id, now, newId });
-  report.maps = tree.reports;
+  report.maps = tree.reports.map((map) =>
+    !map.imported && noteImageIds.has(map.path) ? { ...map, reason: 'shown in a note' } : map,
+  );
+  const noteImages = images.flatMap((image): StoredImage[] => {
+    const id = noteImageIds.get(image.path);
+    return id === undefined ? [] : [{ id, blob: typedBlob(image) }];
+  });
 
   return {
     backup: {
@@ -98,7 +121,7 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
       notes,
       maps: tree.maps,
       pins: tree.pins,
-      images: tree.images,
+      images: [...tree.images, ...noteImages],
     },
     report,
   };

@@ -139,7 +139,7 @@ export interface CampaignMap {
   id: string;
   campaignId: string;
   title: string;
-  /** Id of the StoredImage holding this map's picture. */
+  /** Id of the image (in the images table) holding this map's picture. */
   imageBlobId: string;
   /** Preferred zoom-out target. May point to a map that no longer exists. */
   primaryParentMapId?: string;
@@ -149,9 +149,21 @@ export interface CampaignMap {
   updatedAt: number;
 }
 
+/** An image as it is exported: a map's picture, or one shown in a note body (`![](image:<id>)`). */
 export interface StoredImage {
   id: string;
   blob: Blob;
+}
+
+/**
+ * An image as it is kept in this browser. It belongs to one campaign: only
+ * that campaign's maps and note bodies can show it, and it is deleted once
+ * none of them has used it for a while (see src/db/images.ts).
+ */
+export interface CampaignImage extends StoredImage {
+  campaignId: string;
+  /** When it was stored here (epoch milliseconds). Cleanup leaves younger images alone. */
+  addedAt: number;
 }
 
 /** The key that opens online backups in this browser (see dataKeyStore.ts). Not campaign data, and never exported. */

@@ -73,6 +73,7 @@ export function LocationPanel({ location, lookup, currentMapId }: LocationPanelP
       {fields.length > 0 && <dl className="location-panel-fields">{fields}</dl>}
       <MarkdownView
         body={location.body}
+        campaignId={location.campaignId}
         notesById={lookup.notesById}
         mapsById={lookup.mapsById}
         onBrokenLinkClick={(name) => action.run(() => followBrokenLink(name))}

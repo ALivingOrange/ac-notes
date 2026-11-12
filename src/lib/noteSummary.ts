@@ -55,10 +55,14 @@ export function bodyToPlainText(storedBody: string, titleOf: TitleLookup): strin
     .join('');
 }
 
-/** The first non-empty line of the body, without markdown markers like `#`, `-`, or `**`. */
+/**
+ * The first non-empty line of the body, without markdown markers like `#`,
+ * `-`, or `**`. An image shows its alt text, or nothing without one.
+ */
 export function firstBodyLine(storedBody: string, titleOf: TitleLookup): string {
   for (const line of bodyToPlainText(storedBody, titleOf).split('\n')) {
     const text = line
+      .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
       .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '')
       .replace(/[*_`~]+/g, '')
       .trim();

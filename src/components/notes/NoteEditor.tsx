@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setActiveSession, setFavoriteNote } from '../../db/campaigns';
+import { addNoteImage } from '../../db/images';
 import { countLinkingRecords } from '../../db/linkIndex';
 import { createNote, createStubForLink, deleteNote, deleteNoteIfEmpty, updateNote } from '../../db/notes';
 import { listPinsTo, retargetPins } from '../../db/pins';
@@ -20,7 +21,9 @@ import { isUnwrittenBody, newRegionMapId } from '../../lib/automation';
 import { recordError } from '../../lib/errorLog';
 import { brokenLinksWarning } from '../../lib/format';
 import { hiddenFieldsHint } from '../../lib/hiddenFields';
+import { shrinkIfBig } from '../../lib/imageShrink';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
+import { imageMarkdown } from '../../lib/noteImages';
 import { isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
@@ -130,6 +133,12 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
     const regionMap = draftRef.current.fields.regionMap;
     if (isLinkRef(regionMap)) await retargetPins(pinIds, regionMap);
     setReplacePins(null);
+  }
+
+  /** Stores the image (a smaller copy if it is big) and returns the markdown that shows it. */
+  async function addImage(file: File): Promise<string> {
+    const imageId = await addNoteImage(note.campaignId, await shrinkIfBig(file));
+    return imageMarkdown(imageId);
   }
 
   async function followBrokenLink(name: string) {
@@ -276,10 +285,12 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
             onChange={(bodyText) => change({ bodyText })}
             options={bodyLinkOptions}
             nameIndex={lookup.nameIndex}
+            onAddImage={addImage}
           />
         ) : (
           <MarkdownView
             body={storedBody}
+            campaignId={note.campaignId}
             notesById={lookup.notesById}
             mapsById={lookup.mapsById}
             onBrokenLinkClick={(name) => action.run(() => followBrokenLink(name))}

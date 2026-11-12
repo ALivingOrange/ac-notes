@@ -381,7 +381,7 @@ describe('importVault: maps', () => {
     const { report } = runMaps({ ...vault, 'Places/Sword Coast.md': '' }, [...images, 'World Maps/coast.png', 'Templates/t.png', '.hidden/h.png']);
     expect(report.maps.map(({ path, imported, reason }) => [path, imported, reason])).toEqual([
       ['art/coast.png', false, 'not in a Maps folder or a location note'],
-      ['art/mira.png', false, 'not in a Maps folder or a location note'],
+      ['art/mira.png', false, 'shown in a note'],
       ['art/neverwinter.png', true, 'linked from "Neverwinter"'],
       ['art/sign.png', true, 'linked from "Waterdeep"'],
       ['art/waterdeep.png', true, 'linked from "Waterdeep"'],
@@ -394,9 +394,30 @@ describe('importVault: maps', () => {
     const mapId = (title: string) => backup.maps.find((map) => map.title === title)?.id;
     expect(note(backup.notes, 'Waterdeep').fields.regionMap).toEqual({ kind: 'map', id: mapId('waterdeep') });
     expect(note(backup.notes, 'Neverwinter').fields.regionMap).toEqual({ kind: 'map', id: mapId('neverwinter') });
-    // Embeds become map links (showing the map's title); images that aren't maps stay left out.
+    // Embeds become map links (showing the map's title); embedded images that aren't maps are shown in the note.
     expect(note(backup.notes, 'Waterdeep').body).toBe(`[[map:${mapId('waterdeep')}]] and [[map:${mapId('sign')}]]`);
-    expect(note(backup.notes, 'Mira').body).toBe('Has a picture: *(not imported: mira.png)*');
+    const mira = /^Has a picture: !\[\]\(image:(id-\d+)\)$/.exec(note(backup.notes, 'Mira').body);
+    expect(mira).not.toBeNull();
+    const miraImage = backup.images.find((image) => image.id === mira?.[1]);
+    expect(miraImage?.blob.type).toBe('image/png');
+    expect(backup.maps.some((map) => map.imageBlobId === mira?.[1])).toBe(false);
+  });
+
+  it('stores an image embedded in several notes once, keeps alt text, and drops embed sizes', () => {
+    const { backup } = runMaps(
+      { 'A.md': '![[art/mira.png|200]] ![Mira smiling](art/mira.png)', 'B.md': '![[mira.png|Mira]]' },
+      ['art/mira.png'],
+    );
+    const id = backup.images[0]?.id;
+    expect(backup.images).toHaveLength(1);
+    expect(note(backup.notes, 'A').body).toBe(`![](image:${id}) ![Mira smiling](image:${id})`);
+    expect(note(backup.notes, 'B').body).toBe(`![Mira](image:${id})`);
+  });
+
+  it('shows a ticked-as-map image as a map link, not a note image', () => {
+    const { backup } = runMaps({ 'B.md': '![[mira.png]]' }, ['art/mira.png'], { included: { 'art/mira.png': true } });
+    expect(backup.images).toHaveLength(1);
+    expect(note(backup.notes, 'B').body).toBe(`[[map:${backup.maps[0]?.id}]]`);
   });
 
   it('builds the tree from parent locations and pins each child on its parent', () => {
