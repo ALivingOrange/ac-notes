@@ -99,8 +99,9 @@ changes under a mouse that hasn't moved.
   "deleted note" (`markdown.ts`), "Deleted note" (sidebar group), "Missing map (deleted)" (Zoom out to). Pick one.
   (Done: "Deleted note" / "Deleted map", lower-case mid-sentence: `DELETED_LABEL` and `DELETED_TEXT` in
   `src/lib/format.ts`.)
-- [ ] The old name "DM Notes" is still used in the `CLAUDE.md` title and in the drag type
+- [x] The old name "DM Notes" is still used in the `CLAUDE.md` title and in the drag type
   `application/x-dm-notes-paths` (`VaultImportDialog.tsx`).
+  (Done: `application/x-ac-notes-paths`, and `VaultMapTree`'s `application/x-ac-notes-map`.)
 - [ ] `CampaignPage`'s `handleDelete` calls `autosave.cancel()` without `await`. `NoteEditor` and `MapPage` await it.
   This is harmless today (a late rename fails on a deleted campaign that is no longer shown), but it reads like a bug.
 - [x] Seven confirmations use `window.confirm`. They can't be styled and they block the page. An in-app `<dialog>`

@@ -5,8 +5,6 @@ built for finding things fast at the table: notes link to each other by name, ma
 app files things for you in predictable ways instead of making you sort them. Everything stays in your browser and
 works offline.
 
-## CURRENTLY IN ACTIVE DEVELOPMENT
-
 [Deployed here](https://ac-notes.vercel.app)
 
 ## What you can do

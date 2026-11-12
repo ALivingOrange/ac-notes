@@ -259,7 +259,7 @@ an emailed link before backing up.
 - Every query is limited to the caller's owner. Another account's campaign is "not found" (404), so the server never
   reveals that it exists.
 - Because anyone can make an account, the server enforces **quotas**: 40 MB per account (413) and 400 MB for the whole
-  server (507, under Neon's free 0.5 GB; 8000 MB with images in R2). Records always live in Postgres, which is far smaller
+  server (507, under the 1 GB on Neon's free plan (check the Neon dashboard); 8000 MB with images in R2). Records always live in Postgres, which is far smaller
   than R2, so they have caps of their own: 10 MB of records per account (413, "too much text") and 400 MB kept in
   Postgres for the whole server (507). Quota checks run under a per-owner advisory lock, so one owner's uploads
   can't race past the limit.

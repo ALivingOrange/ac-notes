@@ -26,8 +26,10 @@ function contentSecurityPolicy(): Plugin {
 
 export default defineConfig({
   define: {
-    // Shown in bug reports. Vercel sets this variable when it builds.
-    'import.meta.env.VITE_BUILD_ID': JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'),
+    // Shown in bug reports. Vercel or Cloudflare Pages sets one of these when it builds.
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify(
+      (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.CF_PAGES_COMMIT_SHA)?.slice(0, 7) ?? 'dev',
+    ),
   },
   build: {
     // The licenses of bundled dependencies ask that their notices ship with the app.

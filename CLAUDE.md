@@ -1,6 +1,6 @@
-# DM Notes — Project Guide
+# AC Notes — Project Guide
 
-Offline-first, DM-focused D&D notes web app. Solo SWE class project, MVP due in ~4 weeks.
+Offline-first, DM-focused D&D notes web app. Solo project, deployed and being prepared for public release.
 Core values: **fast retrieval at the table**, **deterministic (predictable) automation**, no sorting busywork.
 
 ## Stack (do not change without asking)
@@ -151,7 +151,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   whole text. The user sees all of it first and sends it themselves: **Email report** (a `mailto:` link, cut to fit)
   or **Copy report**. The app makes no network call for this.
 - Client env `VITE_BUG_REPORT_EMAIL` is the address (visible to everyone using the app; unset → Copy only). The build id
-  comes from `VERCEL_GIT_COMMIT_SHA` (`vite.config.ts`), else `dev`.
+  comes from `VERCEL_GIT_COMMIT_SHA` or `CF_PAGES_COMMIT_SHA` (`vite.config.ts`), else `dev`.
 
 ## Tutorial
 - Pop-ups that point at real buttons with a big red circle (`src/components/tutorial/Tutorial.tsx`; steps, order,
@@ -279,7 +279,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (all four or none);
   client `VITE_SYNC_URL` (unset → the Online backup section is hidden). Client code lives in `src/db/cloudSync.ts`
   (repository layer).
-- Hosting: frontend on Vercel, server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
+- Hosting: frontend on Vercel (Cloudflare Pages prepared as the replacement: `docs/deployment.md`), server on Render (free; sleeps, so the UI says "Connecting… can take up to a minute"), Postgres on
   Neon, images optionally on Cloudflare R2. Both hosts auto-deploy `main` (Render, via `render.yaml`, only after CI passes). CI
   (`.github/workflows/ci.yml`) checks the client and the server. Setup steps: `docs/deployment.md`.
 - Workbox must not cache the API (it is cross-origin; don't add runtime caching for it).
