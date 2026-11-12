@@ -40,7 +40,8 @@ describe('readAppearance', () => {
     expect(readAppearance({ lineSpacing: 5 }).lineSpacing).toBe(3);
     expect(readAppearance({ tintStrength: 100 }).tintStrength).toBe(100);
     expect(readAppearance({ tintStrength: 150 }).tintStrength).toBe(100);
-    expect(readAppearance({ lineSpacing: 0.5 }).lineSpacing).toBe(1);
+    expect(readAppearance({ lineSpacing: 0.5 }).lineSpacing).toBe(0.75);
+    expect(readAppearance({ lineSpacing: 0.8 }).lineSpacing).toBe(0.8);
     expect(readAppearance({ textSize: 137 }).textSize).toBe(137);
     expect(readAppearance({ textSize: 500 }).textSize).toBe(200);
     expect(readAppearance({ lineSpacing: 1.234 }).lineSpacing).toBe(1.23);

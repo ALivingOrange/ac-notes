@@ -52,7 +52,7 @@ export const APPEARANCE_LIMITS: Record<NumberKey, NumberRange> = {
   tintHue: { min: 0, max: 360, step: 1 },
   tintStrength: { min: 0, max: 100, step: 1 },
   textSize: { min: 50, max: 200, step: 1 },
-  lineSpacing: { min: 1, max: 3, step: 0.01 },
+  lineSpacing: { min: 0.75, max: 3, step: 0.01 },
   radius: { min: 0, max: 40, step: 1 },
 };
 
