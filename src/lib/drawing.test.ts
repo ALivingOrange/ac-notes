@@ -6,6 +6,8 @@ import {
   drawingToSvg,
   emptyDrawing,
   moveShape,
+  moveShapeOrder,
+  shapeBounds,
   parseDrawingSvg,
   simplifyPoints,
   type Drawing,
@@ -76,9 +78,9 @@ describe('drawingToSvg / parseDrawingSvg', () => {
 describe('drawingCss', () => {
   it('puts the scope in front of every selector, leaving the rules alone', () => {
     const css = drawingCss('.canvas');
-    expect(css).toContain('.canvas rect,.canvas polygon{');
+    expect(css).toContain('.canvas rect,.canvas ellipse,.canvas polygon{');
     expect(css).toContain("font-family:Georgia,'Times New Roman',serif");
-    expect(drawingCss()).toContain('rect,polygon{');
+    expect(drawingCss()).toContain('rect,ellipse,polygon{');
   });
 });
 
@@ -115,5 +117,37 @@ describe('simplifyPoints', () => {
       { x: 100, y: 100 },
     ];
     expect(simplifyPoints(points, 1)).toEqual([points[0], points[2], points[3]]);
+  });
+});
+
+describe('ellipses', () => {
+  const pond: Shape = { kind: 'ellipse', style: 'water', cx: 400, cy: 300, rx: 120, ry: 60 };
+
+  it('survive a round trip through the SVG', () => {
+    const drawing = { ...emptyDrawing(), shapes: [pond, tavern] };
+    expect(parseDrawingSvg(drawingToSvg(drawing))).toEqual(drawing);
+  });
+
+  it('move by their center and are bounded by their box', () => {
+    expect(moveShape(pond, 10, -20)).toMatchObject({ cx: 410, cy: 280 });
+    expect(shapeBounds(pond)).toEqual({ x: 280, y: 240, width: 240, height: 120 });
+  });
+
+  it('start in the same layer as rectangles', () => {
+    expect(addShape(addShape([], pond), tavern)).toEqual([pond, tavern]);
+    expect(addShape([tavern, road], pond)).toEqual([tavern, pond, road]);
+  });
+});
+
+describe('moveShapeOrder', () => {
+  it('swaps a shape with its neighbor and follows it', () => {
+    expect(moveShapeOrder([forest, tavern, road], 0, 1)).toEqual({ shapes: [tavern, forest, road], index: 1 });
+    expect(moveShapeOrder([forest, tavern, road], 2, -1)).toEqual({ shapes: [forest, road, tavern], index: 1 });
+  });
+
+  it('does nothing at either end', () => {
+    const shapes = [forest, tavern];
+    expect(moveShapeOrder(shapes, 1, 1)).toEqual({ shapes, index: 1 });
+    expect(moveShapeOrder(shapes, 0, -1)).toEqual({ shapes, index: 0 });
   });
 });

@@ -1,4 +1,13 @@
-import { createElement, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import {
+  createElement,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 import {
   addShape,
   DRAWING_SIZES,
@@ -9,6 +18,7 @@ import {
   LABEL_SIZES,
   LINE_STYLES,
   moveShape,
+  moveShapeOrder,
   rectBetween,
   removeShape,
   replaceShape,
@@ -54,9 +64,16 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     label: 'Select',
     code: 'KeyV',
     key: 'V',
-    hint: 'Click a shape to select it and drag to move it, delete removes it. Double-click a label to change it.',
+    hint: 'Click a shape to select it and drag to move it, delete removes it. Ctrl+↑ / Ctrl+↓ moves it forward or back. Double-click a label to change it.',
   },
   { id: 'rect', label: 'Rectangle', code: 'KeyR', key: 'R', hint: 'Drag to draw. Should be simple' },
+  {
+    id: 'ellipse',
+    label: 'Ellipse',
+    code: 'KeyE',
+    key: 'E',
+    hint: 'Drag from corner to corner to draw an ellipse. Hold Shift for a circle.',
+  },
   {
     id: 'area',
     label: 'Area',
@@ -83,12 +100,19 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
 /** The style each kind of shape is drawn in next. */
 interface CurrentStyles {
   rect: FillStyle;
+  ellipse: FillStyle;
   area: FillStyle;
   line: LineStyle;
   label: LabelSize;
 }
 
-const STYLE_OPTIONS = { rect: FILL_STYLES, area: FILL_STYLES, line: LINE_STYLES, label: LABEL_SIZES };
+const STYLE_OPTIONS = {
+  rect: FILL_STYLES,
+  ellipse: FILL_STYLES,
+  area: FILL_STYLES,
+  line: LINE_STYLES,
+  label: LABEL_SIZES,
+};
 
 /** Freehand strokes record a point once the pointer has moved this far (in pixels of the drawing). */
 const MIN_POINT_SPACING = 3;
@@ -97,13 +121,19 @@ const SIMPLIFY_TOLERANCE = 1.5;
 /** Shapes smaller than this (in pixels of the drawing) are taken to be a stray click and dropped. */
 const MIN_SHAPE_SIZE = 4;
 const MAX_UNDO = 100;
+/** Zooming in the editor: the canvas is this many times its fitted size, at most. */
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 8;
+const ZOOM_STEP = 1.25;
+/** How much one notch of the mouse wheel (with Ctrl) zooms by. */
+const WHEEL_ZOOM_STEP = 1.1;
 
 /** The editor's stylesheet is scoped to this class, so it only styles the drawing. */
 const ART_CLASS = 'drawing-art';
 const ART_CSS = drawingCss(`.${ART_CLASS}`);
 
 type Gesture =
-  | { type: 'rect'; start: Point; current: Point }
+  | { type: 'rect' | 'ellipse'; start: Point; current: Point; square: boolean }
   | { type: 'freehand'; kind: 'area' | 'line'; points: Point[]; straight: boolean }
   | { type: 'move'; index: number; start: Point; dx: number; dy: number };
 
@@ -133,11 +163,18 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
   const [tool, setTool] = useState<Tool>('rect');
   const [styles, setStyles] = useState<CurrentStyles>({
     rect: 'building',
+    ellipse: 'water',
     area: 'forest',
     line: 'road',
     label: 'medium',
   });
   const [selected, setSelected] = useState<number>();
+  const [zoom, setZoom] = useState(1);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(1);
+  /** Where on the canvas (fractions) a zoom should keep under the pointer (stage-relative pixels). */
+  const zoomAnchor = useRef<{ fx: number; fy: number; offsetX: number; offsetY: number }>(undefined);
   const [gesture, setGesture] = useState<Gesture>();
   const [labelEdit, setLabelEditState] = useState<LabelEdit>();
   // Finishing a label can be asked for twice in a row (a click elsewhere, then the
@@ -176,6 +213,66 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
     setHistory({ past: [...history.past, history.present], present: next, future });
     setSelected(undefined);
     onChange(next);
+  }
+
+  /** Zooms to `next` (kept within limits), keeping the point at clientX/Y where it is; the middle if none. */
+  function zoomTo(next: number, clientX?: number, clientY?: number) {
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    if (!stage || !canvas || clamped === zoomRef.current) return;
+    const stageBox = stage.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
+    const x = clientX ?? stageBox.left + stageBox.width / 2;
+    const y = clientY ?? stageBox.top + stageBox.height / 2;
+    zoomAnchor.current = {
+      fx: Math.min(1, Math.max(0, (x - box.left) / box.width)),
+      fy: Math.min(1, Math.max(0, (y - box.top) / box.height)),
+      offsetX: x - stageBox.left,
+      offsetY: y - stageBox.top,
+    };
+    zoomRef.current = clamped;
+    setZoom(clamped);
+  }
+
+  // After the canvas has its new size, scroll so the anchored point is still under the pointer.
+  useLayoutEffect(() => {
+    const anchor = zoomAnchor.current;
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    zoomAnchor.current = undefined;
+    if (!anchor || !stage || !canvas) return;
+    const stageBox = stage.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
+    stage.scrollLeft += box.left + anchor.fx * box.width - (stageBox.left + anchor.offsetX);
+    stage.scrollTop += box.top + anchor.fy * box.height - (stageBox.top + anchor.offsetY);
+  }, [zoom]);
+
+  // Ctrl + wheel (also a trackpad pinch) zooms. A native listener, since React's wheel events can't be cancelled.
+  const zoomToRef = useRef(zoomTo);
+  useEffect(() => {
+    zoomToRef.current = zoomTo;
+  });
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    function onWheel(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP;
+      zoomToRef.current(zoomRef.current * factor, event.clientX, event.clientY);
+    }
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, []);
+
+  /** Moves the selected shape one step forward or back in the drawing order. */
+  function reorderSelected(direction: 1 | -1) {
+    if (selected === undefined) return;
+    const result = moveShapeOrder(drawing.shapes, selected, direction);
+    if (result.shapes === drawing.shapes) return;
+    setSelected(result.index);
+    changeShapes(result.shapes);
   }
 
   function changeShapes(shapes: Shape[]) {
@@ -265,9 +362,9 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
     if (tool === 'select') {
       setSelected(hit);
       if (hit !== undefined) setGesture({ type: 'move', index: hit, start: point, dx: 0, dy: 0 });
-    } else if (tool === 'rect') {
+    } else if (tool === 'rect' || tool === 'ellipse') {
       const start = snapped(point);
-      setGesture({ type: 'rect', start, current: start });
+      setGesture({ type: tool, start, current: start, square: event.shiftKey });
     } else {
       setGesture({ type: 'freehand', kind: tool, points: [point], straight: event.shiftKey });
     }
@@ -276,13 +373,13 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
     if (!gesture) return;
     const point = drawingPoint(event);
-    if (gesture.type === 'rect') {
-      setGesture({ ...gesture, current: snapped(point) });
+    if (gesture.type === 'rect' || gesture.type === 'ellipse') {
+      setGesture({ ...gesture, current: snapped(point), square: event.shiftKey });
     } else if (gesture.type === 'move') {
       const dx = point.x - gesture.start.x;
       const dy = point.y - gesture.start.y;
       setGesture({ ...gesture, dx: drawing.grid ? snapToGrid(dx) : dx, dy: drawing.grid ? snapToGrid(dy) : dy });
-    } else {
+    } else if (gesture.type === 'freehand') {
       const last = gesture.points.at(-1);
       const straight = gesture.kind === 'line' && event.shiftKey;
       const tooClose = last && Math.hypot(point.x - last.x, point.y - last.y) < MIN_POINT_SPACING;
@@ -340,11 +437,25 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
       redo();
       return;
     }
+    if (ctrl && (event.code === 'ArrowUp' || event.code === 'ArrowDown') && !event.altKey) {
+      event.preventDefault();
+      reorderSelected(event.code === 'ArrowUp' ? 1 : -1);
+      return;
+    }
     if (ctrl || event.altKey) return;
 
     if ((event.key === 'Delete' || event.key === 'Backspace') && selected !== undefined) {
       event.preventDefault();
       deleteSelected();
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      zoomTo(zoomRef.current * ZOOM_STEP);
+    } else if (event.key === '-') {
+      event.preventDefault();
+      zoomTo(zoomRef.current / ZOOM_STEP);
+    } else if (event.code === 'Digit0') {
+      event.preventDefault();
+      zoomTo(1);
     } else if (event.key === 'Escape' && selected !== undefined) {
       event.preventDefault(); // keeps the dialog open
       setSelected(undefined);
@@ -469,15 +580,65 @@ export function DrawingEditor({ initial, onChange, pins, canResize = false }: Dr
           <button type="button" className="small-button" disabled={selected === undefined} onClick={deleteSelected}>
             Delete
           </button>
+          <button
+            type="button"
+            className="small-button"
+            disabled={selected === undefined}
+            onClick={() => reorderSelected(1)}
+            title="Ctrl+↑"
+          >
+            Forward
+          </button>
+          <button
+            type="button"
+            className="small-button"
+            disabled={selected === undefined}
+            onClick={() => reorderSelected(-1)}
+            title="Ctrl+↓"
+          >
+            Back
+          </button>
+          <span className="drawing-zoom" role="group" aria-label="Zoom">
+            <button
+              type="button"
+              className="small-button"
+              disabled={zoom <= MIN_ZOOM}
+              onClick={() => zoomTo(zoom / ZOOM_STEP)}
+              title="Zoom out (−)"
+              aria-label="Zoom out"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="small-button"
+              disabled={zoom === 1}
+              onClick={() => zoomTo(1)}
+              title="Fit to window (0)"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              className="small-button"
+              disabled={zoom >= MAX_ZOOM}
+              onClick={() => zoomTo(zoom * ZOOM_STEP)}
+              title="Zoom in (+ or Ctrl+wheel)"
+              aria-label="Zoom in"
+            >
+              +
+            </button>
+          </span>
         </div>
       </div>
 
-      <div className="drawing-stage">
+      <div ref={stageRef} className="drawing-stage">
         <div
+          ref={canvasRef}
           className="drawing-canvas"
           style={{
             aspectRatio: `${drawing.width} / ${drawing.height}`,
-            width: `min(100cqw, calc(100cqh * ${drawing.width / drawing.height}))`,
+            width: `calc(min(100cqw, calc(100cqh * ${drawing.width / drawing.height})) * ${zoom})`,
           }}
         >
           <svg
@@ -563,6 +724,17 @@ function pickSize(size: DrawingSize): { width: number; height: number } {
  */
 function shapeFromGesture(gesture: Gesture, styles: CurrentStyles, final: boolean): Shape | undefined {
   const round = (value: number) => (final ? Math.round(value) : value);
+  if (gesture.type === 'ellipse') {
+    const box = rectBetween(gesture.start, squareCorner(gesture));
+    return {
+      kind: 'ellipse',
+      style: styles.ellipse,
+      cx: round(box.x + box.width / 2),
+      cy: round(box.y + box.height / 2),
+      rx: round(box.width / 2),
+      ry: round(box.height / 2),
+    };
+  }
   if (gesture.type === 'rect') {
     const box = rectBetween(gesture.start, gesture.current);
     return {
@@ -585,6 +757,15 @@ function shapeFromGesture(gesture: Gesture, styles: CurrentStyles, final: boolea
     return { kind: 'line', style: styles.line, points: flat };
   }
   return undefined;
+}
+
+/** The corner a box is dragged to; with Shift held, the one that makes the box square. */
+function squareCorner(gesture: { start: Point; current: Point; square: boolean }): Point {
+  if (!gesture.square) return gesture.current;
+  const dx = gesture.current.x - gesture.start.x;
+  const dy = gesture.current.y - gesture.start.y;
+  const side = Math.max(Math.abs(dx), Math.abs(dy));
+  return { x: gesture.start.x + Math.sign(dx) * side, y: gesture.start.y + Math.sign(dy) * side };
 }
 
 /** Whether a new shape is too small to have been meant: a click with a drawing tool. */
@@ -634,11 +815,15 @@ const SWATCH_FONT_SIZES: Record<LabelSize, number> = { small: 11, medium: 16, la
 
 /** A small picture of a style, drawn with the drawing's own stylesheet. */
 function StyleSwatch({ kind, style }: { kind: ShapeKind; style: string }) {
-  if (kind === 'rect' || kind === 'area') {
+  if (kind === 'rect' || kind === 'ellipse' || kind === 'area') {
     // Zoomed out further than the others, so a couple of tiles of the fill's texture show.
     return (
       <svg className={`${ART_CLASS} drawing-swatch`} viewBox="0 0 120 75" aria-hidden="true">
-        <rect className={style} x="4" y="4" width="112" height="67" rx="4" />
+        {kind === 'ellipse' ? (
+          <ellipse className={style} cx="60" cy="37.5" rx="56" ry="33" />
+        ) : (
+          <rect className={style} x="4" y="4" width="112" height="67" rx="4" />
+        )}
       </svg>
     );
   }

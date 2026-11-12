@@ -120,12 +120,14 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 
 ## Drawn maps
 - "New map" can draw a map instead of taking an image ("Draft one"; `DrawingEditor`, rules in `src/lib/drawing.ts`).
-  Tools: rectangle, freehand area, freehand line (Shift = straight), label, select/move; fixed named styles (no
+  Tools: rectangle, ellipse (Shift = circle), freehand area, freehand line (Shift = straight), label, select/move; fixed named styles (no
   color picking), number keys pick a style; optional 50px grid that rectangles snap to; undo/redo.
 - A drawing is saved as the map's image: a small SVG (`image/svg+xml`, marked `data-ac-drawing="1"`), one element
   per shape, styles as CSS classes, whole-pixel coordinates. No schema, backup, or server change. The SVG is the
   only copy: `parseDrawingSvg` reads it back for "Edit drawing" (map page), and refuses any SVG it didn't write.
-- Shapes are layered by kind, not creation order: areas, rectangles, lines, labels.
+- A new shape goes on top of its kind's layer, not on top of everything: areas, then rectangles and ellipses, then
+  lines, then labels. Ctrl+↑ / Ctrl+↓ (or Forward / Back) moves the selected shape one step past its neighbor, of any
+  kind; the SVG's element order is the draw order. Zoom: − / + / 0 keys, buttons, or Ctrl+wheel, 1×–8× of the fitted size.
 - Grass, forest, water, and mountain fills are textured: SVG `<pattern>` tiles (`TEXTURES`) lined up with the
   drawing, not the shape. A saved SVG holds only the patterns it uses; the parser skips `<defs>`.
 - Editing autosaves through `replaceMapImage` (same image id, so pins stay put) and `reloadMapImage` (the image

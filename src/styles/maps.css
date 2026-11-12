@@ -1312,6 +1312,11 @@ button:disabled {
   font-size: 0.875rem;
 }
 
+.drawing-zoom {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
 .drawing-tool,
 .drawing-style {
   border: 1px solid var(--border);
@@ -1366,13 +1371,14 @@ button:disabled {
   min-height: 0;
   container-type: size;
   display: grid;
-  place-items: center;
+  overflow: auto; /* when zoomed in */
   border-radius: var(--radius);
   background: var(--bg-sidebar);
 }
 
 .drawing-canvas {
   position: relative;
+  margin: auto; /* centers it, and still scrolls to every edge when zoomed in */
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
 }
 
@@ -1385,6 +1391,7 @@ button:disabled {
 }
 
 .drawing-art.drawing-tool-rect,
+.drawing-art.drawing-tool-ellipse,
 .drawing-art.drawing-tool-area,
 .drawing-art.drawing-tool-line {
   cursor: crosshair;

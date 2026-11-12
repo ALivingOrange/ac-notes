@@ -156,7 +156,7 @@ const LABEL_HALO = '#faf5e8';
  */
 export function drawingCss(scope = ''): string {
   const rules: [selectors: string[], body: string][] = [
-    [['rect', 'polygon'], `stroke:${INK};stroke-width:3;stroke-linejoin:round`],
+    [['rect', 'ellipse', 'polygon'], `stroke:${INK};stroke-width:3;stroke-linejoin:round`],
     [['polyline'], 'fill:none;stroke-linejoin:round;stroke-linecap:round'],
     [
       ['text'],
@@ -183,6 +183,7 @@ export function drawingCss(scope = ''): string {
 /** Coordinates are pixels of the drawing (0..width, 0..height). Lists of points are flat: x1, y1, x2, y2, … */
 export type Shape =
   | { kind: 'rect'; style: FillStyle; x: number; y: number; width: number; height: number }
+  | { kind: 'ellipse'; style: FillStyle; cx: number; cy: number; rx: number; ry: number }
   | { kind: 'area'; style: FillStyle; points: number[] }
   | { kind: 'line'; style: LineStyle; points: number[] }
   | { kind: 'label'; style: LabelSize; x: number; y: number; text: string };
@@ -222,11 +223,12 @@ export function sizeOf(drawing: Drawing): DrawingSize | undefined {
 }
 
 /**
- * Shapes are drawn in layers, whatever order they were made in: areas, then
- * rectangles, then lines, then labels. So a road stays visible when a forest
- * is drawn over it, and labels are never hidden.
+ * A new shape starts in a layer, whatever order shapes were made in: areas,
+ * then rectangles and ellipses, then lines, then labels. So a road stays
+ * visible when a forest is drawn over it, and labels are never hidden. After
+ * that the order is the user's (`moveShapeOrder`).
  */
-const LAYERS: Record<ShapeKind, number> = { area: 0, rect: 1, line: 2, label: 3 };
+const LAYERS: Record<ShapeKind, number> = { area: 0, rect: 1, ellipse: 1, line: 2, label: 3 };
 
 /** The shapes with `shape` added on top of its layer. */
 export function addShape(shapes: Shape[], shape: Shape): Shape[] {
@@ -240,6 +242,22 @@ export function replaceShape(shapes: Shape[], index: number, shape: Shape): Shap
   return shapes.map((other, i) => (i === index ? shape : other));
 }
 
+/**
+ * Moves the shape at `index` one step toward the front (`+1`, drawn later) or
+ * the back (`-1`), past its neighbor whatever kind that is. Returns the new
+ * list and where the shape is now; both are unchanged at either end.
+ */
+export function moveShapeOrder(shapes: Shape[], index: number, direction: 1 | -1): { shapes: Shape[]; index: number } {
+  const target = index + direction;
+  const shape = shapes[index];
+  const other = shapes[target];
+  if (!shape || !other) return { shapes, index };
+  const next = [...shapes];
+  next[index] = other;
+  next[target] = shape;
+  return { shapes: next, index: target };
+}
+
 export function removeShape(shapes: Shape[], index: number): Shape[] {
   return shapes.filter((_, i) => i !== index);
 }
@@ -249,6 +267,8 @@ export function moveShape(shape: Shape, dx: number, dy: number): Shape {
     case 'rect':
     case 'label':
       return { ...shape, x: shape.x + dx, y: shape.y + dy };
+    case 'ellipse':
+      return { ...shape, cx: shape.cx + dx, cy: shape.cy + dy };
     case 'area':
     case 'line':
       return { ...shape, points: shape.points.map((value, i) => value + (i % 2 === 0 ? dx : dy)) };
@@ -267,6 +287,8 @@ export function shapeBounds(shape: Shape): Bounds {
   switch (shape.kind) {
     case 'rect':
       return { x: shape.x, y: shape.y, width: shape.width, height: shape.height };
+    case 'ellipse':
+      return { x: shape.cx - shape.rx, y: shape.cy - shape.ry, width: shape.rx * 2, height: shape.ry * 2 };
     case 'label': {
       const fontSize = LABEL_FONT_SIZES[shape.style];
       const width = Math.max(1, shape.text.length) * fontSize * 0.55;
@@ -337,7 +359,7 @@ export function flattenPoints(points: Point[]): number[] {
 
 /** One shape as an SVG element. The editor renders these too, so it shows exactly what is saved. */
 export interface ShapeElement {
-  tag: 'rect' | 'polygon' | 'polyline' | 'text';
+  tag: 'rect' | 'ellipse' | 'polygon' | 'polyline' | 'text';
   /** Attributes in the order they are written. `class` is the shape's style. */
   attributes: Record<string, string>;
   /** Text content (labels only). */
@@ -355,6 +377,17 @@ export function shapeElement(shape: Shape): ShapeElement {
           y: String(shape.y),
           width: String(shape.width),
           height: String(shape.height),
+        },
+      };
+    case 'ellipse':
+      return {
+        tag: 'ellipse',
+        attributes: {
+          class: shape.style,
+          cx: String(shape.cx),
+          cy: String(shape.cy),
+          rx: String(shape.rx),
+          ry: String(shape.ry),
         },
       };
     case 'area':
@@ -406,7 +439,7 @@ export function allPatternsSvg(): string {
 function usedFillStyles(drawing: Drawing): FillStyle[] {
   const used = new Set<string>([drawing.background]);
   for (const shape of drawing.shapes) {
-    if (shape.kind === 'rect' || shape.kind === 'area') used.add(shape.style);
+    if (shape.kind === 'rect' || shape.kind === 'ellipse' || shape.kind === 'area') used.add(shape.style);
   }
   return FILL_STYLES.filter((option) => used.has(option.id)).map((option) => option.id);
 }
@@ -466,7 +499,7 @@ export function mayBeDrawing(image: Blob): boolean {
 const ROOT_PATTERN = /^<svg\b([^>]*)>/;
 /** Patterns are left out when reading shapes: their elements are part of a texture, not the drawing. */
 const DEFS_PATTERN = /<defs>[\s\S]*?<\/defs>/g;
-const ELEMENT_PATTERN = /<(rect|polygon|polyline|text)\b([^>]*?)\/?>(?:([^<]*)<\/text>)?/g;
+const ELEMENT_PATTERN = /<(rect|ellipse|polygon|polyline|text)\b([^>]*?)\/?>(?:([^<]*)<\/text>)?/g;
 const ATTRIBUTE_PATTERN = /([\w-]+)="([^"]*)"/g;
 
 function readAttributes(text: string): Record<string, string> {
@@ -543,6 +576,15 @@ function readShape(tag: string, attributes: Record<string, string>, text: string
       if (!isStyle(FILL_STYLES, style) || x === undefined || y === undefined) return undefined;
       if (width === undefined || height === undefined) return undefined;
       return { kind: 'rect', style, x, y, width, height };
+    }
+    case 'ellipse': {
+      const cx = readNumber(attributes.cx);
+      const cy = readNumber(attributes.cy);
+      const rx = readNumber(attributes.rx);
+      const ry = readNumber(attributes.ry);
+      if (!isStyle(FILL_STYLES, style) || cx === undefined || cy === undefined) return undefined;
+      if (rx === undefined || ry === undefined) return undefined;
+      return { kind: 'ellipse', style, cx, cy, rx, ry };
     }
     case 'polygon': {
       const points = readPoints(attributes.points, 3);
