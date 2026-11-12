@@ -1,0 +1,15 @@
+# Prettier also skips what .gitignore lists (node_modules, dist, coverage, ...).
+
+# Written by npm
+package-lock.json
+server/package-lock.json
+
+# Hand-wrapped prose: Prettier would re-indent continuation lines and pad tables
+*.md
+
+# Google Apps Script, pasted into the Apps Script editor as is
+server/email-relay/
+
+# Binary fixtures and static files
+server/test/fixtures/
+public/

@@ -8,8 +8,9 @@ See [development.md](development.md) for the environment variables.
 ## Continuous integration and deployment
 
 - **CI**: [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on every push and pull request. The `client`
-  job type-checks, tests, and builds the app. The `server` job starts a Postgres 16 container and runs the server's
-  type-check, tests (against that real database), and build.
+  job lints and format-checks the whole repo (app and server), then type-checks, tests, and builds the app. The
+  `server` job starts a Postgres 16 container and runs the server's type-check, tests (against that real database),
+  and build.
 - **CD**: Vercel deploys the app, and Render deploys the server, from `main` through their GitHub integrations.
   Render waits for CI to pass first (`autoDeployTrigger: checksPass` in [render.yaml](../render.yaml)).
 

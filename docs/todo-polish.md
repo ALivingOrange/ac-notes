@@ -68,11 +68,13 @@ changes under a mouse that hasn't moved.
 ## App-wide
 
 ### Tooling
-- [ ] There is no formatter or linter, and some files have drifted: the `MapPinBubble` block in `MapViewer.tsx` is
+- [x] There is no formatter or linter, and some files have drifted: the `MapPinBubble` block in `MapViewer.tsx` is
   indented one level too little, `<SaveStatusText>` in `CampaignPage.tsx` sits at column 0, `automation.ts`,
   `mapNavigation.ts` and `CampaignPage.tsx` have double blank lines, and `MapViewer.tsx`'s imports are out of
   order. Prettier, plus ESLint with `react-hooks`, would catch these and check the hook dependency lists that are
   now justified by hand in comments (`NotePage.tsx`'s `useLayoutEffect`). These are new dev dependencies, so ask first.
+  (Done: Prettier and ESLint, `npm run lint` / `npm run format`, also in CI; see `docs/development.md`. Import order
+  has no rule; `MapViewer.tsx`'s was fixed by hand.)
 - [x] Nothing in `src/components/` has tests. A few React Testing Library tests of the autosaving editors
   (note, pin label, map title, campaign name) would cover invariant 6 from start to finish. This is also a new dependency.
   (Done: `NoteEditor`, `PinEditor`, `MapPage`, and `CampaignPage` tests in jsdom; see `docs/development.md`.)

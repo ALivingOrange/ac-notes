@@ -39,6 +39,7 @@ export function useAutosave<T>(save: (value: T) => Promise<void>): {
     saveRef.current = save;
   });
 
+  // eslint-disable-next-line react-hooks/refs -- saveRef is read when the debouncer fires, not during render
   const [debouncer] = useState(() => {
     const created: Debouncer<T> = createDebouncer(async (value: T) => {
       setStatus('saving');

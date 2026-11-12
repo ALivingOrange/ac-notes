@@ -72,6 +72,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
 
   // A big image gets an offer to use a smaller copy (rules in imageShrink.ts).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- forgets the last image's check, then checks this one
     setShrinkCheck(undefined);
     setUseShrunk(true);
     if (!image) return;
@@ -86,6 +87,7 @@ export function NewMapDialog({ request, onCreate, onClose }: NewMapDialogProps) 
 
   useEffect(() => {
     if (!image) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the preview's URL is made asynchronously, so it lives in state
       setPreviewUrl(undefined);
       return;
     }

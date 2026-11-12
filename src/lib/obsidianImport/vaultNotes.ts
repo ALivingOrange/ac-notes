@@ -36,7 +36,7 @@ export function frontmatterValues(entries: readonly FrontmatterEntry[], keys: re
 }
 
 export function readNote(file: VaultFile, id: string): VaultNote {
-  const text = file.text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const text = file.text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const match = FRONTMATTER.exec(text);
   const frontmatter = match ? parseFrontmatter(match[1] ?? '') : [];
   const parts = file.path.split('/');

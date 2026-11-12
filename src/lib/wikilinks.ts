@@ -149,7 +149,7 @@ export function resolveName(index: NameIndex, name: string): NameMatch | undefin
  * survive parsing and resolve back to the same record.
  */
 export function canLinkByTitle(index: NameIndex, ref: LinkRef, title: string): boolean {
-  if (/[\[\]|\n]/.test(title) || LINK_KINDS.some((kind) => title.startsWith(ID_PREFIXES[kind]))) return false;
+  if (/[[\]|\n]/.test(title) || LINK_KINDS.some((kind) => title.startsWith(ID_PREFIXES[kind]))) return false;
   const match = resolveName(index, title);
   return match?.kind === ref.kind && match.id === ref.id;
 }
@@ -207,7 +207,7 @@ export function wikilinkFor(record: LinkRef & { title: string }, index: NameInde
   const target = canLinkByTitle(index, record, record.title)
     ? { type: 'titleLink' as const, title: record.title }
     : { type: 'idLink' as const, kind: record.kind, id: record.id };
-  const safeDisplay = display !== undefined && display.trim() !== '' && !/[\[\]\n]/.test(display);
+  const safeDisplay = display !== undefined && display.trim() !== '' && !/[[\]\n]/.test(display);
   return serializeLink(safeDisplay ? { ...target, display } : target);
 }
 
@@ -221,6 +221,6 @@ export function findOpenWikilink(text: string, caret: number): { start: number; 
   const open = beforeCaret.lastIndexOf('[[');
   if (open === -1) return null;
   const query = beforeCaret.slice(open + 2);
-  if (/[\[\]|]/.test(query)) return null;
+  if (/[[\]|]/.test(query)) return null;
   return { start: lineStart + open, query };
 }

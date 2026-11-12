@@ -133,6 +133,8 @@ function Callout({ target, viewport, title, text, buttons }: CalloutProps) {
   const [cardSize, setCardSize] = useState(DEFAULT_CARD_SIZE);
   const extraCount = useExtraMarkCount();
 
+  // Measures the card after every render; it only sets state when the size changed, so it settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- no dependency list on purpose (see above)
   useLayoutEffect(() => {
     const card = cardRef.current;
     if (!card) return;
@@ -261,7 +263,8 @@ function scanScreen(): TourScreen {
 /** Compares screens by what would change the drawing. */
 function screenKey(screen: TourScreen): string {
   const boxes = [...screen.targets].map(
-    ([name, box]) => `${name}:${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}`,
+    ([name, box]) =>
+      `${name}:${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}`,
   );
   return `${screen.dialog !== null}|${screen.covered}|${screen.viewport.width}x${screen.viewport.height}|${boxes.join(';')}`;
 }
