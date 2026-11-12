@@ -14,6 +14,8 @@ import {
   newKdfSalt,
   rewrapDataKey,
   unwrapDataKey,
+  unwrapOldDataKey,
+  wrapOldDataKey,
 } from './encryption';
 
 const CODE = '7KQ2-M9XD-A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ';
@@ -172,6 +174,39 @@ describe('encrypted text', () => {
     for (const bad of [flipped, 'secret', CIPHERTEXT_PREFIX, `${CIPHERTEXT_PREFIX}!!!`, `${CIPHERTEXT_PREFIX}AAAA`]) {
       await expect(decryptText(key, bad, 'p')).rejects.toThrow(DecryptionError);
     }
+  });
+});
+
+describe('an old data key', () => {
+  it('opens again, with the old code once, then with the newest key, as the same key', async () => {
+    const old = await newWrappedKey();
+    const newest = await newDataKey();
+
+    const wrapped = await wrapOldDataKey(newest, old.recoveryWrappedDataKey, old.wrapKey, 1);
+
+    expect(wrapped.startsWith(CIPHERTEXT_PREFIX)).toBe(true);
+    expect(await opensTheSame(old.dataKey, await unwrapOldDataKey(newest, wrapped, 1))).toBe(true);
+  });
+
+  it('opens only with the newest key, for its own number, and never as another copy', async () => {
+    const old = await newWrappedKey();
+    const newest = await newDataKey();
+    const wrapped = await wrapOldDataKey(newest, old.recoveryWrappedDataKey, old.wrapKey, 4);
+
+    await expect(unwrapOldDataKey(newest, wrapped, 5)).rejects.toThrow(DecryptionError);
+    await expect(unwrapOldDataKey(await newDataKey(), wrapped, 4)).rejects.toThrow(DecryptionError);
+    // The newest key's own copies can't stand in for it, nor it for them.
+    const { wrapKey } = await deriveRecoverySecrets(CODE);
+    await expect(unwrapOldDataKey(newest, old.recoveryWrappedDataKey, 4)).rejects.toThrow(DecryptionError);
+    await expect(unwrapDataKey(wrapKey, wrapped, 'recovery')).rejects.toThrow(DecryptionError);
+  });
+
+  it('can’t be wrapped by the newest key without the old code', async () => {
+    const old = await newWrappedKey();
+    const { wrapKey: wrongCode } = await deriveRecoverySecrets(OTHER_CODE);
+    await expect(wrapOldDataKey(await newDataKey(), old.recoveryWrappedDataKey, wrongCode, 1)).rejects.toThrow(
+      DecryptionError,
+    );
   });
 });
 

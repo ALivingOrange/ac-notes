@@ -233,7 +233,18 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (`POST /api/accounts/me/recover`), as does a later reset link with the code. At the date the backups and the recovery
   copy are deleted (`purgeDueBackups`: on start, and when that owner logs in, loads their account, or uses a link), and
   the app makes a new data key and recovery code from the password (state `none`). An account with no backups goes
-  straight to `none`. `backupState` is `ready`, `locked`, or `none`. When payments are added, paid accounts must be able to back up right away during the wait.
+  straight to `none`. `backupState` is `ready`, `locked`, or `none` (of the newest key).
+- **Paid accounts get a second key** (`paid_until` in the future): after a no-code reset, the app makes a new data key and
+  recovery code at once (`setNewDataKey`; `owners.key_generation` + 1), and the locked key becomes the **old key**
+  (`old_recovery_hash`, `old_recovery_wrapped_data_key`, `old_backups_delete_at` = the same date), which only its old code
+  opens. Each campaign names its key (`campaigns.key_generation`); uploads go under the newest (`PUT ?keyGeneration=<n>`,
+  409 if it isn't). An old-key campaign can't be replaced or deleted (423, under the owner's lock; the message says until
+  when), nor the account deleted; the list marks it (`lockedUntil`) and the app offers no restore. The old code cancels it
+  (`/me/recover` with `oldWrappedDataKey`: the old key wrapped by the newest, needing the newest open): both keys then stay,
+  each campaign opens with its own, one backed up again moves to the newest, and the old key goes once no campaign names it.
+  At the date only the old key's campaigns go. **At most two keys**: a no-code reset of an account that already holds an
+  old key locks only the newest, as for a free account; the old key keeps its own wait. The reset page takes only the
+  newest code. When paid ends nothing stored changes; uploads then need a free slot.
 - Images in R2 (optional; `server/src/imageStore.ts`, S3 API signed with `aws4fetch`): with the `R2_*` settings,
   an `images` row holds `object_key` instead of `bytes` (exactly one is set). Objects are
   `<owner>/<campaign>/<upload id>/<image id>`, a fresh upload id per PUT. Order, since R2 isn't transactional:
@@ -246,7 +257,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   longest-confirmed first, while slots are free. It runs on start, after an email is confirmed (link or reset), after an
   account is deleted, and when a waiting account is loaded or tries to back up; no timer (the server sleeps), and no
   holding a slot for an absent account. A waiting account's PUT is 403; listing, restoring, and deleting still work.
-  Locked and `none` accounts keep their slot; deleting the account frees it. `account.storageGranted` says which.
+  Locked and `none` accounts keep their slot; deleting the account frees it. Paid accounts need none: they aren't given
+  one (one got while free stays) nor refused as waiting. `account.storageGranted` is a slot or paid.
 - **Cleanup of free accounts** (`server/src/cleanup.ts`, periods `CLEANUP_PERIODS` next to `BACKUP_DELETE_DELAY_DAYS`):
   free = `owners.paid_until` null or past (no billing; set by hand with SQL; paid accounts are skipped). With backups and
   unused 6 months (`last_used_at`: any login or session request, written at most every 10 minutes, or upload) → notice emailed
@@ -254,11 +266,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   backups are cleared like `purgeDueBackups`. Any use before then cancels it (`recordUse`; after the date it clears
   first). With no backups for 30 days (`no_backups_since`: sign-up, or when the last backup went, by the user, this rule,
   or a lock's purge) and unused for an hour (no mid-visit deletion) → account deleted, no email, then `grantFreeSlots`.
-  Locked accounts are left to their lock. Runs on start and after a request once 24 hours have passed since the last run
+  Locked accounts (either key) are left to their lock. Runs on start and after a request once 24 hours have passed since the last run
   (`cleanupScheduler`: no timer, never two at once, not awaited), oldest first, `CLEANUP_BATCH_SIZE` per step;
   rechecked under the owner's lock.
   `account.accountDeleteAt` shows the no-backups date (a muted line in the Account panel).
-- Tables (`server/src/migrate.ts`): owners, campaigns (with `size_bytes`, `record_bytes`, `postgres_bytes`), notes,
+- Tables (`server/src/migrate.ts`): owners, campaigns (with `size_bytes`, `record_bytes`, `postgres_bytes`, `key_generation`), notes,
   maps, pins, images, and `emails_sent`. Columns mirror the data model plus `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
   owner or campaign cascades. **Versioned migrations**: `schema_version` + the `MIGRATIONS` array, each in a
@@ -272,7 +284,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   text") and 400 MB kept in Postgres for the server (507; records plus images not in R2). At most
   60 new accounts per hour, one global in-memory sliding window (not per IP). `npm run stats` (in `server/`) prints
   counts only (accounts, slots, bytes, emails), never names or user content.
-- The account response (`/me`, login, sign-up) includes `usedBytes`/`quotaBytes` and `usedRecordBytes`/`recordsQuotaBytes`, and `accountDeleteAt`.
+- The account response (`/me`, login, sign-up) includes `usedBytes`/`quotaBytes` and `usedRecordBytes`/`recordsQuotaBytes`, `accountDeleteAt`,
+  `keyGeneration`, `oldWrappedDataKey`, `oldBackupsDeleteAt`, and `paid`/`paidUntil` (paid is one muted line in the Account panel).
 - API: `GET /api/health`; `GET /api/status` (no session: `{ slotsLeft, quotaBytes }`, for the sign-up form); `POST /api/accounts`; `POST /api/sessions/salt`, `POST /api/sessions`,
   `DELETE /api/sessions/current`; `GET|DELETE /api/accounts/me`; `POST /api/accounts/me/` + `password`, `data-key`,
   `recovery-key`, `recover`, `recovery-code`, `verification`; `POST /api/email-verifications`; `POST /api/password-resets`
@@ -310,7 +323,11 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   (`owners.wrapped_data_key`, `owners.recovery_wrapped_data_key`), in places that can't be swapped (`data key:password`,
   `data key:recovery`). It encrypts the backups, so a new password or code only wraps it again (`rewrapDataKey`) and no backup is
   re-encrypted. In the browser it is a non-extractable `CryptoKey` in IndexedDB, tied to the session, so a reload needs no
-  password; logging out or a 401 forgets it. If it is missing, the app asks for the password.
+  password; logging out or a 401 forgets it. If it is missing, the app asks for the password. A paid account may also hold
+  one **old key** (see "Paid accounts get a second key"): while it waits, only its untouched recovery copy
+  (`data key:recovery`, under the old code); once open, wrapped by the newest data key (`owners.old_wrapped_data_key`, place
+  `data key:old:<generation>`; `wrapOldDataKey`), so whatever opens the newest opens it, and password or code changes
+  touch only the newest. The browser keeps the newest with its number and unwraps the old one when a campaign names it.
 - **The recovery proof is what makes cancelling safe**: the server can't tell a wrapped key from noise, so without the proof,
   someone holding only an emailed link could "cancel" a deletion with noise and then delete the backups. The recovery copy
   of the key is only handed out for the proof.
@@ -323,7 +340,7 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   field is a string too); map titles; pin labels and web links; image bytes.
   **Visible to the server** (and listed in the UI under "What the server can see"): username, email, ids, timestamps, templates,
   field names, pin positions and the notes/maps they point to, favorite/recent/active-session ids, image types,
-  sizes, counts.
+  sizes, counts, which key (a number) made each backup, and whether the account is paid.
 - **The server refuses plain text**: PUT runs `checkEncrypted` (`server/src/backupFormat.ts`), so every encrypted
   text must be `e1:` + base64, else 400. Image bytes can't be checked.
 - **Limits, by design**: if the database leaks, each password can be attacked offline at PBKDF2 speed; whoever controls the

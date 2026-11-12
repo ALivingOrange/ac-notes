@@ -161,6 +161,11 @@ erDiagram
     bytea recovery_hash "SHA-256 of the recovery proof"
     text recovery_wrapped_data_key "for the recovery code"
     timestamptz backups_delete_at "set while locked"
+    int key_generation "the newest data key's number"
+    bytea old_recovery_hash "the old key's code, while it waits"
+    text old_recovery_wrapped_data_key "the old key, for its old code"
+    timestamptz old_backups_delete_at "set while the old key waits"
+    text old_wrapped_data_key "the old key, wrapped by the newest, once open"
     timestamptz storage_granted_at "null while waiting for a slot"
     timestamptz paid_until "paid while in the future"
     timestamptz created_at
@@ -191,6 +196,7 @@ erDiagram
     timestamptz exported_at
     int size_bytes
     timestamptz updated_at
+    int key_generation "the data key that encrypted it"
   }
   notes {
     uuid owner_id PK, FK
@@ -274,6 +280,7 @@ an emailed link before backing up.
   free server sleeps, and no holding a slot for whoever is first in line, since an account that never comes back would hold
   up everyone behind it. A waiting account can log in, list, restore, and delete, but a PUT answers 403. An account keeps
   its slot until it is deleted, locked or not. `GET /api/status` tells the sign-up form how many slots are left.
+  A paid account stores without a slot, and is never given one, so paying never takes a slot from someone in line.
   `owners.storage_granted_at` (when an account got its slot) is something the server can see.
 - **Free accounts left unused are cleaned up** (`cleanup.ts`, on every start and after a request once a day has passed, a few per step,
   oldest first), so slots go
@@ -281,7 +288,7 @@ an emailed link before backing up.
   skipped. One with backups and no use for 6 months (a login, any request with a session, or an upload) is emailed;
   30 days after that email really went, its backups are deleted unless it was used meanwhile. One with no backups for
   30 days (since sign-up, or since its last backup went) is deleted, and its slot goes to the next account in line.
-  Locked accounts are left to their lock's own wait. Each change is checked again under the owner's lock. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
+  Locked accounts (either key) are left to their lock's own wait. Each change is checked again under the owner's lock. New accounts are limited to 60 per hour for everyone together, counted in memory. Not per IP
   address: behind Render's proxy, the address a request claims can be faked, and the quotas limit the damage anyway.
   Quotas count what storing a backup takes (`storedBytes`: its images and its records), not the size of the zip, which
   can be a thousandth of that. The app works out the same number before uploading (`estimateStoredBytes` in
@@ -352,12 +359,21 @@ flowchart LR
   lock so an upload already under way can't slip through. So someone who breaks into a user's email can lock the account,
   but can't read or destroy the backups, and the owner can still get them back with the code. Cancelling needs the code's
   proof, since the server can't tell a wrapped key from noise.
+- **Paid accounts hold up to two keys.** A paid account can't be left a month without storage it pays for, so after a
+  reset without the code the app makes a new data key and recovery code at once, and the locked key becomes the
+  account's **old key**, still under its old code and its own date. Each campaign names the key that encrypted it (a
+  number, which the server can see), uploads always use the newest, and the old key's campaigns stay locked as above.
+  When the old code turns up, the app wraps the old key with the newest one (`data key:old:<n>`), so the password or the
+  newest code then opens both, and each campaign keeps opening with its own key until it is backed up again under the
+  newest. At the date, only the old key's campaigns go. Two keys is the limit: a second reset without a code while an
+  old key is held locks the newest key the usual way.
 - **Per-value encryption** (`src/db/backupEncryption.ts`): AES-256-GCM with a fresh random IV for each value. Each
   value is bound to its place (`note:<id>:body`, `map:<id>:title`, `image:<id>`, …) as "additional data", so the
   server can't move a note's text into another note, or swap two images: the restore fails and imports nothing.
 - **Encrypted**: the campaign name; note titles, aliases, bodies, and field values (links too); map titles; pin
   labels and web links; image bytes. **Not encrypted**: the username and email, ids, timestamps, templates, field names, pin positions and
-  what they point to, the favorites, recent notes, and active session, image types, sizes, and counts. The app lists
+  what they point to, the favorites, recent notes, and active session, image types, sizes, and counts, which key (a
+  number) encrypted each campaign, and whether the account is paid. The app lists
   these under "What the server can see". This kept the tables, the zip format, and the server's checks as they were.
 - **The server refuses plain text.** It can't decrypt, but it checks that every encrypted value looks like the
   app's ciphertext (`e1:` + base64), so a stale or broken copy of the app can never get plain text stored.
@@ -424,13 +440,15 @@ to 1800 characters by whole characters; the order of the report keeps the descri
 ## Testing
 
 - **App** (Vitest, IndexedDB faked with fake-indexeddb): the repository functions, the invariants in `CLAUDE.md`,
-  backups, and `cloudSync.ts` against a small stand-in server, which runs the real key handling from end to end. Every
+  backups, and `cloudSync.ts` against a small stand-in server, which runs the real key handling from end to end (a paid
+  account's two keys too: each campaign opens with its own, uploads use the newest, and the old code keeps both). Every
   request is captured and searched: no password, recovery code, wrap key, or plain text ever leaves the browser.
 - **App, encryption**: round trips, a wrong key or a moved ciphertext fails, the same text encrypts differently each
   time, and fixed test vectors for the login secret and recovery proof (if they changed, nobody could log in or open backups).
 - **Server** (Vitest, real Postgres): every route, including accounts and sessions (only hashes are stored; 401 for
   missing or unknown tokens), reset links, the lock on backups (with an upload caught in the middle) and the deletion at
-  its date, refusing plain-text uploads, isolation between accounts, quotas and the records caps, free slots (including two
+  its date, a paid account's second key (old campaigns locked, cancelling with the old code, only those purged at the
+  date, no third key, no slot needed, the paid time ending), refusing plain-text uploads, isolation between accounts, quotas and the records caps, free slots (including two
   confirmations racing for the last one), the cleanup of unused free accounts (both rules at their boundaries, the email
   cap and relay failures deferring the notice, use cancelling it, paid and locked accounts skipped), the email cap across a restart, the rate limits (with a fake clock), migrations (they are never edited, destroy no data, and keep
   rows stored at the first version), CORS, refused uploads, and that a campaign uploaded and downloaded again comes back with
@@ -478,9 +496,10 @@ the top of that file and unit-tested; the canvas part was checked by hand in Chr
 - Last backup wins; there is no merging of edits made in two browsers.
 - If the database leaks, each password can be attacked offline, at the cost of the slow hash per guess. That can't be
   avoided with passwords. Whoever controls the deployed JavaScript could also capture one.
-- Someone who forgets their password and loses their recovery code loses their online backups, and can't back up online
-  for up to 30 days. Encryption makes this absolute: not even the server's operator can help. A paid plan would need to
-  let them back up right away.
+- Someone who forgets their password and loses their recovery code loses their online backups, and a free account can't
+  back up online for up to 30 days. Encryption makes this absolute: not even the server's operator can help. A paid
+  account backs up again right away with a new key, but a campaign already backed up with the old key can't be replaced
+  until its date (or the old code), and still counts towards the quota.
 - Someone who breaks into a user's email can lock their account for 30 days, which is the price of the lock protecting
   the backups. They can't read or destroy the backups.
 - Backups are deleted when the server starts or the owner returns, not on a timer, so they can outlast their date. They

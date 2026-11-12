@@ -90,7 +90,8 @@ works offline.
   and if an account goes unused for 6 months, you're emailed and its backups are deleted a month later unless you log in.
 - Save your **recovery code** when you sign up: if you forget your password, it's the only way to keep your online
   backups. Without it, you can still get back into your account, but your online backups are locked and deleted after
-  30 days, in case the code turns up. You can make a new code at any time while you're logged in.
+  30 days, in case the code turns up. A paid account can back up again right away, with a new recovery code, while
+  those older backups wait. You can make a new code at any time while you're logged in.
 - Change your password, delete your online backups one by one, or delete your account with all of them.
 - Import an Obsidian vault folder as a new campaign. Before importing, drag notes (or whole folders) to other
   templates, and arrange the imported maps into a tree.

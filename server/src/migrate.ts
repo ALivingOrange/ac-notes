@@ -46,6 +46,18 @@ export const MIGRATIONS: string[] = [
     -- Set by a password reset without the recovery code: the backups are deleted at this time, unless the code turns
     -- up first. Until then nothing can replace or delete them.
     backups_delete_at         timestamptz,
+    -- The columns above are the newest data key's, and its number is key_generation; each campaign names the one
+    -- that encrypted it. A paid account that resets its password without the code gets a new key at once, and the
+    -- key before (key_generation - 1) is kept apart as the old key, with its campaigns, in one of two ways:
+    --   waiting: only its old recovery code opens it, and its campaigns are deleted at old_backups_delete_at
+    --            unless that code turns up first. Until then nothing can replace or delete them.
+    --   open:    the old code turned up, and the old key is kept wrapped by the newest key.
+    -- So an account holds at most two keys. The old key goes once no campaign uses it.
+    key_generation                integer NOT NULL DEFAULT 1 CHECK (key_generation >= 1),
+    old_recovery_hash             bytea,      -- SHA-256 of the old recovery code's proof, while the old key waits
+    old_recovery_wrapped_data_key text,       -- the old key, encrypted for the old recovery code, while it waits
+    old_backups_delete_at         timestamptz, -- when the old key's campaigns are deleted, while it waits
+    old_wrapped_data_key          text,       -- the old key, encrypted by the app with the newest key, once open
     -- When the account got one of the free slots of online storage (FREE_SLOTS). Null while it waits for one: it
     -- may log in and restore, but not back up. See grantFreeSlots in db.ts.
     storage_granted_at        timestamptz,
@@ -63,7 +75,15 @@ export const MIGRATIONS: string[] = [
     CONSTRAINT owners_recovery_both CHECK ((recovery_hash IS NULL) = (recovery_wrapped_data_key IS NULL)),
     CONSTRAINT owners_key_has_recovery CHECK (wrapped_data_key IS NULL OR recovery_hash IS NOT NULL),
     CONSTRAINT owners_delete_means_locked
-      CHECK (backups_delete_at IS NULL OR (wrapped_data_key IS NULL AND recovery_hash IS NOT NULL))
+      CHECK (backups_delete_at IS NULL OR (wrapped_data_key IS NULL AND recovery_hash IS NOT NULL)),
+    -- The same for the old key: its recovery copy comes with its proof, and waits only with a date.
+    CONSTRAINT owners_old_recovery_both CHECK ((old_recovery_hash IS NULL) = (old_recovery_wrapped_data_key IS NULL)),
+    CONSTRAINT owners_old_delete_means_waiting CHECK ((old_backups_delete_at IS NULL) = (old_recovery_hash IS NULL)),
+    -- The old key either waits or is open, and an open one needs the newest key that wraps it.
+    CONSTRAINT owners_one_old_key CHECK (old_recovery_hash IS NULL OR old_wrapped_data_key IS NULL),
+    CONSTRAINT owners_old_key_needs_key CHECK (old_wrapped_data_key IS NULL OR recovery_hash IS NOT NULL),
+    CONSTRAINT owners_old_key_has_generation
+      CHECK (key_generation > 1 OR (old_recovery_hash IS NULL AND old_wrapped_data_key IS NULL))
   );
   CREATE UNIQUE INDEX owners_username ON owners (lower(username));
   CREATE UNIQUE INDEX owners_email ON owners (lower(email));
@@ -99,6 +119,7 @@ export const MIGRATIONS: string[] = [
     record_bytes      integer NOT NULL,      -- of those, the records (everything but the images)
     postgres_bytes    integer NOT NULL,      -- of those, what is kept in Postgres (images in R2 aren't)
     updated_at        timestamptz NOT NULL,  -- when it was uploaded
+    key_generation    integer NOT NULL DEFAULT 1, -- the owner's data key that encrypted it (see owners)
     PRIMARY KEY (owner_id, id)
   );
 

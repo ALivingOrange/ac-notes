@@ -39,6 +39,13 @@ export interface CampaignSummary {
   sizeBytes: number;
   noteCount: number;
   mapCount: number;
+  /** Which of the owner's data keys encrypted it (see the owners table). */
+  keyGeneration: number;
+  /**
+   * When it will be deleted, if it is locked: made with a key that only a recovery code opens now. Until then
+   * nothing can replace or delete it. Null if it isn't locked.
+   */
+  lockedUntil: string | null;
 }
 
 /** How much storage backups may take up. */
@@ -93,6 +100,23 @@ export class BackupsLockedError extends Error {
   }
 }
 
+/** Thrown when something would change campaigns made with an old key that is waiting to be deleted. */
+export class OldBackupsLockedError extends Error {
+  name = 'OldBackupsLockedError';
+  constructor(deleteAt: Date, what: 'campaign' | 'account') {
+    const date = deleteAt.toISOString().slice(0, 10);
+    super(
+      what === 'campaign'
+        ? `This campaign’s online backup is locked until ${date}, then deleted: it was made before your password ` +
+            'was reset without the recovery code. Until then it can’t be replaced or deleted. Enter your old ' +
+            'recovery code to keep it and back it up again.'
+        : `Some of your online backups are locked until ${date}, then deleted: they were made before your password ` +
+            'was reset without the recovery code. Until then they can’t be deleted. Enter your old recovery code ' +
+            'to keep them.',
+    );
+  }
+}
+
 /** Thrown when an account's encryption keys aren't in the state a request assumed. */
 export class KeyStateError extends Error {
   name = 'KeyStateError';
@@ -132,6 +156,18 @@ export class ServerFullError extends Error {
 
 /** Postgres error code for a duplicate primary key or other unique value. */
 const UNIQUE_VIOLATION = '23505';
+
+/** A free account: never paid, or its paid time is over. In SQL, on a row of owners. */
+const IS_FREE = '(paid_until IS NULL OR paid_until <= now())';
+
+/** An account with no backups waiting to be deleted, under either key. In SQL, on a row of owners. */
+const UNLOCKED = '(backups_delete_at IS NULL AND old_backups_delete_at IS NULL)';
+
+/**
+ * A campaign made with the old key while that key waits for its recovery code (see the owners table). In SQL, on
+ * a campaign `c` and its owner `o`. Nothing may replace or delete it until then.
+ */
+const OLD_LOCKED = '(o.old_backups_delete_at IS NOT NULL AND c.key_generation < o.key_generation)';
 
 const UNITS = ['B', 'KB', 'MB', 'GB'];
 
@@ -291,12 +327,15 @@ export async function markEmailVerified(pool: pg.Pool, ownerId: string): Promise
 }
 
 /**
- * What can be done with an account's backups.
+ * What can be done with an account's backups, under its newest data key.
  *   ready:  it has a data key, and backs up as usual.
  *   locked: the password was reset without the recovery code. Nothing can
  *           change the backups, and they are deleted at backupsDeleteAt unless
- *           the code turns up first.
- *   none:   it has no data key and no backups. The app makes a new key.
+ *           the code turns up first. A paid account holding one key makes a
+ *           new one instead (setNewDataKey), and this one becomes its old key.
+ *   none:   it has no data key, and no backups the newest key opens. The app
+ *           makes a new key.
+ * An old key that waits for its own code (oldBackupsDeleteAt) doesn't change this.
  */
 export type BackupState = 'ready' | 'locked' | 'none';
 
@@ -322,8 +361,18 @@ export interface Account {
   backupState: BackupState;
   /** When locked backups will be deleted (ISO 8601). */
   backupsDeleteAt: string | null;
-  /** Whether the account has one of the free slots of online storage (see grantFreeSlots). */
+  /** Whether the account may store backups: it has one of the free slots (see grantFreeSlots), or is paid. */
   storageGranted: boolean;
+  /** The newest data key's number. Backups go under it; each campaign names its key. */
+  keyGeneration: number;
+  /** The old key (keyGeneration - 1), encrypted by the app with the newest key, once its old code turned up. */
+  oldWrappedDataKey: string | null;
+  /** When the campaigns of an old key that only its old recovery code opens will be deleted (ISO 8601). */
+  oldBackupsDeleteAt: string | null;
+  /** Whether the account is paid for: paidUntil is in the future. */
+  paid: boolean;
+  /** Until when it is paid for (ISO 8601), as stored; null if it never was. */
+  paidUntil: string | null;
   /**
    * When this free account will be deleted for having no backups (ISO 8601; see deleteEmptyAccounts), or null
    * while it has some, or is paid.
@@ -345,12 +394,18 @@ export async function getAccount(pool: pg.Pool, ownerId: string, emptyDeleteDays
     backups_delete_at: Date | null;
     storage_granted_at: Date | null;
     account_delete_at: Date | null;
+    key_generation: number;
+    old_wrapped_data_key: string | null;
+    old_backups_delete_at: Date | null;
+    paid_until: Date | null;
+    paid: boolean;
   }>(
     `SELECT o.username, o.email, o.email_verified_at, o.created_at, o.wrapped_data_key, o.backups_delete_at,
-            o.storage_granted_at,
+            o.storage_granted_at, o.key_generation, o.old_wrapped_data_key, o.old_backups_delete_at, o.paid_until,
+            NOT ${IS_FREE} AS paid,
             coalesce(sum(c.size_bytes), 0)::double precision AS used_bytes,
             coalesce(sum(c.record_bytes), 0)::double precision AS used_record_bytes, count(c.id)::int AS campaign_count,
-            CASE WHEN count(c.id) = 0 AND (o.paid_until IS NULL OR o.paid_until <= now())
+            CASE WHEN count(c.id) = 0 AND ${IS_FREE}
                  THEN o.no_backups_since + $2 * interval '1 day' END AS account_delete_at
      FROM owners o LEFT JOIN campaigns c ON c.owner_id = o.id
      WHERE o.id = $1
@@ -370,21 +425,32 @@ export async function getAccount(pool: pg.Pool, ownerId: string, emptyDeleteDays
       wrappedDataKey: row.wrapped_data_key,
       backupState: backupState(row),
       backupsDeleteAt: row.backups_delete_at?.toISOString() ?? null,
-      storageGranted: row.storage_granted_at !== null,
+      storageGranted: row.storage_granted_at !== null || row.paid,
       accountDeleteAt: row.account_delete_at?.toISOString() ?? null,
+      keyGeneration: row.key_generation,
+      oldWrappedDataKey: row.old_wrapped_data_key,
+      oldBackupsDeleteAt: row.old_backups_delete_at?.toISOString() ?? null,
+      paid: row.paid,
+      paidUntil: row.paid_until?.toISOString() ?? null,
     }
   );
 }
 
 /**
  * Deletes an account with all of their backups and sessions. Throws a
- * BackupsLockedError while the backups are waiting to be deleted: whoever
- * reset the password may not be the account's owner.
+ * BackupsLockedError or OldBackupsLockedError while backups are waiting to be
+ * deleted: whoever reset the password may not be the account's owner.
  */
 export async function deleteOwner(pool: pg.Pool, ownerId: string, store?: ImageStore): Promise<void> {
   const objectKeys = await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
     await requireUnlocked(client, ownerId);
+    const old = await client.query<{ old_backups_delete_at: Date | null }>(
+      'SELECT old_backups_delete_at FROM owners WHERE id = $1',
+      [ownerId],
+    );
+    const oldDeleteAt = old.rows[0]?.old_backups_delete_at;
+    if (oldDeleteAt) throw new OldBackupsLockedError(oldDeleteAt, 'account');
     const keys = await objectKeysWhere(client, 'owner_id = $1', [ownerId]);
     await client.query('DELETE FROM owners WHERE id = $1', [ownerId]);
     return keys;
@@ -426,14 +492,46 @@ export async function changePassword(
   });
 }
 
-/** Gives an account with no data key a new one. Throws a KeyStateError if it isn't in that state. */
+/**
+ * Gives an account with no data key (state none) a new one. A paid account
+ * whose backups are locked, and that holds only that one key, gets a new key
+ * too: the locked one becomes its old key, which waits for its recovery code
+ * with the same date, and its campaigns with it, while new backups go under
+ * the new key (key_generation goes up by one). Throws a KeyStateError in any
+ * other state: a free account's locked backups wait for the code or the date,
+ * and an account never holds more than two keys.
+ */
 export async function setNewDataKey(pool: pg.Pool, ownerId: string, key: NewDataKey): Promise<void> {
-  const result = await pool.query(
-    `UPDATE owners SET wrapped_data_key = $2, recovery_hash = $3, recovery_wrapped_data_key = $4
-     WHERE id = $1 AND wrapped_data_key IS NULL AND backups_delete_at IS NULL`,
-    [ownerId, key.wrappedDataKey, hashClientSecret(key.recoveryProof), key.recoveryWrappedDataKey],
-  );
-  if (result.rowCount !== 1) throw new KeyStateError();
+  await inRequestTransaction(pool, async (client) => {
+    await lockOwner(client, ownerId);
+    const result = await client.query<{
+      wrapped_data_key: string | null;
+      backups_delete_at: Date | null;
+      old_recovery_hash: Buffer | null;
+      old_wrapped_data_key: string | null;
+      free: boolean;
+    }>(
+      `SELECT wrapped_data_key, backups_delete_at, old_recovery_hash, old_wrapped_data_key, ${IS_FREE} AS free
+       FROM owners WHERE id = $1`,
+      [ownerId],
+    );
+    const [row] = result.rows;
+    if (!row || row.wrapped_data_key !== null) throw new KeyStateError();
+    if (row.backups_delete_at !== null) {
+      if (row.free || row.old_recovery_hash !== null || row.old_wrapped_data_key !== null) throw new KeyStateError();
+      await client.query(
+        `UPDATE owners SET old_recovery_hash = recovery_hash, old_recovery_wrapped_data_key = recovery_wrapped_data_key,
+                           old_backups_delete_at = backups_delete_at, backups_delete_at = NULL,
+                           key_generation = key_generation + 1
+         WHERE id = $1`,
+        [ownerId],
+      );
+    }
+    await client.query(
+      'UPDATE owners SET wrapped_data_key = $2, recovery_hash = $3, recovery_wrapped_data_key = $4 WHERE id = $1',
+      [ownerId, key.wrappedDataKey, hashClientSecret(key.recoveryProof), key.recoveryWrappedDataKey],
+    );
+  });
 }
 
 /** Replaces the recovery code. Throws a BackupsLockedError or KeyStateError unless the account is ready. */
@@ -454,47 +552,111 @@ export async function replaceRecoveryCode(
   });
 }
 
-/** The data key wrapped for the recovery code. Throws a WrongRecoveryCodeError unless the proof is the account's. */
-export async function getRecoveryWrappedKey(pool: pg.Pool, ownerId: string, recoveryProof: string): Promise<string> {
-  const result = await pool.query<{ recovery_hash: Buffer | null; recovery_wrapped_data_key: string | null }>(
-    'SELECT recovery_hash, recovery_wrapped_data_key FROM owners WHERE id = $1',
-    [ownerId],
-  );
-  const [row] = result.rows;
-  if (!row?.recovery_hash || !row.recovery_wrapped_data_key || !clientSecretMatches(recoveryProof, row.recovery_hash)) {
-    throw new WrongRecoveryCodeError();
-  }
-  return row.recovery_wrapped_data_key;
+/** A data key wrapped for a recovery code, and which of the account's keys it is. */
+export interface RecoveryWrappedKey {
+  recoveryWrappedDataKey: string;
+  keyGeneration: number;
+  /** Whether it is the old key that waits for its old code, rather than the newest key. */
+  oldKey: boolean;
 }
 
 /**
- * Stops the deletion of locked backups, with the data key wrapped again for the
- * current password. The proof is what makes this safe: the server can't tell a
- * wrapped key from noise, so without it, someone who took over the account
- * could unlock the backups with noise and then delete them. Logs out every
- * browser but the one with `keepToken`. Throws a WrongRecoveryCodeError, or a
- * KeyStateError if the backups aren't locked.
+ * The data key the recovery proof's code opens: the newest key, or an old key
+ * waiting for its old code. Throws a WrongRecoveryCodeError unless the proof is
+ * one of the account's.
+ */
+export async function getRecoveryWrappedKey(
+  pool: pg.Pool,
+  ownerId: string,
+  recoveryProof: string,
+): Promise<RecoveryWrappedKey> {
+  const result = await pool.query<{
+    recovery_hash: Buffer | null;
+    recovery_wrapped_data_key: string | null;
+    old_recovery_hash: Buffer | null;
+    old_recovery_wrapped_data_key: string | null;
+    key_generation: number;
+  }>(
+    `SELECT recovery_hash, recovery_wrapped_data_key, old_recovery_hash, old_recovery_wrapped_data_key, key_generation
+     FROM owners WHERE id = $1`,
+    [ownerId],
+  );
+  const [row] = result.rows;
+  if (row?.recovery_hash && row.recovery_wrapped_data_key && clientSecretMatches(recoveryProof, row.recovery_hash)) {
+    return { recoveryWrappedDataKey: row.recovery_wrapped_data_key, keyGeneration: row.key_generation, oldKey: false };
+  }
+  if (
+    row?.old_recovery_hash &&
+    row.old_recovery_wrapped_data_key &&
+    clientSecretMatches(recoveryProof, row.old_recovery_hash)
+  ) {
+    return {
+      recoveryWrappedDataKey: row.old_recovery_wrapped_data_key,
+      keyGeneration: row.key_generation - 1,
+      oldKey: true,
+    };
+  }
+  throw new WrongRecoveryCodeError();
+}
+
+/**
+ * What cancelling a deletion stores: for the newest key, it wrapped again for
+ * the current password; for the old key, it wrapped by the newest key.
+ */
+export interface CancelKeys {
+  wrappedDataKey?: string;
+  oldWrappedDataKey?: string;
+}
+
+/**
+ * Stops the deletion of locked backups. The proof says which: the newest key's
+ * code keeps the newest key's backups (`wrappedDataKey`, as for any account),
+ * and an old key's code keeps the old key's (`oldWrappedDataKey`, which needs
+ * the newest key to be open). The old key is then kept open beside the newest,
+ * and its campaigns go on opening with it, so its code is no longer needed.
+ *
+ * The proof is what makes this safe: the server can't tell a wrapped key from
+ * noise, so without it, someone who took over the account could unlock the
+ * backups with noise and then delete them. Logs out every browser but the one
+ * with `keepToken`. Throws a WrongRecoveryCodeError, or a KeyStateError if
+ * nothing is locked or the keys don't fit what the proof opens.
  */
 export async function cancelBackupDeletion(
   pool: pg.Pool,
   ownerId: string,
   recoveryProof: string,
-  wrappedDataKey: string,
+  keys: CancelKeys,
   keepToken: string,
 ): Promise<void> {
   await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
-    const result = await client.query<{ recovery_hash: Buffer | null; backups_delete_at: Date | null }>(
-      'SELECT recovery_hash, backups_delete_at FROM owners WHERE id = $1',
-      [ownerId],
-    );
-    const [row] = result.rows;
-    if (!row?.backups_delete_at) throw new KeyStateError();
-    if (!row.recovery_hash || !clientSecretMatches(recoveryProof, row.recovery_hash)) throw new WrongRecoveryCodeError();
-    await client.query('UPDATE owners SET wrapped_data_key = $2, backups_delete_at = NULL WHERE id = $1', [
+    const result = await client.query<{
+      recovery_hash: Buffer | null;
+      backups_delete_at: Date | null;
+      wrapped_data_key: string | null;
+      old_recovery_hash: Buffer | null;
+    }>('SELECT recovery_hash, backups_delete_at, wrapped_data_key, old_recovery_hash FROM owners WHERE id = $1', [
       ownerId,
-      wrappedDataKey,
     ]);
+    const [row] = result.rows;
+    if (!row || (!row.backups_delete_at && !row.old_recovery_hash)) throw new KeyStateError();
+    if (row.recovery_hash && clientSecretMatches(recoveryProof, row.recovery_hash)) {
+      if (!row.backups_delete_at || keys.wrappedDataKey === undefined) throw new KeyStateError();
+      await client.query('UPDATE owners SET wrapped_data_key = $2, backups_delete_at = NULL WHERE id = $1', [
+        ownerId,
+        keys.wrappedDataKey,
+      ]);
+    } else if (row.old_recovery_hash && clientSecretMatches(recoveryProof, row.old_recovery_hash)) {
+      if (row.wrapped_data_key === null || keys.oldWrappedDataKey === undefined) throw new KeyStateError();
+      await client.query(
+        `UPDATE owners SET old_wrapped_data_key = $2, old_recovery_hash = NULL, old_recovery_wrapped_data_key = NULL,
+                           old_backups_delete_at = NULL
+         WHERE id = $1`,
+        [ownerId, keys.oldWrappedDataKey],
+      );
+    } else {
+      throw new WrongRecoveryCodeError();
+    }
     await deleteOtherSessions(client, ownerId, keepToken);
   });
 }
@@ -515,6 +677,9 @@ export type ResetKeys =
  * Without the code, an account with no backups goes straight to needing a new
  * data key, and one with backups gets a date. Another reset without the code
  * keeps the date, so the wait can't be put off for ever, or used against the owner.
+ * This is about the newest key: an old key waiting for its own code keeps
+ * waiting, with its own date. (A paid account then makes a new key with
+ * setNewDataKey.)
  */
 export async function completePasswordReset(
   pool: pg.Pool,
@@ -540,11 +705,16 @@ export async function completePasswordReset(
         keys.wrappedDataKey,
       ]);
     } else {
-      const backups = await client.query('SELECT 1 FROM campaigns WHERE owner_id = $1 LIMIT 1', [ownerId]);
+      // The newest key's backups: its own, and the old key's if it is open (the newest key opens it). An old key
+      // that waits for its own code is left as it is.
+      const backups = await client.query(
+        `SELECT 1 FROM campaigns c JOIN owners o ON o.id = c.owner_id WHERE c.owner_id = $1 AND NOT ${OLD_LOCKED} LIMIT 1`,
+        [ownerId],
+      );
       if (backups.rowCount === 0) {
         await client.query(
           `UPDATE owners SET wrapped_data_key = NULL, recovery_hash = NULL, recovery_wrapped_data_key = NULL,
-                             backups_delete_at = NULL
+                             backups_delete_at = NULL, old_wrapped_data_key = NULL
            WHERE id = $1`,
           [ownerId],
         );
@@ -571,30 +741,58 @@ export async function completePasswordReset(
 }
 
 /**
- * Deletes the backups whose date has come, with `ownerId`'s only if given, and
- * leaves those accounts needing a new data key. Returns how many accounts'
- * backups it deleted.
+ * Deletes the backups whose date has come, with `ownerId`'s only if given.
+ * For an old key, that is its campaigns and its recovery copy; the newest key's
+ * backups stay. For the newest key, it is everything that key opens (its own
+ * campaigns, and an open old key's), and the account then needs a new data
+ * key; an old key that still waits for its own code keeps waiting. Returns how
+ * many accounts had backups deleted.
  */
 export async function purgeDueBackups(pool: pg.Pool, store?: ImageStore, ownerId?: string): Promise<number> {
   const due = await pool.query<{ id: string }>(
-    'SELECT id FROM owners WHERE backups_delete_at <= now() AND ($1::uuid IS NULL OR id = $1)',
+    `SELECT id FROM owners WHERE (backups_delete_at <= now() OR old_backups_delete_at <= now())
+       AND ($1::uuid IS NULL OR id = $1)`,
     [ownerId ?? null],
   );
+  const ownCampaigns = 'SELECT c.id FROM campaigns c JOIN owners o ON o.id = c.owner_id WHERE c.owner_id = $1';
   let purged = 0;
   for (const { id } of due.rows) {
     const objectKeys = await inRequestTransaction(pool, async (client) => {
       await lockOwner(client, id);
       // Checked again under the lock: the recovery code may have turned up just now.
-      const still = await client.query('SELECT 1 FROM owners WHERE id = $1 AND backups_delete_at <= now()', [id]);
-      if (still.rowCount === 0) return undefined;
-      const keys = await objectKeysWhere(client, 'owner_id = $1', [id]);
-      await client.query('DELETE FROM campaigns WHERE owner_id = $1', [id]);
-      await client.query(
-        `UPDATE owners SET recovery_hash = NULL, recovery_wrapped_data_key = NULL, backups_delete_at = NULL,
-                           unused_notice_at = NULL, no_backups_since = now()
-         WHERE id = $1`,
+      const still = await client.query<{ old_due: boolean; newest_due: boolean }>(
+        `SELECT coalesce(old_backups_delete_at <= now(), false) AS old_due,
+                coalesce(backups_delete_at <= now(), false) AS newest_due
+         FROM owners WHERE id = $1`,
         [id],
       );
+      const [row] = still.rows;
+      if (!row || (!row.old_due && !row.newest_due)) return undefined;
+      const keys: string[] = [];
+      // The old key first: once it is gone, a lock of the newest key that is due takes everything left.
+      if (row.old_due) {
+        const old = `${ownCampaigns} AND c.key_generation < o.key_generation`;
+        keys.push(...(await objectKeysWhere(client, `owner_id = $1 AND campaign_id IN (${old})`, [id])));
+        await client.query(`DELETE FROM campaigns WHERE owner_id = $1 AND id IN (${old})`, [id]);
+        await client.query(
+          `UPDATE owners SET old_recovery_hash = NULL, old_recovery_wrapped_data_key = NULL, old_backups_delete_at = NULL
+           WHERE id = $1`,
+          [id],
+        );
+      }
+      if (row.newest_due) {
+        const waiting = `${ownCampaigns} AND ${OLD_LOCKED}`;
+        keys.push(...(await objectKeysWhere(client, `owner_id = $1 AND campaign_id NOT IN (${waiting})`, [id])));
+        await client.query(`DELETE FROM campaigns WHERE owner_id = $1 AND id NOT IN (${waiting})`, [id]);
+        await client.query(
+          `UPDATE owners SET recovery_hash = NULL, recovery_wrapped_data_key = NULL, backups_delete_at = NULL,
+                             old_wrapped_data_key = NULL
+           WHERE id = $1`,
+          [id],
+        );
+      }
+      await client.query('UPDATE owners SET unused_notice_at = NULL WHERE id = $1', [id]);
+      await markIfNoBackups(client, id);
       return keys;
     });
     if (objectKeys === undefined) continue;
@@ -622,7 +820,8 @@ const SLOT_LOCK = 4800_2027;
  * Gives free slots to waiting accounts with a confirmed email, those confirmed
  * longest ago first, until no slot or no such account is left. Run wherever
  * the answer may change: on start, when an email is confirmed, and when an
- * account is deleted. Returns how many it gave.
+ * account is deleted. Returns how many it gave. Paid accounts store without a
+ * slot, so they aren't given one (one they got while free, they keep).
  */
 export async function grantFreeSlots(pool: pg.Pool, freeSlots: number): Promise<number> {
   return inRequestTransaction(pool, async (client) => {
@@ -632,7 +831,7 @@ export async function grantFreeSlots(pool: pg.Pool, freeSlots: number): Promise<
       `UPDATE owners SET storage_granted_at = now()
        WHERE id IN (
          SELECT id FROM owners
-         WHERE storage_granted_at IS NULL AND email_verified_at IS NOT NULL
+         WHERE storage_granted_at IS NULL AND email_verified_at IS NOT NULL AND ${IS_FREE}
          ORDER BY email_verified_at, id
          LIMIT greatest(0, $1 - (SELECT count(*) FROM owners WHERE storage_granted_at IS NOT NULL))
        )`,
@@ -650,9 +849,12 @@ export async function countSlotsLeft(pool: pg.Pool, freeSlots: number): Promise<
   return Math.max(0, freeSlots - (result.rows[0]?.used ?? 0));
 }
 
-/** Whether the account has a slot. */
+/** Whether the account may store backups: it has a slot, or is paid. */
 export async function hasStorage(pool: pg.Pool, ownerId: string): Promise<boolean> {
-  const result = await pool.query('SELECT 1 FROM owners WHERE id = $1 AND storage_granted_at IS NOT NULL', [ownerId]);
+  const result = await pool.query(
+    `SELECT 1 FROM owners WHERE id = $1 AND (storage_granted_at IS NOT NULL OR NOT ${IS_FREE})`,
+    [ownerId],
+  );
   return result.rowCount === 1;
 }
 
@@ -669,9 +871,6 @@ export interface CleanupPeriods {
   /** Its backups are cleared this many days after the notice went, unless it is used first. */
   unusedClearDays: number;
 }
-
-/** A free account: never paid, or its paid time is over. In SQL, on a row of owners. */
-const IS_FREE = '(paid_until IS NULL OR paid_until <= now())';
 
 /** A session's use is written to owners.last_used_at at most this often, so not every request writes. */
 const USE_WRITE_INTERVAL = '10 minutes';
@@ -711,7 +910,7 @@ export async function recordUse(pool: pg.Pool, ownerId: string, clearAfterDays: 
 export async function deleteEmptyAccounts(pool: pg.Pool, afterDays: number, limit: number): Promise<number> {
   const due = `no_backups_since <= now() - $1 * interval '1 day'
      AND last_used_at < now() - interval '${IN_USE_GUARD}'
-     AND backups_delete_at IS NULL AND ${IS_FREE}
+     AND ${UNLOCKED} AND ${IS_FREE}
      AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = owners.id)`;
   const found = await pool.query<{ id: string }>(
     `SELECT id FROM owners WHERE ${due} ORDER BY no_backups_since, id LIMIT $2`,
@@ -752,7 +951,7 @@ export async function findUnusedAccounts(
     `SELECT id, username, email, now() + $2 * interval '1 day' AS clear_at
      FROM owners
      WHERE unused_notice_at IS NULL AND last_used_at <= now() - make_interval(months => $1)
-       AND backups_delete_at IS NULL AND ${IS_FREE}
+       AND ${UNLOCKED} AND ${IS_FREE}
        AND EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = owners.id)
      ORDER BY last_used_at, id
      LIMIT $3`,
@@ -769,7 +968,7 @@ export async function markUnusedNoticeSent(pool: pg.Pool, ownerId: string, unuse
   const result = await pool.query(
     `UPDATE owners SET unused_notice_at = now()
      WHERE id = $1 AND unused_notice_at IS NULL AND last_used_at <= now() - make_interval(months => $2)
-       AND backups_delete_at IS NULL`,
+       AND ${UNLOCKED}`,
     [ownerId, unusedNoticeMonths],
   );
   return result.rowCount === 1;
@@ -790,7 +989,7 @@ export async function clearUnusedBackups(
   ownerId?: string,
 ): Promise<number> {
   const due = `unused_notice_at <= now() - $1 * interval '1 day' AND last_used_at < unused_notice_at
-     AND backups_delete_at IS NULL AND ${IS_FREE}`;
+     AND ${UNLOCKED} AND ${IS_FREE}`;
   const found = await pool.query<{ id: string }>(
     `SELECT id FROM owners WHERE ${due} AND ($2::uuid IS NULL OR id = $2) ORDER BY unused_notice_at, id LIMIT $3`,
     [afterDays, ownerId ?? null, limit],
@@ -804,7 +1003,10 @@ export async function clearUnusedBackups(
       if (still.rowCount === 0) return undefined;
       const keys = await objectKeysWhere(client, 'owner_id = $1', [id]);
       await client.query('DELETE FROM campaigns WHERE owner_id = $1', [id]);
-      await client.query('UPDATE owners SET unused_notice_at = NULL, no_backups_since = now() WHERE id = $1', [id]);
+      await client.query(
+        'UPDATE owners SET unused_notice_at = NULL, no_backups_since = now(), old_wrapped_data_key = NULL WHERE id = $1',
+        [id],
+      );
       return keys;
     });
     if (objectKeys === undefined) continue;
@@ -838,7 +1040,7 @@ export interface Session {
   emailVerified: boolean;
   /** When the account's backups will be deleted, if they will. */
   backupsDeleteAt: Date | null;
-  /** Whether the account has a free slot of online storage. */
+  /** Whether the account may store backups: it has a free slot, or is paid. */
   storageGranted: boolean;
   /** Whether recordUse should run: the last use was written over an hour ago, or a notice is waiting to be cancelled. */
   useIsStale: boolean;
@@ -850,13 +1052,14 @@ export async function findSession(pool: pg.Pool, token: string): Promise<Session
     owner_id: string;
     email_verified_at: Date | null;
     backups_delete_at: Date | null;
-    storage_granted_at: Date | null;
+    storage_granted: boolean;
     use_is_stale: boolean;
   }>(
     `UPDATE sessions s SET last_used_at = now()
      FROM owners o
      WHERE s.token_hash = $1 AND o.id = s.owner_id AND s.last_used_at >= now() - interval '${SESSION_IDLE_DAYS} days'
-     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at, o.storage_granted_at,
+     RETURNING s.owner_id, o.email_verified_at, o.backups_delete_at,
+               (o.storage_granted_at IS NOT NULL OR NOT ${IS_FREE}) AS storage_granted,
                (o.last_used_at < now() - interval '${USE_WRITE_INTERVAL}' OR o.unused_notice_at IS NOT NULL) AS use_is_stale`,
     [hashToken(token)],
   );
@@ -866,7 +1069,7 @@ export async function findSession(pool: pg.Pool, token: string): Promise<Session
       ownerId: row.owner_id,
       emailVerified: row.email_verified_at !== null,
       backupsDeleteAt: row.backups_delete_at,
-      storageGranted: row.storage_granted_at !== null,
+      storageGranted: row.storage_granted,
       useIsStale: row.use_is_stale,
     }
   );
@@ -978,13 +1181,18 @@ interface SummaryRow {
   size_bytes: number;
   note_count: number;
   map_count: number;
+  key_generation: number;
+  locked_until: Date | null;
 }
 
+// A campaign is locked while the key it names waits for a recovery code: the old key's own date, or else the newest
+// key's (which opens an open old key too).
 const SUMMARY_QUERY = `
-  SELECT c.id, c.name, c.exported_at, c.updated_at, c.size_bytes,
+  SELECT c.id, c.name, c.exported_at, c.updated_at, c.size_bytes, c.key_generation,
+         CASE WHEN ${OLD_LOCKED} THEN o.old_backups_delete_at ELSE o.backups_delete_at END AS locked_until,
          (SELECT count(*) FROM notes n WHERE n.owner_id = c.owner_id AND n.campaign_id = c.id)::int AS note_count,
          (SELECT count(*) FROM maps m WHERE m.owner_id = c.owner_id AND m.campaign_id = c.id)::int AS map_count
-  FROM campaigns c
+  FROM campaigns c JOIN owners o ON o.id = c.owner_id
   WHERE c.owner_id = $1`;
 
 function toSummary(row: SummaryRow): CampaignSummary {
@@ -996,6 +1204,8 @@ function toSummary(row: SummaryRow): CampaignSummary {
     sizeBytes: row.size_bytes,
     noteCount: row.note_count,
     mapCount: row.map_count,
+    keyGeneration: row.key_generation,
+    lockedUntil: row.locked_until?.toISOString() ?? null,
   };
 }
 
@@ -1293,6 +1503,34 @@ async function requireUnlocked(client: pg.PoolClient, ownerId: string, needsKey 
   if (needsKey && !row?.wrapped_data_key) throw new KeyStateError();
 }
 
+/**
+ * Throws an OldBackupsLockedError if the owner's campaign `campaignId` was made
+ * with an old key that waits for its recovery code. Checked under the owner's
+ * lock, like requireUnlocked.
+ */
+async function requireCampaignUnlocked(client: pg.PoolClient, ownerId: string, campaignId: string): Promise<void> {
+  const result = await client.query<{ old_backups_delete_at: Date }>(
+    `SELECT o.old_backups_delete_at FROM campaigns c JOIN owners o ON o.id = c.owner_id
+     WHERE c.owner_id = $1 AND c.id = $2 AND ${OLD_LOCKED}`,
+    [ownerId, campaignId],
+  );
+  const [row] = result.rows;
+  if (row) throw new OldBackupsLockedError(row.old_backups_delete_at, 'campaign');
+}
+
+/**
+ * Forgets an open old key once no campaign names it (each was backed up again
+ * under the newest key, or deleted), on an owner the caller has locked.
+ */
+async function dropUnusedOldKey(client: pg.PoolClient, ownerId: string): Promise<void> {
+  await client.query(
+    `UPDATE owners o SET old_wrapped_data_key = NULL
+     WHERE o.id = $1 AND o.old_wrapped_data_key IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = o.id AND c.key_generation < o.key_generation)`,
+    [ownerId],
+  );
+}
+
 /** How much room a backup takes, in bytes (see the campaigns table). */
 interface BackupSize {
   /** Everything, as storedBytes counts it. */
@@ -1367,8 +1605,14 @@ async function deleteQuietly(store: ImageStore, keys: string[]): Promise<void> {
  * campaign before. All or nothing: if any part fails, the old copy stays as it
  * was. Throws a QuotaExceededError or a ServerFullError if there is no room
  * for it, a RecordsTakenError if a record's id belongs to another of the
- * owner's campaigns, and a BackupsLockedError or KeyStateError if the owner
- * can't back up now.
+ * owner's campaigns, a BackupsLockedError or KeyStateError if the owner can't
+ * back up now, and an OldBackupsLockedError if the stored copy was made with an
+ * old key that waits for its code.
+ *
+ * The backup is filed under the owner's newest key. `keyGeneration`, if given,
+ * is the key the app used, and a KeyStateError is thrown unless that is the
+ * newest, so a backup is never filed under a key that can't open it. A
+ * campaign made with an open old key moves to the newest this way.
  *
  * With a store, the images are uploaded first, under names no row uses yet;
  * the transaction then points the rows at them, and after it commits the old
@@ -1382,6 +1626,7 @@ export async function saveCampaignBackup(
   sizeBytes: number,
   limits: StorageLimits,
   store?: ImageStore,
+  keyGeneration?: number,
 ): Promise<void> {
   const { campaign } = backup;
   const uploadId = randomUUID();
@@ -1413,6 +1658,12 @@ export async function saveCampaignBackup(
       // under the database's real limit for that.)
       await lockOwner(client, ownerId);
       await requireUnlocked(client, ownerId, true);
+      const owner = await client.query<{ key_generation: number }>('SELECT key_generation FROM owners WHERE id = $1', [
+        ownerId,
+      ]);
+      const generation = owner.rows[0]?.key_generation ?? 1;
+      if (keyGeneration !== undefined && keyGeneration !== generation) throw new KeyStateError();
+      await requireCampaignUnlocked(client, ownerId, campaign.id);
       await checkRoom(client, ownerId, campaign.id, size, limits);
 
       // The objects of the copy being replaced, to delete once this commits.
@@ -1423,8 +1674,8 @@ export async function saveCampaignBackup(
 
       await client.query(
         `INSERT INTO campaigns (owner_id, id, name, favorite_note_ids, recent_note_ids, active_session_id,
-                                exported_at, size_bytes, record_bytes, postgres_bytes, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())`,
+                                exported_at, size_bytes, record_bytes, postgres_bytes, updated_at, key_generation)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), $11)`,
         [
           ownerId,
           campaign.id,
@@ -1436,6 +1687,7 @@ export async function saveCampaignBackup(
           size.size,
           size.records,
           size.postgres,
+          generation,
         ],
       );
       await insertRows(
@@ -1498,6 +1750,7 @@ export async function saveCampaignBackup(
         'UPDATE owners SET last_used_at = now(), no_backups_since = NULL, unused_notice_at = NULL WHERE id = $1',
         [ownerId],
       );
+      await dropUnusedOldKey(client, ownerId);
       return oldKeys;
     });
   } catch (error) {
@@ -1511,16 +1764,19 @@ export async function saveCampaignBackup(
 /**
  * Deletes one of the owner's campaigns and everything stored with it. False if
  * they had no such campaign. Throws a BackupsLockedError while their backups
- * are waiting to be deleted.
+ * are waiting to be deleted, and an OldBackupsLockedError while that campaign's
+ * old key is.
  */
 export async function deleteCampaign(pool: pg.Pool, ownerId: string, id: string, store?: ImageStore): Promise<boolean> {
   const objectKeys = await inRequestTransaction(pool, async (client) => {
     await lockOwner(client, ownerId);
     await requireUnlocked(client, ownerId);
+    await requireCampaignUnlocked(client, ownerId, id);
     const keys = await objectKeysWhere(client, 'owner_id = $1 AND campaign_id = $2', [ownerId, id]);
     const result = await client.query('DELETE FROM campaigns WHERE owner_id = $1 AND id = $2', [ownerId, id]);
     if ((result.rowCount ?? 0) === 0) return undefined;
     await markIfNoBackups(client, ownerId);
+    await dropUnusedOldKey(client, ownerId);
     return keys;
   });
   if (objectKeys === undefined) return false;
@@ -1584,14 +1840,14 @@ export async function getServerStats(pool: pg.Pool, periods: CleanupPeriods, now
                   count(*) FILTER (WHERE storage_granted_at IS NOT NULL)::int AS slots_used,
                   count(*) FILTER (WHERE storage_granted_at IS NULL AND email_verified_at IS NOT NULL)::int
                     AS waiting_accounts,
-                  count(*) FILTER (WHERE backups_delete_at IS NOT NULL)::int AS locked_accounts,
+                  count(*) FILTER (WHERE NOT ${UNLOCKED})::int AS locked_accounts,
                   count(*) FILTER (WHERE NOT ${IS_FREE})::int AS paid_accounts,
-                  count(*) FILTER (WHERE ${IS_FREE} AND backups_delete_at IS NULL AND unused_notice_at IS NULL
+                  count(*) FILTER (WHERE ${IS_FREE} AND ${UNLOCKED} AND unused_notice_at IS NULL
                                      AND last_used_at <= now() - make_interval(months => $2)
                                      AND EXISTS (SELECT 1 FROM campaigns c WHERE c.owner_id = owners.id))::int
                     AS notice_due_accounts,
                   count(*) FILTER (WHERE ${IS_FREE} AND unused_notice_at IS NOT NULL)::int AS noticed_accounts,
-                  count(*) FILTER (WHERE ${IS_FREE} AND backups_delete_at IS NULL
+                  count(*) FILTER (WHERE ${IS_FREE} AND ${UNLOCKED}
                                      AND no_backups_since <= now() - $3 * interval '1 day'
                                      AND last_used_at < now() - interval '${IN_USE_GUARD}')::int
                     AS deletion_due_accounts,

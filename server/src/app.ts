@@ -11,29 +11,32 @@
 //   GET    /api/accounts/me                  the account: { username, email, emailVerified, createdAt, usedBytes,
 //                                            quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount,
 //                                            wrappedDataKey, backupState, backupsDeleteAt, storageGranted,
-//                                            accountDeleteAt }
+//                                            accountDeleteAt, keyGeneration, oldWrappedDataKey,
+//                                            oldBackupsDeleteAt, paid, paidUntil }
 //   DELETE /api/accounts/me                  delete the account and its backups { loginSecret }
 //   POST   /api/accounts/me/password         change the password { currentLoginSecret, <password settings>,
 //                                            wrappedDataKey (unless the account has no such copy) }
-//   POST   /api/accounts/me/data-key         give an account with none a new one { loginSecret, <new data key> }
+//   POST   /api/accounts/me/data-key         give an account with none a new one, or a paid account with locked
+//                                            backups a second one { loginSecret, <new data key> }
 //   POST   /api/accounts/me/recovery-key     the data key wrapped for the recovery code { recoveryProof }:
-//                                            { recoveryWrappedDataKey }
+//                                            { recoveryWrappedDataKey, keyGeneration, oldKey }
 //   POST   /api/accounts/me/recover          keep backups waiting to be deleted { loginSecret, recoveryProof,
-//                                            wrappedDataKey }
+//                                            and wrappedDataKey (the newest key) or oldWrappedDataKey (an old one) }
 //   POST   /api/accounts/me/recovery-code    replace the recovery code { loginSecret, recoveryProof,
 //                                            recoveryWrappedDataKey }
 //   POST   /api/accounts/me/verification     send the confirmation email again
 //   POST   /api/email-verifications          confirm an email { token } (from the emailed link)
 //   POST   /api/password-resets              email a reset link { email }: always 202
 //   POST   /api/password-resets/recovery-key the data key wrapped for the recovery code { token, recoveryProof }:
-//                                            { recoveryWrappedDataKey }
+//                                            { recoveryWrappedDataKey, keyGeneration, oldKey }
 //   POST   /api/password-resets/complete     choose a new password { token, <password settings>, and either
 //                                            recoveryProof and wrappedDataKey, or giveUpBackups: true }:
 //                                            { token, account }
 //   GET    /api/campaigns                    summaries of the account's stored campaigns
 //   GET    /api/campaigns/:id                the campaign's backup zip
 //   PUT    /api/campaigns/:id                store an encrypted backup zip (replaces what was stored); needs a
-//                                            confirmed email and a free slot
+//                                            confirmed email and a free slot (or a paid account). Optional
+//                                            ?keyGeneration=<n>: the data key the app encrypted it with
 //   DELETE /api/campaigns/:id                delete the stored copy
 //
 // <password settings> are { loginSecret, kdfSalt, kdfIterations }, and <new data
@@ -90,6 +93,7 @@ import {
   getRecoveryWrappedKey,
   KeyStateError,
   listCampaigns,
+  OldBackupsLockedError,
   loginSecretMatches,
   markEmailVerified,
   purgeDueBackups,
@@ -411,17 +415,21 @@ export function createApp({
     }));
   }
 
-  /** Tells the owner their backups will be deleted, in case it wasn't them who reset the password. */
-  async function sendDeletionNotice(username: string, email: string, deleteAt: Date) {
+  /**
+   * Tells the owner their backups will be deleted, in case it wasn't them who reset the password. A paid account
+   * can back up again at once, with a new key (see setNewDataKey in db.ts).
+   */
+  async function sendDeletionNotice(username: string, email: string, deleteAt: Date, paid: boolean) {
     if (!(await trySendEmail())) return;
     const date = deleteAt.toISOString().slice(0, 10);
+    const paidNote = paid ? ' As a paid account, you can back up online again right away, with a new recovery code.' : '';
     try {
       await mailer.send({
         to: email,
         subject: 'Your AC Notes online backups will be deleted',
         text:
           `Hi ${username},\n\nYour AC Notes password was reset without the recovery code, so your online backups ` +
-          `can’t be opened. They will be deleted on ${date}. Campaigns in your browser aren’t affected.\n\n` +
+          `can’t be opened. They will be deleted on ${date}. Campaigns in your browser aren’t affected.${paidNote}\n\n` +
           'To keep your backups, log in before then and enter your recovery code.\n\n' +
           'If this wasn’t you, someone may have access to your email. Secure it, then use "Forgot your password?" ' +
           'with your recovery code: that keeps your backups and logs out everyone else.',
@@ -523,7 +531,8 @@ export function createApp({
       return errorResponse(c, 403, 'Confirm your email first: open the link we emailed you (check your spam folder too).');
     }
     if (c.var.backupsDeleteAt) return errorResponse(c, 423, new BackupsLockedError(c.var.backupsDeleteAt).message);
-    // A slot is never taken back, so this needn't be checked again under the owner's lock.
+    // A slot is never taken back, so this needn't be checked again under the owner's lock. (A paid account needs
+    // none; if its paid time ends during the upload, the upload still goes through.)
     if (!c.var.storageGranted) {
       await grantFreeSlots(pool, limits.freeSlots); // in case one is free; usually none is
       if (!(await hasStorage(pool, c.var.ownerId))) return errorResponse(c, 403, WAITING_FOR_SLOT);
@@ -643,21 +652,22 @@ export function createApp({
   app.post('/api/accounts/me/recovery-key', async (c) => {
     const recoveryProof = readSecret(await readForm(c), 'recoveryProof');
     await purgeDueBackups(pool, imageStore, c.var.ownerId);
-    return c.json({ recoveryWrappedDataKey: await getRecoveryWrappedKey(pool, c.var.ownerId, recoveryProof) });
+    return c.json(await getRecoveryWrappedKey(pool, c.var.ownerId, recoveryProof));
   });
 
   app.post('/api/accounts/me/recover', async (c) => {
     const form = await readForm(c);
     const refused = await checkPassword(c, form, 'loginSecret');
     if (refused) return refused;
+    // The newest key wrapped again for the password, or an old key wrapped by the newest: which one the proof
+    // opens decides which is needed.
+    const keys = {
+      wrappedDataKey: form.wrappedDataKey === undefined ? undefined : readWrappedKey(form, 'wrappedDataKey'),
+      oldWrappedDataKey: form.oldWrappedDataKey === undefined ? undefined : readWrappedKey(form, 'oldWrappedDataKey'),
+    };
+    if (keys.wrappedDataKey === undefined && keys.oldWrappedDataKey === undefined) throw new BadRequest(UNREADABLE);
     await purgeDueBackups(pool, imageStore, c.var.ownerId);
-    await cancelBackupDeletion(
-      pool,
-      c.var.ownerId,
-      readSecret(form, 'recoveryProof'),
-      readWrappedKey(form, 'wrappedDataKey'),
-      c.var.token,
-    );
+    await cancelBackupDeletion(pool, c.var.ownerId, readSecret(form, 'recoveryProof'), keys, c.var.token);
     return c.body(null, 204);
   });
 
@@ -725,7 +735,7 @@ export function createApp({
     const ownerId = await resetLinkOwner(readString(form, 'token', 'link'));
     if (!ownerId) return errorResponse(c, 400, BAD_LINK);
     const recoveryProof = readSecret(form, 'recoveryProof');
-    return c.json({ recoveryWrappedDataKey: await getRecoveryWrappedKey(pool, ownerId, recoveryProof) });
+    return c.json(await getRecoveryWrappedKey(pool, ownerId, recoveryProof));
   });
 
   app.post('/api/password-resets/complete', async (c) => {
@@ -754,7 +764,9 @@ export function createApp({
 
     loginFailures.clear(account.username.toLowerCase());
     loginFailures.clear(account.email.toLowerCase());
-    if (result.backupsDeleteAt) await sendDeletionNotice(account.username, account.email, result.backupsDeleteAt);
+    if (result.backupsDeleteAt) {
+      await sendDeletionNotice(account.username, account.email, result.backupsDeleteAt, account.paid);
+    }
     return c.json({ token: sessionToken, account });
   });
 
@@ -791,14 +803,25 @@ export function createApp({
       }
       const id = c.req.param('id');
       if (backup.campaign.id !== id) return errorResponse(c, 400, 'This backup is of a different campaign. If this happened on accident, it’s kind of a big deal, please let the dev know.');
+      // Which data key the app used. An older app doesn't say, and always uses the newest.
+      const generation = c.req.query('keyGeneration');
+      if (generation !== undefined && !/^[1-9][0-9]{0,8}$/.test(generation)) return errorResponse(c, 400, UNREADABLE);
 
       try {
-        await saveCampaignBackup(pool, c.var.ownerId, backup, storedBytes(backup), limits, imageStore);
+        await saveCampaignBackup(
+          pool,
+          c.var.ownerId,
+          backup,
+          storedBytes(backup),
+          limits,
+          imageStore,
+          generation === undefined ? undefined : Number(generation),
+        );
       } catch (error) {
         if (error instanceof QuotaExceededError) return errorResponse(c, 413, error.message);
         if (error instanceof ServerFullError) return errorResponse(c, 507, error.message);
         if (error instanceof RecordsTakenError) return errorResponse(c, 409, error.message);
-        throw error; // a BackupsLockedError or KeyStateError is answered below
+        throw error; // a BackupsLockedError, OldBackupsLockedError, or KeyStateError is answered below
       }
       return c.json(await getCampaignSummary(pool, c.var.ownerId, id));
     },
@@ -817,6 +840,7 @@ export function createApp({
     if (error instanceof HTTPException) return error.getResponse();
     if (error instanceof BadRequest) return errorResponse(c, 400, error.message);
     if (error instanceof BackupsLockedError) return errorResponse(c, 423, error.message);
+    if (error instanceof OldBackupsLockedError) return errorResponse(c, 423, error.message);
     if (error instanceof KeyStateError) return errorResponse(c, 409, error.message);
     if (error instanceof WrongRecoveryCodeError) return errorResponse(c, 403, error.message);
     console.error(error);

@@ -46,8 +46,14 @@ export interface CloudSession {
   /** When locked backups will be deleted (ISO 8601). */
   backupsDeleteAt: string | null;
   /**
+   * When the backups made with an old key, which only its old recovery code
+   * opens, will be deleted (ISO 8601). A paid account backs up with a new key meanwhile.
+   */
+  oldBackupsDeleteAt: string | null;
+  /**
    * Whether the account has online storage. When the server's free spots are
    * all taken, a new account waits in line for one, and can't back up until then.
+   * A paid account has storage without one.
    */
   storageGranted: boolean;
 }
@@ -96,6 +102,10 @@ export function loadSession(): CloudSession | undefined {
         backupState: 'backupState' in session ? readBackupState(session.backupState) : 'ready',
         backupsDeleteAt:
           'backupsDeleteAt' in session && typeof session.backupsDeleteAt === 'string' ? session.backupsDeleteAt : null,
+        oldBackupsDeleteAt:
+          'oldBackupsDeleteAt' in session && typeof session.oldBackupsDeleteAt === 'string'
+            ? session.oldBackupsDeleteAt
+            : null,
         // Sessions kept before there were spots to wait for had storage.
         storageGranted: !('storageGranted' in session && session.storageGranted === false),
       };
