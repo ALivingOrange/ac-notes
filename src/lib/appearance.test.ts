@@ -163,10 +163,14 @@ describe('presets', () => {
 
 describe('hueName', () => {
   it('names every hue on the slider', () => {
-    expect(hueName(0)).toBe('Rose');
+    expect(hueName(0)).toBe('Rose 0');
+    expect(hueName(15)).toBe('Rose');
+    expect(hueName(60)).toBe('Orange 2');
+    expect(hueName(195)).toBe('Teal 3');
+    expect(hueName(210)).toBe('Teal 4');
     expect(hueName(50)).toBe('Orange');
     expect(hueName(DEFAULT_APPEARANCE.accentHue)).toBe('Blue');
-    expect(hueName(300)).toBe('Purple');
-    expect(hueName(360)).toBe('Rose');
+    expect(hueName(300)).toBe('Purple 2');
+    expect(hueName(360)).toBe('Rose 0');
   });
 });

@@ -239,8 +239,26 @@ const HUE_NAMES: { from: number; name: string }[] = [
   { from: 345, name: 'Rose' },
 ];
 
+/** For the bit: a color's later slider notches are named "<color> 2", "<color> 3"… Rose's sits where the slider wraps. */
+const SECOND_NOTCH_NAMES: Record<number, string> = {
+  0: 'Rose 0',
+  360: 'Rose 0',
+  60: 'Orange 2',
+  90: 'Yellow 2',
+  120: 'Lime 2',
+  150: 'Green 2',
+  180: 'Teal 2',
+  195: 'Teal 3',
+  210: 'Teal 4',
+  240: 'Sky 2',
+  270: 'Blue 2',
+  300: 'Purple 2',
+};
+
 /** A plain name for a hue (0–360), shown beside the color sliders in place of the number. */
 export function hueName(hue: number): string {
+  const second = SECOND_NOTCH_NAMES[hue];
+  if (second) return second;
   let name = 'Rose';
   for (const entry of HUE_NAMES) if (hue >= entry.from) name = entry.name;
   return name;
