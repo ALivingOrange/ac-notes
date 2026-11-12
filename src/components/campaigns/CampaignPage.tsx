@@ -194,7 +194,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
         danger: true,
       });
       if (!confirmed) return undefined;
-      autosave.cancel();
+      await autosave.cancel();
       await deleteCampaign(campaign.id);
       openCampaign(await getCampaignToOpen(undefined));
       return undefined;

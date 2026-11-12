@@ -105,8 +105,8 @@ changes under a mouse that hasn't moved.
 - [x] The old name "DM Notes" is still used in the `CLAUDE.md` title and in the drag type
   `application/x-dm-notes-paths` (`VaultImportDialog.tsx`).
   (Done: `application/x-ac-notes-paths`, and `VaultMapTree`'s `application/x-ac-notes-map`.)
-- [ ] `CampaignPage`'s `handleDelete` calls `autosave.cancel()` without `await`. `NoteEditor` and `MapPage` await it.
-  This is harmless today (a late rename fails on a deleted campaign that is no longer shown), but it reads like a bug.
+- [x] `CampaignPage`'s `handleDelete` calls `autosave.cancel()` without `await`. `NoteEditor` and `MapPage` await it.
+  This is harmless today (a late rename fails on a deleted campaign that is no longer shown), but it reads like a bug. (Done: it awaits it now.)
 - [x] Seven confirmations use `window.confirm`. They can't be styled and they block the page. An in-app `<dialog>`
   like `ReplacePinsDialog` would match the rest of the app. (Done: `ConfirmDialog` and `useConfirm`; see
   "Confirmations" in `docs/architecture.md`.)
