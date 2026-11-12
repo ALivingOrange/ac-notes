@@ -73,10 +73,11 @@ changes under a mouse that hasn't moved.
   `mapNavigation.ts` and `CampaignPage.tsx` have double blank lines, and `MapViewer.tsx`'s imports are out of
   order. Prettier, plus ESLint with `react-hooks`, would catch these and check the hook dependency lists that are
   now justified by hand in comments (`NotePage.tsx`'s `useLayoutEffect`). These are new dev dependencies, so ask first.
-- [ ] Nothing in `src/components/` has tests. A few React Testing Library tests of the autosaving editors
+- [x] Nothing in `src/components/` has tests. A few React Testing Library tests of the autosaving editors
   (note, pin label, map title, campaign name) would cover invariant 6 from start to finish. This is also a new dependency.
+  (Done: `NoteEditor`, `PinEditor`, `MapPage`, and `CampaignPage` tests in jsdom; see `docs/development.md`.)
 - [ ] Small `src/lib/` files with no tests: `format.ts` (`plural`, `brokenLinksWarning`, `formatDate`),
-  `compare.ts`, `preferences.ts`, `mapTransition.ts`, `isTyping.ts`. They are pure or nearly
+  `preferences.ts`, `mapTransition.ts`, `isTyping.ts`. They are pure or nearly
   pure, so they're quick to test.
 
 ### Duplicated numbers
@@ -133,11 +134,16 @@ changes under a mouse that hasn't moved.
   unique if two panels ever render at once.
 
 ### Performance (fine at the sample campaign's size)
-- [ ] Every autosave re-runs `listNotes` (a live query) and rebuilds the whole `NoteLookup` in `useNoteLookup`
+- [x] Every autosave re-runs `listNotes` (a live query) and rebuilds the whole `NoteLookup` in `useNoteLookup`
   (name index, options, maps by id), which re-renders the sidebar and the palette. Measure this with a large
-  Obsidian import.
-- [ ] `NoteEditor` converts the body with `toStorage` (`storedBody`) on every keystroke, even in Write mode,
-  where nothing uses the result.
+  Obsidian import. (Done: measured with `scripts/generate-large-vault.ts`, 3000 notes and 200 maps, in a production
+  build in headless Chromium. Save to repainted page took 135 ms (median), with a 56 ms main-thread task; rebuilding
+  the lookup took only ~2.5 ms and the re-render ~4 ms. The time was `listNotes`' sort: `localeCompare` with options
+  makes a new collator per call, ~50 ms for 3000 titles. `compareNames` now uses one `Intl.Collator` (2 ms, same
+  order), so a save takes 92 ms with no long task: ~25 ms writing the note and ~45 ms reading the notes back.)
+- [x] `NoteEditor` converts the body with `toStorage` (`storedBody`) on every keystroke, even in Write mode,
+  where nothing uses the result. (Measured, left as is: in a 13 KB session log of that campaign a keystroke's
+  handlers take 1.3 ms (median, at most 5 ms), well inside a frame.)
 
 ## Maps (beyond the bubble)
 

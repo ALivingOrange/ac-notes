@@ -14,6 +14,12 @@ npm run build      # type-check, then build the offline-ready PWA into dist/
 npm run preview    # serve the production build locally
 ```
 
+Most tests run in Node. Component tests (`src/components/**/*.test.tsx`) render with React Testing Library in jsdom:
+each such file starts with `// @vitest-environment jsdom`, so the other tests keep the Node environment. They use the
+same fake-indexeddb database, emptied before every test, and real timers, so an autosave test types, then waits for
+the 500 ms debounce with `waitFor`. `src/test/renderApp.tsx` renders the whole app at a URL (`renderApp`) or one
+component (`renderWithUser`), and fills in the browser features jsdom lacks.
+
 To check that the app works offline, run `npm run build` and `npm run preview`, open it once, then stop the server
 and reload.
 
@@ -34,6 +40,16 @@ That writes a campaign backup .zip; import it in the app with **Import from .zip
 field names, and anything else becomes a blank note. `[[wikilinks]]` and `[text](Note.md)` links become real links,
 and fields like `location:` or `**Leader:** [[Someone]]` fill the template's fields. Images in a Maps folder, or
 linked from a location note, become maps. The script runs the TypeScript directly, so it needs Node 22.18 or newer.
+
+## A large campaign, for performance checks
+
+`scripts/generate-large-vault.ts` writes a made-up vault (3000 notes with links, fields, and aliases, and 200 small
+map images by default; the same every time), which the importer turns into a backup .zip:
+
+```sh
+node scripts/generate-large-vault.ts /tmp/large-vault [--notes 3000] [--maps 200]
+npm run import-obsidian -- /tmp/large-vault --name Large --out /tmp/large.zip
+```
 
 ## The online backup server
 

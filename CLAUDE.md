@@ -7,7 +7,8 @@ Core values: **fast retrieval at the table**, **deterministic (predictable) auto
 - Vite + React + TypeScript (strict mode)
 - Dexie.js over IndexedDB for all persistence; images stored as Blobs
 - PWA via vite-plugin-pwa (works fully offline after first load)
-- Vitest for unit tests
+- Vitest for unit tests; component tests (`src/components/**/*.test.tsx`) use React Testing Library + jsdom
+  (`// @vitest-environment jsdom` per file, helpers in `src/test/renderApp.tsx`)
 - Optional online backup server in `server/` (see "Server" below): Node + Hono + Postgres. Access is by account
   (username, email, password).
 - Network calls only on explicit Back up/Restore (the Online backup section of `#/campaign`); the app works fully
