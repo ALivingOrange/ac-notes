@@ -1,6 +1,6 @@
 # AC Notes
 
-Approachable Campaign Notes, or AC Notes, is a notes app for game masters running tabletop RPG campaigns. It is
+Accessible Campaign Notes, or AC Notes, is a notes app for game masters running tabletop RPG campaigns. It is
 built for finding things fast at the table: notes link to each other by name, maps zoom into other maps, and the
 app files things for you in predictable ways instead of making you sort them. Everything stays in your browser and
 works offline.
