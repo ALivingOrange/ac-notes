@@ -18,7 +18,7 @@ export interface Appearance {
   tintHue: number;
   /** An exact color (#rrggbb) from the color picker; when set it is used in place of the one made from tintHue. */
   tintColor: string | null;
-  /** 0–50 (percent): how much of the tint is mixed in; 0 = the plain backgrounds. */
+  /** 0–100 (percent): how much of the tint is mixed in; 0 = the plain backgrounds. */
   tintStrength: number;
   font: FontChoice;
   /** Percent of the browser's text size. */
@@ -50,7 +50,7 @@ export const APPEARANCE_RANGES: Record<NumberKey, NumberRange> = {
 export const APPEARANCE_LIMITS: Record<NumberKey, NumberRange> = {
   accentHue: { min: 0, max: 360, step: 1 },
   tintHue: { min: 0, max: 360, step: 1 },
-  tintStrength: { min: 0, max: 50, step: 1 },
+  tintStrength: { min: 0, max: 100, step: 1 },
   textSize: { min: 50, max: 200, step: 1 },
   lineSpacing: { min: 1, max: 3, step: 0.01 },
   radius: { min: 0, max: 40, step: 1 },
