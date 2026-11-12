@@ -27,7 +27,7 @@ interface VaultImportDialogProps {
 }
 
 /** The drag data: a JSON list of file paths. A type of our own, so other drags (like files) are ignored. */
-const DRAG_TYPE = 'application/x-dm-notes-paths';
+const DRAG_TYPE = 'application/x-ac-notes-paths';
 
 /** Notes in one column that share a folder, e.g. "NPCs/Allies" ("" for the vault's top level). */
 interface FolderGroup {

@@ -136,7 +136,7 @@ export interface Limits extends StorageLimits {
 
 export const DEFAULT_LIMITS: Limits = {
   ownerQuotaBytes: 40 * MB,
-  // Under the 0.5 GB that Neon's free plan allows, leaving room for indexes.
+  // Under the 1 GB on Neon's free plan (check the Neon dashboard), leaving room for indexes.
   totalQuotaBytes: 400 * MB,
   // Records always go to Postgres, even when images go to R2 (whose cap is far larger).
   ownerRecordsQuotaBytes: 10 * MB,

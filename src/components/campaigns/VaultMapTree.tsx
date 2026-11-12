@@ -10,7 +10,7 @@ interface VaultMapTreeProps {
 }
 
 /** The drag data: one image path. A type of our own, so other drags (like files) are ignored. */
-const DRAG_TYPE = 'application/x-dm-notes-map';
+const DRAG_TYPE = 'application/x-ac-notes-map';
 
 /** Children in the order their pins go around the parent: by title, then path. */
 function byTitle(a: ImportedMapReport, b: ImportedMapReport): number {

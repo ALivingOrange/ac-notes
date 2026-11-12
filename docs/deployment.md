@@ -54,7 +54,7 @@ All of these services have free plans; choose the free one at every step (for Re
 
 ## Keeping images in R2 (optional)
 
-Neon's free plan holds 0.5 GB, and map images take up most of a backup. With an R2 bucket (free up to 10 GB), the
+Neon's free plan holds 1 GB (check the Neon dashboard), and map images take up most of a backup. With an R2 bucket (free up to 10 GB), the
 images go there and Postgres keeps only the records; the server-wide cap rises from 400 MB to 8000 MB, and with it the
 number of free slots, from 10 accounts to 200 (40 MB each). Records stay capped at 400 MB in Postgres for everyone
 together (`RECORDS_QUOTA_MB`) and 10 MB per account (`OWNER_RECORDS_QUOTA_MB`).
@@ -73,6 +73,24 @@ no backup uses (left by an upload that was cut off), if they are more than an ho
 Render's free server sleeps after about 15 minutes without requests, so the first request after that takes up to a
 minute; the app says so while it waits. Vercel's preview deployments have other URLs, so the server refuses them
 unless they're added to `CLIENT_ORIGIN`.
+
+## Moving the app to Cloudflare Pages
+
+Vercel's free Hobby plan is for non-commercial use only, which matters once there is a paid tier. Cloudflare Pages is
+free and allows commercial use. The app needs nothing Vercel-specific: routes are hash routes (no rewrites), the
+Content Security Policy is a `<meta>` tag in the built `index.html` (no header file), and the build id reads
+`CF_PAGES_COMMIT_SHA` as well as `VERCEL_GIT_COMMIT_SHA`.
+
+1. In the Cloudflare dashboard, open **Workers & Pages → Create → Pages → Connect to Git** and pick the repository.
+2. Framework preset **None** (or Vite), build command `npm run build`, output directory `dist`, root directory `/`.
+3. Under **Environment variables**, add `NODE_VERSION` = `22` (as in CI), `VITE_SYNC_URL` (the Render URL), and
+   `VITE_BUG_REPORT_EMAIL` if bug reports should be emailed. Deploy, and note the URL (e.g. `https://ac-notes.pages.dev`).
+4. In Render, change `CLIENT_ORIGIN` to the new URL (no trailing slash), or list both, comma-separated, while switching;
+   otherwise the browser blocks the server's answers. Set `APP_URL` to the new URL so the links in emails go there
+   (without it, they go to the first `CLIENT_ORIGIN`). Links in emails sent before still point at the old URL.
+5. Run the smoke test above against the new URL. Data in IndexedDB belongs to an origin, so people moving over start
+   empty: they restore from their online backup, or export from the old URL and import at the new one.
+6. Then delete the Vercel project, and update the URL in `README.md`.
 
 ## How full is the server?
 

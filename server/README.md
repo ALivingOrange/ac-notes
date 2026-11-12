@@ -40,7 +40,7 @@ and change that account's backups, and nobody else's.
 - Every campaign, note, map, pin, and image row has an `owner_id`, and every query filters on it. Another account's
   campaign is simply "not found".
 - Anyone can sign up, so the server limits how much they can store, counted unzipped: 40 MB per account, 400 MB for the whole
-  server (under Neon's free 0.5 GB; 8000 MB with images in R2). Records (everything but images) always go to Postgres, so
+  server (under the 1 GB on Neon's free plan (check the Neon dashboard); 8000 MB with images in R2). Records (everything but images) always go to Postgres, so
   they are also capped at 10 MB per account and 400 MB kept in Postgres in all. It also allows 60 new accounts per hour for
   everyone together, and 90 emails per day (counted in `emails_sent`, so a restart doesn't reset it). See `.env.example`
   to change them.
