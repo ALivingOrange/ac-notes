@@ -155,6 +155,13 @@
 .appearance-control input[type='range'] {
   flex: 1;
   min-width: 0;
+  accent-color: var(--accent);
+}
+
+/* A row without a color circle leaves its space empty, so the sliders and values line up. */
+.appearance-control > .appearance-value:last-child,
+.appearance-control > .appearance-value-input:last-child {
+  margin-right: 1.9rem;
 }
 
 .appearance-value {
@@ -163,12 +170,53 @@
   color: var(--text-muted);
 }
 
+button.appearance-value {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: text;
+}
+
+button.appearance-value:hover,
+button.appearance-value:focus-visible {
+  text-decoration: underline dotted;
+}
+
+.appearance-value-input {
+  width: 4.5rem;
+  padding: 0.15rem 0.3rem;
+  font-size: 0.85rem;
+}
+
 .appearance-swatch {
-  width: 1.1rem;
-  height: 1.1rem;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  width: 1.4rem;
+  height: 1.4rem;
   flex: none;
   border-radius: 50%;
   border: 1px solid var(--border);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+/* Hide the browser's own swatch so the background shows. */
+.appearance-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.appearance-swatch::-webkit-color-swatch {
+  border: none;
+  opacity: 0;
+}
+
+.appearance-swatch::-moz-color-swatch {
+  border: none;
+  opacity: 0;
 }
 
 .appearance-grid .form-error {

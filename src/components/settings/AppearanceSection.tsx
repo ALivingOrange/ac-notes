@@ -1,16 +1,21 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  ACCENT_SHADE,
+  APPEARANCE_LIMITS,
   APPEARANCE_RANGES,
   FONT_CHOICES,
   hueName,
+  limitNumber,
   matchingPresetId,
   parseStylePreset,
   STYLE_PRESETS,
   stylePresetJson,
+  TINT_SHADE,
   type Appearance,
   type ColorMode,
   type FontChoice,
 } from '../../lib/appearance';
+import { hexToOklch, oklchToHex } from '../../lib/color';
 import { downloadFile } from '../../lib/download';
 
 interface AppearanceSectionProps {
@@ -31,15 +36,23 @@ interface SliderRowProps {
   label: string;
   id: string;
   value: number;
+  /** The slider's notches. */
   range: { min: number; max: number; step: number };
-  /** The value as shown beside the slider, e.g. "110%". */
+  /** The value as read out by screen readers, e.g. "110%". */
   shown: string;
-  /** The name of a style property whose color is shown as a swatch after the slider. */
-  swatch?: string;
+  /** What goes after the slider: the value, and for colors the swatch. */
+  after: ReactNode;
   onChange: (value: number) => void;
 }
 
-function SliderRow({ label, id, value, range, shown, swatch, onChange }: SliderRowProps) {
+/** One notch per slider step, from min to max. */
+function notchValues({ min, max, step }: { min: number; max: number; step: number }): number[] {
+  const count = Math.round((max - min) / step);
+  return Array.from({ length: count + 1 }, (_, index) => Math.round((min + index * step) * 100) / 100);
+}
+
+function SliderRow({ label, id, value, range, shown, after, onChange }: SliderRowProps) {
+  const notchesId = `${id}-notches`;
   return (
     <>
       <label htmlFor={id}>{label}</label>
@@ -50,15 +63,93 @@ function SliderRow({ label, id, value, range, shown, swatch, onChange }: SliderR
           min={range.min}
           max={range.max}
           step={range.step}
+          list={notchesId}
           value={value}
           aria-valuetext={shown}
           onChange={(event) => onChange(Number(event.target.value))}
         />
-        <span className="appearance-value">{shown}</span>
-        {swatch && <span className="appearance-swatch" style={{ background: `var(${swatch})` }} aria-hidden="true" />}
+        <datalist id={notchesId}>
+          {notchValues(range).map((notch) => (
+            <option key={notch} value={notch} />
+          ))}
+        </datalist>
+        {after}
       </div>
     </>
   );
+}
+
+interface EditableNumberProps {
+  label: string;
+  value: number;
+  /** The value as shown, e.g. "110%". */
+  shown: string;
+  limits: { min: number; max: number; step: number };
+  onCommit: (value: number) => void;
+}
+
+/** A value that turns into a number field when clicked, so any value within the limits can be typed. */
+function EditableNumber({ label, value, shown, limits, onCommit }: EditableNumberProps) {
+  const [draft, setDraft] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  const editing = draft !== undefined;
+
+  useEffect(() => {
+    if (editing) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [editing]);
+
+  function commit() {
+    const typed = Number(draft);
+    setDraft(undefined);
+    if (draft === undefined || draft.trim() === '' || !Number.isFinite(typed)) return;
+    onCommit(typed);
+  }
+
+  if (draft === undefined) {
+    return (
+      <button
+        type="button"
+        className="appearance-value"
+        title="Click to type a value"
+        aria-label={`${label}: ${shown}. Click to type a value`}
+        onClick={() => setDraft(String(value))}
+      >
+        {shown}
+      </button>
+    );
+  }
+  return (
+    <input
+      ref={input}
+      type="number"
+      className="appearance-value-input"
+      aria-label={label}
+      min={limits.min}
+      max={limits.max}
+      step={limits.step}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          commit();
+        } else if (event.key === 'Escape') {
+          event.stopPropagation();
+          setDraft(undefined);
+        }
+      }}
+    />
+  );
+}
+
+type NumberKey = 'tintStrength' | 'textSize' | 'lineSpacing' | 'radius';
+
+function shownTintStrength(strength: number): string {
+  return strength === 0 ? 'Off' : `${strength}%`;
 }
 
 /** The look of the app: colors, font, and sizes, with presets that can be exported and imported. */
@@ -81,10 +172,21 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
     downloadFile(new Blob([stylePresetJson(appearance)], { type: 'application/json' }), 'ac-notes-style.json');
   }
 
+  function numberValue(key: NumberKey, label: string, shown: string) {
+    return (
+      <EditableNumber
+        label={label}
+        value={appearance[key]}
+        shown={shown}
+        limits={APPEARANCE_LIMITS[key]}
+        onCommit={(typed) => onChange({ ...appearance, [key]: limitNumber(key, typed) })}
+      />
+    );
+  }
+
   return (
     <section className="settings-section" aria-labelledby="appearance-heading">
       <h2 id="appearance-heading">Appearance</h2>
-      <p className="muted">Changes apply as you make them, in this browser only.</p>
       <div className="appearance-grid">
         <label htmlFor="appearance-preset">Preset</label>
         <div className="appearance-control">
@@ -151,25 +253,66 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           id="appearance-accent-hue"
           value={appearance.accentHue}
           range={APPEARANCE_RANGES.accentHue}
-          shown={hueName(appearance.accentHue)}
-          swatch="--accent"
-          onChange={(accentHue) => onChange({ ...appearance, accentHue })}
+          shown={appearance.accentColor ? 'Custom' : hueName(appearance.accentHue)}
+          after={
+            <>
+              <span className="appearance-value">
+                {appearance.accentColor ? 'Custom' : hueName(appearance.accentHue)}
+              </span>
+              <input
+                type="color"
+                className="appearance-swatch"
+                aria-label="Pick any accent color"
+                title="Pick any color"
+                style={{ background: 'var(--accent)' }}
+                value={appearance.accentColor ?? oklchToHex({ ...ACCENT_SHADE, h: appearance.accentHue })}
+                onChange={(event) =>
+                  onChange({
+                    ...appearance,
+                    accentColor: event.target.value,
+                    accentHue: Math.round(hexToOklch(event.target.value).h) % 360,
+                  })
+                }
+              />
+            </>
+          }
+          onChange={(accentHue) => onChange({ ...appearance, accentHue, accentColor: null })}
         />
         <SliderRow
           label="Background tint"
           id="appearance-tint-hue"
           value={appearance.tintHue}
           range={APPEARANCE_RANGES.tintHue}
-          shown={hueName(appearance.tintHue)}
-          swatch="--tint"
-          onChange={(tintHue) => onChange({ ...appearance, tintHue })}
+          shown={appearance.tintColor ? 'Custom' : hueName(appearance.tintHue)}
+          after={
+            <>
+              <span className="appearance-value">{appearance.tintColor ? 'Custom' : hueName(appearance.tintHue)}</span>
+              <input
+                type="color"
+                className="appearance-swatch"
+                aria-label="Pick any tint color"
+                title="Pick any color"
+                style={{ background: 'var(--tint)' }}
+                value={appearance.tintColor ?? oklchToHex({ ...TINT_SHADE, h: appearance.tintHue })}
+                onChange={(event) =>
+                  onChange({
+                    ...appearance,
+                    tintColor: event.target.value,
+                    tintHue: Math.round(hexToOklch(event.target.value).h) % 360,
+                  })
+                }
+              />
+            </>
+          }
+          onChange={(tintHue) => onChange({ ...appearance, tintHue, tintColor: null })}
         />
         <SliderRow
           label="Tint strength"
           id="appearance-tint-strength"
           value={appearance.tintStrength}
           range={APPEARANCE_RANGES.tintStrength}
-          shown={appearance.tintStrength === 0 ? 'Off' : `${appearance.tintStrength}%`}
+          shown={shownTintStrength(appearance.tintStrength)}
+          after={numberValue('tintStrength', 'Tint strength', shownTintStrength(appearance.tintStrength))}
           onChange={(tintStrength) => onChange({ ...appearance, tintStrength })}
         />
 
@@ -192,6 +335,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           value={appearance.textSize}
           range={APPEARANCE_RANGES.textSize}
           shown={`${appearance.textSize}%`}
+          after={numberValue('textSize', 'Text size', `${appearance.textSize}%`)}
           onChange={(textSize) => onChange({ ...appearance, textSize })}
         />
         <SliderRow
@@ -200,6 +344,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           value={appearance.lineSpacing}
           range={APPEARANCE_RANGES.lineSpacing}
           shown={String(appearance.lineSpacing)}
+          after={numberValue('lineSpacing', 'Line spacing', String(appearance.lineSpacing))}
           onChange={(lineSpacing) => onChange({ ...appearance, lineSpacing })}
         />
         <SliderRow
@@ -208,6 +353,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           value={appearance.radius}
           range={APPEARANCE_RANGES.radius}
           shown={`${appearance.radius}px`}
+          after={numberValue('radius', 'Corner roundness', `${appearance.radius}px`)}
           onChange={(radius) => onChange({ ...appearance, radius })}
         />
       </div>

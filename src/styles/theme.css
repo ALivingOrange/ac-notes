@@ -100,6 +100,17 @@
   --tutorial-red: #ff4a3d;
 }
 
+/* An exact color picked in Settings replaces the one made from the hue. */
+:root[data-accent='custom'] {
+  --accent: var(--accent-color);
+  --accent-text: var(--accent-contrast);
+  --accent-soft: color-mix(in oklab, var(--accent-color) 18%, var(--bg));
+}
+
+:root[data-tint='custom'] {
+  --tint: var(--tint-color);
+}
+
 * {
   box-sizing: border-box;
 }

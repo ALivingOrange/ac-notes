@@ -162,15 +162,21 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Maps: `scrollNavigation` (on by default) turns scrolling past the zoom limits into zooming out / into a pin
   (see Map navigation). Off, scrolling only zooms. `scrollMode`: `zoom` (default, mouse wheel: scrolling zooms) or
   `pan` (trackpad: scrolling pans on both axes, pinch zooms). Ctrl+wheel (also how a pinch arrives) always zooms.
-- Appearance (`src/lib/appearance.ts`, `AppearanceSection`): a style is only numbers and named choices, never CSS
-  text: color mode (match device / light / dark), accent hue, background tint hue and strength (0 = the plain
-  backgrounds, exactly), font (fixed system font stacks, no web fonts), text size, line spacing, corner roundness.
-  Sliders and dropdowns only; ranges and steps are `APPEARANCE_RANGES`, used by the sliders and by `readAppearance`,
-  which clamps and gives defaults. `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets
-  seven custom properties and `data-theme` on the root element; `theme.css` builds its colors from them (`oklch` from
-  the hue, `color-mix` for the tint) and holds the default values for the moment before the app starts. A test keeps
-  those equal to `DEFAULT_APPEARANCE`, and the two dark blocks (dark device, dark forced) identical. Pin colors don't
-  follow the accent: pins sit on the image.
+- Appearance (`src/lib/appearance.ts`, `AppearanceSection`): a style is only numbers, named choices, and `#rrggbb`
+  colors, never CSS text: color mode (match device / light / dark), accent hue, background tint hue and strength
+  (0 = the plain backgrounds, exactly), font (fixed system font stacks, no web fonts), text size, line spacing, corner
+  roundness. Sliders move in steps, shown as notches (a `<datalist>`; `APPEARANCE_RANGES`). Two ways past them: clicking
+  a number value turns it into a field to type in (`EditableNumber`; Enter or leaving it applies, Esc cancels), and
+  clicking a color circle opens the browser's color picker for an exact color (`accentColor` / `tintColor`, used as
+  it is in light and dark; moving the hue slider clears it). `APPEARANCE_LIMITS` are the wider bounds a typed, stored,
+  or imported number is held to (`limitNumber`), so none can make the page unusable. Color math (hex ↔ OKLCH, which
+  text color reads on a color) is `src/lib/color.ts`.
+- `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets seven custom properties and
+  `data-theme` on the root element, plus `--accent-color`, `--accent-contrast`, `--tint-color` and `data-accent` /
+  `data-tint` while a custom color is set. `theme.css` builds its colors from them (`oklch` from the hue, `color-mix`
+  for the tint) and holds the default values for the moment before the app starts. A test keeps those equal to
+  `DEFAULT_APPEARANCE`, and the two dark blocks (dark device, dark forced) identical. Pin colors don't follow the
+  accent: pins sit on the image.
 - Presets: `STYLE_PRESETS` (Default, Parchment, Midnight, Typewriter); the dropdown shows "Custom" when none matches.
   Export saves `{ format: 'ac-notes-style', version: 1, style }` as a JSON file; Import reads one through
   `parseStylePreset` → `readAppearance` and applies it. No list of the user's own presets is kept.
@@ -434,8 +440,9 @@ already stored is covered too.
 - Web-link pins open only if `isWebUrl` (`src/lib/webUrl.ts`, http/https). Others stay stored and render as broken.
 - Note bodies go through markdown-it with raw HTML off; it refuses `javascript:`-style links. Markdown images show
   only `image:<uuid>` sources from the note's own campaign; any other source is never fetched (see Note images).
-- Style files (Settings → Appearance → Import) can carry only numbers and named choices: `readAppearance` clamps each
-  number and takes only known font and color-mode names, so nothing from the file reaches the page as CSS.
+- Style files (Settings → Appearance → Import) can carry only numbers, named choices, and colors: `readAppearance`
+  holds each number to its limits, takes only known font and color-mode names, and takes a color only as six hex
+  digits, so nothing from the file reaches the page as CSS.
 - Builds carry a Content Security Policy (`vite.config.ts`): scripts only from the app's own files. It is a backstop for
   the app's page and doesn't reach blob: pages the browser opens itself, so it never replaces `createImageUrl`.
 

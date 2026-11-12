@@ -3,6 +3,8 @@
 // someone else can't put anything into the page. applyAppearance turns it
 // into custom properties on the root element; theme.css uses them.
 
+import { readableTextOn } from './color';
+
 export type ColorMode = 'system' | 'light' | 'dark';
 export type FontChoice = 'system' | 'humanist' | 'serif' | 'oldStyle' | 'mono' | 'handwritten';
 
@@ -10,9 +12,13 @@ export interface Appearance {
   colorMode: ColorMode;
   /** 0–360: the hue of buttons, links, and highlights. */
   accentHue: number;
+  /** An exact color (#rrggbb) from the color picker; when set it is used in place of the one made from accentHue. */
+  accentColor: string | null;
   /** 0–360: the hue mixed into backgrounds. */
   tintHue: number;
-  /** 0–30 (percent): how much of the tint is mixed in; 0 = the plain backgrounds. */
+  /** An exact color (#rrggbb) from the color picker; when set it is used in place of the one made from tintHue. */
+  tintColor: string | null;
+  /** 0–50 (percent): how much of the tint is mixed in; 0 = the plain backgrounds. */
   tintStrength: number;
   font: FontChoice;
   /** Percent of the browser's text size. */
@@ -24,14 +30,35 @@ export interface Appearance {
 
 type NumberKey = 'accentHue' | 'tintHue' | 'tintStrength' | 'textSize' | 'lineSpacing' | 'radius';
 
-export const APPEARANCE_RANGES: Record<NumberKey, { min: number; max: number; step: number }> = {
-  accentHue: { min: 0, max: 360, step: 1 },
-  tintHue: { min: 0, max: 360, step: 1 },
-  tintStrength: { min: 0, max: 30, step: 1 },
+type NumberRange = { min: number; max: number; step: number };
+
+/** What each slider offers: its notches. */
+export const APPEARANCE_RANGES: Record<NumberKey, NumberRange> = {
+  accentHue: { min: 0, max: 360, step: 15 },
+  tintHue: { min: 0, max: 360, step: 15 },
+  tintStrength: { min: 0, max: 30, step: 2 },
   textSize: { min: 85, max: 130, step: 5 },
-  lineSpacing: { min: 1.3, max: 1.9, step: 0.05 },
+  lineSpacing: { min: 1.3, max: 1.9, step: 0.1 },
   radius: { min: 0, max: 14, step: 1 },
 };
+
+/**
+ * What a typed or stored value may be, wider than the sliders. Limits exist so
+ * that a typed or imported value can't make the page unusable (tiny text,
+ * huge corners).
+ */
+export const APPEARANCE_LIMITS: Record<NumberKey, NumberRange> = {
+  accentHue: { min: 0, max: 360, step: 1 },
+  tintHue: { min: 0, max: 360, step: 1 },
+  tintStrength: { min: 0, max: 50, step: 1 },
+  textSize: { min: 50, max: 200, step: 1 },
+  lineSpacing: { min: 1, max: 3, step: 0.01 },
+  radius: { min: 0, max: 40, step: 1 },
+};
+
+/** Lightness and chroma of the hue colors in light mode. Must match theme.css; used to give the color picker a starting color. */
+export const ACCENT_SHADE = { l: 0.564, c: 0.183 };
+export const TINT_SHADE = { l: 0.62, c: 0.13 };
 
 const DEFAULT_STACK = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
@@ -67,7 +94,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   colorMode: 'system',
   // The hue of the original light accent (#2f6fdf), so the default look is unchanged.
   accentHue: 261,
+  accentColor: null,
   tintHue: 85,
+  tintColor: null,
   tintStrength: 0,
   font: 'system',
   textSize: 100,
@@ -75,13 +104,23 @@ export const DEFAULT_APPEARANCE: Appearance = {
   radius: 6,
 };
 
-function readNumber(value: unknown, key: NumberKey): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_APPEARANCE[key];
-  const { min, max, step } = APPEARANCE_RANGES[key];
+/** A number held to the limits: clamped, then rounded to the limit's step. */
+export function limitNumber(key: NumberKey, value: number): number {
+  const { min, max, step } = APPEARANCE_LIMITS[key];
   const clamped = Math.min(max, Math.max(min, value));
   // Round to the step from the minimum, then to 2 decimals to drop float noise.
   const stepped = min + Math.round((clamped - min) / step) * step;
   return Math.round(Math.min(max, stepped) * 100) / 100;
+}
+
+function readNumber(value: unknown, key: NumberKey): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_APPEARANCE[key];
+  return limitNumber(key, value);
+}
+
+/** A color is six hex digits or nothing, never CSS text. */
+function readColor(value: unknown): string | null {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
 }
 
 /** A stored or imported style; anything missing, of the wrong type, or not a known choice gets its default. */
@@ -92,7 +131,9 @@ export function readAppearance(value: unknown): Appearance {
   return {
     colorMode,
     accentHue: readNumber(stored.accentHue, 'accentHue'),
+    accentColor: readColor(stored.accentColor),
     tintHue: readNumber(stored.tintHue, 'tintHue'),
+    tintColor: readColor(stored.tintColor),
     tintStrength: readNumber(stored.tintStrength, 'tintStrength'),
     font,
     textSize: readNumber(stored.textSize, 'textSize'),
@@ -101,10 +142,13 @@ export function readAppearance(value: unknown): Appearance {
   };
 }
 
-/** The custom properties theme.css reads. Every value is built from numbers and the fixed font stacks. */
+/** Properties that are only set while a custom color is chosen. */
+const CUSTOM_COLOR_PROPERTIES = ['--accent-color', '--accent-contrast', '--tint-color'];
+
+/** The custom properties theme.css reads. Every value is built from numbers, hex colors, and the fixed font stacks. */
 export function appearanceProperties(appearance: Appearance): Record<string, string> {
   const stack = FONT_CHOICES.find((choice) => choice.id === appearance.font)?.stack ?? DEFAULT_STACK;
-  return {
+  const properties: Record<string, string> = {
     '--accent-hue': String(appearance.accentHue),
     '--tint-hue': String(appearance.tintHue),
     '--tint-strength': `${appearance.tintStrength}%`,
@@ -113,15 +157,36 @@ export function appearanceProperties(appearance: Appearance): Record<string, str
     '--line-height': String(appearance.lineSpacing),
     '--radius': `${appearance.radius}px`,
   };
+  if (appearance.accentColor) {
+    properties['--accent-color'] = appearance.accentColor;
+    properties['--accent-contrast'] = readableTextOn(appearance.accentColor);
+  }
+  if (appearance.tintColor) properties['--tint-color'] = appearance.tintColor;
+  return properties;
 }
 
-/** Sets the style on the page: the custom properties, and data-theme when light or dark is forced. */
+/** The attributes on the root element: data-theme when light or dark is forced, and which colors are custom. */
+export function appearanceAttributes(
+  appearance: Appearance,
+): Record<'data-theme' | 'data-accent' | 'data-tint', string | undefined> {
+  return {
+    'data-theme': appearance.colorMode === 'system' ? undefined : appearance.colorMode,
+    'data-accent': appearance.accentColor ? 'custom' : undefined,
+    'data-tint': appearance.tintColor ? 'custom' : undefined,
+  };
+}
+
+/** Sets the style on the page: the custom properties and attributes. */
 export function applyAppearance(root: HTMLElement, appearance: Appearance): void {
-  for (const [name, value] of Object.entries(appearanceProperties(appearance))) {
-    root.style.setProperty(name, value);
+  const properties = appearanceProperties(appearance);
+  for (const name of CUSTOM_COLOR_PROPERTIES) {
+    if (!(name in properties)) root.style.removeProperty(name);
   }
-  if (appearance.colorMode === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', appearance.colorMode);
+  for (const [name, value] of Object.entries(properties)) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(appearanceAttributes(appearance))) {
+    if (value === undefined) root.removeAttribute(name);
+    else root.setAttribute(name, value);
+  }
 }
 
 export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance }[] = [

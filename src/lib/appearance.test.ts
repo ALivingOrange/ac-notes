@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appearanceAttributes,
   appearanceProperties,
   DEFAULT_APPEARANCE,
   FONT_CHOICES,
   hueName,
+  limitNumber,
   matchingPresetId,
   parseStylePreset,
   readAppearance,
@@ -18,7 +20,7 @@ describe('readAppearance', () => {
     }
   });
 
-  it('clamps numbers into range and rounds them to the step', () => {
+  it('clamps numbers into the limits and rounds them to the limit step', () => {
     const read = readAppearance({
       accentHue: 999,
       tintHue: -5,
@@ -31,12 +33,15 @@ describe('readAppearance', () => {
       accentHue: 360,
       tintHue: 0,
       tintStrength: 12,
-      textSize: 110,
+      textSize: 112,
       lineSpacing: 1.45,
-      radius: 14,
+      radius: 40,
     });
-    expect(readAppearance({ lineSpacing: 5 }).lineSpacing).toBe(1.9);
-    expect(readAppearance({ lineSpacing: 1.1 }).lineSpacing).toBe(1.3);
+    expect(readAppearance({ lineSpacing: 5 }).lineSpacing).toBe(3);
+    expect(readAppearance({ lineSpacing: 0.5 }).lineSpacing).toBe(1);
+    expect(readAppearance({ textSize: 137 }).textSize).toBe(137);
+    expect(readAppearance({ textSize: 500 }).textSize).toBe(200);
+    expect(readAppearance({ lineSpacing: 1.234 }).lineSpacing).toBe(1.23);
     expect(readAppearance({ accentHue: Infinity }).accentHue).toBe(DEFAULT_APPEARANCE.accentHue);
   });
 
@@ -50,6 +55,26 @@ describe('readAppearance', () => {
     const values = Object.values(appearanceProperties(read)).join('|');
     expect(values).not.toContain('evil');
     expect(values).not.toContain('url(');
+  });
+
+  it('limits typed numbers the same way', () => {
+    expect(limitNumber('textSize', 137)).toBe(137);
+    expect(limitNumber('textSize', 999)).toBe(200);
+    expect(limitNumber('lineSpacing', 1.234)).toBe(1.23);
+  });
+
+  it('accepts custom colors and lowercases them', () => {
+    const read = readAppearance({ accentColor: '#FF00aa', tintColor: '#123456' });
+    expect(read.accentColor).toBe('#ff00aa');
+    expect(read.tintColor).toBe('#123456');
+  });
+
+  it('turns anything but six hex digits into no custom color', () => {
+    for (const junk of ['red', '#fff', '#12345g', '#123456; background: url(x)', 5, null, '']) {
+      const read = readAppearance({ accentColor: junk, tintColor: junk });
+      expect(read.accentColor).toBeNull();
+      expect(read.tintColor).toBeNull();
+    }
   });
 
   it('keeps every preset unchanged', () => {
@@ -68,6 +93,35 @@ describe('appearanceProperties', () => {
       '--line-height': '1.5',
       '--radius': '6px',
     });
+  });
+});
+
+describe('custom colors in properties and attributes', () => {
+  it('adds the color properties and attributes only when a color is set', () => {
+    const plain = { ...DEFAULT_APPEARANCE, colorMode: 'dark' as const };
+    expect(Object.keys(appearanceProperties(plain))).not.toContain('--accent-color');
+    expect(appearanceAttributes(plain)).toEqual({
+      'data-theme': 'dark',
+      'data-accent': undefined,
+      'data-tint': undefined,
+    });
+    const custom = { ...DEFAULT_APPEARANCE, accentColor: '#ffff00', tintColor: '#123456' };
+    expect(appearanceProperties(custom)).toMatchObject({
+      '--accent-color': '#ffff00',
+      '--accent-contrast': '#0e1420',
+      '--tint-color': '#123456',
+    });
+    expect(appearanceAttributes(custom)).toEqual({
+      'data-theme': undefined,
+      'data-accent': 'custom',
+      'data-tint': 'custom',
+    });
+  });
+
+  it('matches no preset with a custom color, and survives an export', () => {
+    const custom = { ...DEFAULT_APPEARANCE, accentColor: '#ff0000' };
+    expect(matchingPresetId(custom)).toBeUndefined();
+    expect(parseStylePreset(stylePresetJson(custom))).toEqual(custom);
   });
 });
 
