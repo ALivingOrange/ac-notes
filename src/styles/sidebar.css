@@ -202,6 +202,45 @@
   color: var(--text-muted);
 }
 
+/* The Maps list: a tree by zoom-out parent. Each child list is indented under
+   its parent's title; maps without children keep an empty slot where the
+   disclosure button would be, so titles line up. */
+.map-tree .map-tree {
+  padding-left: 0.9rem;
+}
+
+.map-tree-row {
+  display: flex;
+  align-items: center;
+}
+
+.map-tree-row a {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-tree-toggle {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.4rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+button.map-tree-toggle {
+  cursor: pointer;
+}
+
+button.map-tree-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
 /* "Tutorial" is a button, but looks like the links next to it. */
 .sidebar-footer .link-button {
   text-decoration: underline;

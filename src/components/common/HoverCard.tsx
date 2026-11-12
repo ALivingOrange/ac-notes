@@ -1,15 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { HOVER_CARD_MAX_HEIGHT_REM, HOVER_CARD_WIDTH_REM, remToPx } from '../../lib/styleConstants';
 
-// Keep in sync with .hover-card in styles/hover-previews.css.
-const CARD_WIDTH_PX = 352;
-const CARD_MAX_HEIGHT_PX = 288;
 const GAP_PX = 6;
 const EDGE_PX = 8;
 
 /** Below the anchor if it fits, otherwise above it; never past the window's sides. */
 function cardPosition(anchor: DOMRect): CSSProperties {
-  const left = Math.max(EDGE_PX, Math.min(anchor.left, window.innerWidth - CARD_WIDTH_PX - EDGE_PX));
-  const fitsBelow = anchor.bottom + GAP_PX + CARD_MAX_HEIGHT_PX <= window.innerHeight - EDGE_PX;
+  const width = remToPx(HOVER_CARD_WIDTH_REM);
+  const maxHeight = remToPx(HOVER_CARD_MAX_HEIGHT_REM);
+  const left = Math.max(EDGE_PX, Math.min(anchor.left, window.innerWidth - width - EDGE_PX));
+  const fitsBelow = anchor.bottom + GAP_PX + maxHeight <= window.innerHeight - EDGE_PX;
   return fitsBelow ? { left, top: anchor.bottom + GAP_PX } : { left, bottom: window.innerHeight - anchor.top + GAP_PX };
 }
 

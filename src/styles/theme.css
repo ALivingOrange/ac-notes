@@ -24,6 +24,14 @@
   --warning-soft: #fdf0d8;
   --tutorial-red: #e3241b;
   --radius: 6px;
+
+  /* Map pins sit on the map's image, which looks the same in dark mode, so
+     these aren't redefined below. They match the light --accent and --danger. */
+  --pin-note: #2f6fdf;
+  --pin-map: #2e8b57;
+  --pin-url: #7b4fc9;
+  --pin-broken: #c0392b;
+  --pin-edge: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {

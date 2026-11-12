@@ -5,7 +5,7 @@ import { compareByTitle } from '../lib/compare';
 import { makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
 import { db } from './database';
 import { deleteLinksForSource } from './linkIndex';
-import { newId, type CampaignMap, type Pin } from './schema';
+import { newId, type CampaignMap, type LinkIndexEntry, type Pin } from './schema';
 
 export interface NewMap {
   campaignId: string;
@@ -102,6 +102,17 @@ export async function deleteMap(id: string): Promise<void> {
   });
 }
 
+/**
+ * Every LinkIndex row that points at a map (from any campaign), which is what
+ * `makeParentLookup` needs to find zoom-out parents.
+ */
+export function listLinksToMaps(): Promise<LinkIndexEntry[]> {
+  return db.linkIndex
+    .where('[targetKind+targetId]')
+    .between(['map', Dexie.minKey], ['map', Dexie.maxKey])
+    .toArray();
+}
+
 /** Where a map sits among the others, for breadcrumbs and zooming out. */
 export interface MapContext {
   /** The maps above this one, outermost first. The last one is the zoom-out target. */
@@ -119,11 +130,7 @@ export async function getMapContext(mapId: string): Promise<MapContext | undefin
   if (!map) return undefined;
 
   const maps = await listMaps(map.campaignId);
-  const linksToMaps = await db.linkIndex
-    .where('[targetKind+targetId]')
-    .between(['map', Dexie.minKey], ['map', Dexie.maxKey])
-    .toArray();
-  const parentOf = makeParentLookup(maps, linksToMaps);
+  const parentOf = makeParentLookup(maps, await listLinksToMaps());
   const mapsById = new Map(maps.map((m) => [m.id, m]));
   const ancestors = mapAncestors(mapId, parentOf).flatMap((id) => mapsById.get(id) ?? []);
 

@@ -320,6 +320,9 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 
 ## Map navigation
 - Zoom-out target = `primaryParentMapId`, else the first map (by title) containing a pin to this map.
+- The sidebar's Maps list is a tree by zoom-out target (`buildMapTree` in `src/lib/mapTree.ts`, over `makeParentLookup`).
+  A missing parent puts a map at the root; a loop is broken at its first map by title. Children sorted by title.
+  Which maps are expanded is one preference per browser; the open map's ancestors expand on their own.
 - On a child map, the parent image renders behind it, scaled up and blurred (CSS filter), centered on the pin's
   position. Image only, no parent pins. Animated zoom transition on navigate.
 - Zoom-out triggers: the close shortcut (Escape by default; on a note it closes the note, back to its map if opened
@@ -342,6 +345,10 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
 - Deleting a note leaves like closing it: to its map if opened from a pin, else `history.back()` when the entry before
   is in the app and isn't that note or an emailed link, else home (`leaveDeletedNote`; each entry the app makes keeps
   the hash before it in `history.state`, see `trackPreviousPages` in `src/lib/routes.ts`).
+- Animation sizes and durations are defined once. Ones the code needs (pin bubble size and border, the 180ms
+  blur/pop-out before the next page opens, pin popover and hover card sizes) live in `src/lib/styleConstants.ts`,
+  which sets them as CSS custom properties at startup; the rest are custom properties at the top of `maps.css`.
+  Pin colors are `--pin-*` in `theme.css` (not redefined for dark mode: pins sit on the image).
 - Pins are added by clicking the image (then searching), or by dragging a note or map link from the sidebar onto
   the image (`src/lib/linkDrag.ts`; its own drag type, so files and text are ignored). A map dropped on itself is ignored.
 

@@ -5,9 +5,7 @@
 import type { CSSProperties } from 'react';
 import type { LoadedImage } from '../../hooks/useMapImage';
 import { drawnSize, type Point, type Size, type View } from '../../lib/mapView';
-
-/** The width of the image inside .map-pin-bubble (styles/maps.css): 144px less its 3px border. */
-const BUBBLE_IMAGE_PX = 138;
+import { PIN_BUBBLE_IMAGE_PX } from '../../lib/styleConstants';
 
 /**
  * The keyframe start for a map growing out of the bubble it was peeked in
@@ -17,7 +15,7 @@ const BUBBLE_IMAGE_PX = 138;
  * it runs backwards to shrink a map into its bubble.
  */
 export function bubbleEntryStyle(image: LoadedImage, view: View, bubbleAt: Point): CSSProperties {
-  const scale = BUBBLE_IMAGE_PX / (Math.min(image.width, image.height) * view.scale);
+  const scale = PIN_BUBBLE_IMAGE_PX / (Math.min(image.width, image.height) * view.scale);
   const drawn = drawnSize(image, view);
   const center = { x: view.x + drawn.width / 2, y: view.y + drawn.height / 2 };
   return {
@@ -32,7 +30,7 @@ export function bubbleEntryStyle(image: LoadedImage, view: View, bubbleAt: Point
  * viewport's edges. Both widen into a rounded rectangle past the edges.
  */
 export function bubbleRevealStyle(viewport: Size, bubbleAt: Point): CSSProperties {
-  const radius = BUBBLE_IMAGE_PX / 2;
+  const radius = PIN_BUBBLE_IMAGE_PX / 2;
   return {
     '--reveal-top': `${bubbleAt.y - radius}px`,
     '--reveal-right': `${viewport.width - bubbleAt.x - radius}px`,

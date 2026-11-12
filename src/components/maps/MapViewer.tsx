@@ -42,6 +42,7 @@ import {
 import type { TitleLookup } from '../../lib/noteSummary';
 import { pinUndoMessage, popUndo, pushUndo, type PinUndo } from '../../lib/pinUndo';
 import { matchesShortcut, SHORTCUT_ACTIONS } from '../../lib/shortcuts';
+import { PIN_POPOVER_MAX_HEIGHT_REM, PIN_POPOVER_WIDTH_REM, remToPx } from '../../lib/styleConstants';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { HoverCard } from '../common/HoverCard';
 import { ShortcutKeys } from '../common/ShortcutKeys';
@@ -52,10 +53,6 @@ import { MapPinBubble, type BubbleStage } from './MapPinBubble';
 import { NotePreview } from '../notes/NotePreview';
 import { isBrokenPin, PinEditor, pinLabel } from './PinEditor';
 import { TargetSearch } from './TargetSearch';
-
-// Keep in sync with .pin-popover in styles/maps.css.
-const POPOVER_WIDTH_PX = 288;
-const POPOVER_HEIGHT_PX = 320;
 
 /** How long the mouse rests on a map pin before it opens into a peek at its map. */
 const BUBBLE_DELAY_MS = 200;
@@ -70,8 +67,8 @@ const UNDO_TOAST_MS = 7000;
 const ENTERING_ANIMATIONS = new Set(['map-enter-in', 'map-enter-out', 'map-enter-bubble', 'map-reveal', 'map-unblur']);
 
 /**
- * Longer than any map or bubble animation (360ms at most). If one hasn't reported its end by then, it isn't
- * going to (it never ran, or its element went away), so it is treated as over.
+ * Longer than any map or bubble animation (the longest is --bubble-zoom-duration, 360ms, in maps.css). If one
+ * hasn't reported its end by then, it isn't going to (it never ran, or its element went away), so it is treated as over.
  */
 const ANIMATION_FALLBACK_MS = 1000;
 
@@ -547,9 +544,11 @@ export function MapViewer({
   function popoverStyle(at: Point): CSSProperties | undefined {
     if (!view || !viewport) return undefined;
     const anchor = percentToViewport(at, image, view);
-    const fitsRight = anchor.x + 16 + POPOVER_WIDTH_PX <= viewport.width;
-    const left = fitsRight ? anchor.x + 16 : Math.max(8, anchor.x - 16 - POPOVER_WIDTH_PX);
-    const top = Math.max(8, Math.min(anchor.y - 24, viewport.height - POPOVER_HEIGHT_PX));
+    const width = remToPx(PIN_POPOVER_WIDTH_REM);
+    const maxHeight = remToPx(PIN_POPOVER_MAX_HEIGHT_REM);
+    const fitsRight = anchor.x + 16 + width <= viewport.width;
+    const left = fitsRight ? anchor.x + 16 : Math.max(8, anchor.x - 16 - width);
+    const top = Math.max(8, Math.min(anchor.y - 24, viewport.height - maxHeight));
     return { left, top };
   }
 

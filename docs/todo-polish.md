@@ -16,12 +16,17 @@ and zooming out shrinks the map back into it.
 
 ### Duplicated numbers
 Changing one of these without the others quietly breaks the alignment.
-- [ ] Bubble size: 144px box, 3px border, 138px image. Written in `.map-pin-bubble` and `.map-reveal-ring`
-  (`styles/maps.css`) and as `BUBBLE_IMAGE_PX` (`bubbleReveal.ts`).
-- [ ] 360ms zoom duration, in about six rules (`.map-entering-bubble`, `.map-revealing`, `.map-reveal-ring`,
+- [x] Bubble size: 144px box, 3px border, 138px image. Written in `.map-pin-bubble` and `.map-reveal-ring`
+  (`styles/maps.css`) and as `BUBBLE_IMAGE_PX` (`bubbleReveal.ts`). (Done: `PIN_BUBBLE_SIZE_PX` and
+  `PIN_BUBBLE_BORDER_PX` in `src/lib/styleConstants.ts`, set as `--pin-bubble-size`/`--pin-bubble-border` at
+  startup; the image size is derived from them.)
+- [x] 360ms zoom duration, in about six rules (`.map-entering-bubble`, `.map-revealing`, `.map-reveal-ring`,
   `.map-ghost-window`, `.map-ghost-content`, `.map-entering-out-bubble`). Could be one custom property.
-- [ ] Past-the-edge offsets: -48px in `map-reveal`, -51px (48 + border) in `map-reveal-ring`.
-- [ ] The 9px pin offset, in `.map-pin`, `.map-pin-bubble` and `.map-ghost-pin`.
+  (Done: `--bubble-zoom-duration` at the top of `maps.css`.)
+- [x] Past-the-edge offsets: -48px in `map-reveal`, -51px (48 + border) in `map-reveal-ring`. (Done:
+  `--reveal-overshoot`; the ring's is a `calc()` with the bubble border.)
+- [x] The 9px pin offset, in `.map-pin`, `.map-pin-bubble` and `.map-ghost-pin`. (Done: half of
+  `--pin-marker-size`, which also sizes the marker.)
 
 ### Fragile code
 - [x] The map frame's `onAnimationEnd` (`MapViewer.tsx`) ignored any event from inside a `.map-pin` to tell pin
@@ -75,14 +80,19 @@ changes under a mouse that hasn't moved.
   pure, so they're quick to test.
 
 ### Duplicated numbers
-- [ ] The 180ms blur and pop-out: `LEAVE_ANIMATION_MS` (`NotePage.tsx`), `BLUR_ANIMATION_MS` (`MapPage.tsx`), and
+- [x] The 180ms blur and pop-out: `LEAVE_ANIMATION_MS` (`NotePage.tsx`), `BLUR_ANIMATION_MS` (`MapPage.tsx`), and
   seven rules in `maps.css`. The fix is the same as for the 360ms zoom: one custom property, or end on `animationend`
-  instead of a timer.
-- [ ] `POPOVER_WIDTH_PX`/`POPOVER_HEIGHT_PX` (`MapViewer.tsx`) copy `.pin-popover`, and `HoverCard.tsx` copies
-  `.hover-card`. Measuring the element once it renders would remove both copies.
-- [ ] Pin colors are hex values in `maps.css` (`#2f6fdf` is the light `--accent`, `#c0392b` is `--danger`). Pins sit
+  instead of a timer. (Done: one `LEAVE_ANIMATION_MS` in `styleConstants.ts`, set as `--leave-animation-duration`
+  for the four rules the timers wait for. Still a timer, so reduced motion waits the same. The other three 180ms
+  rules are the pin bubble's own opening, swell, and label move, which nothing waits for.)
+- [x] `POPOVER_WIDTH_PX`/`POPOVER_HEIGHT_PX` (`MapViewer.tsx`) copy `.pin-popover`, and `HoverCard.tsx` copies
+  `.hover-card`. Measuring the element once it renders would remove both copies. (Done: the sizes are in rem in
+  `styleConstants.ts`, set as custom properties, and converted with the root font size where positioned. Not
+  measured: placement still assumes the full max height, as before.)
+- [x] Pin colors are hex values in `maps.css` (`#2f6fdf` is the light `--accent`, `#c0392b` is `--danger`). Pins sit
   on the map image, so they rightly ignore dark mode, but `--pin-note`/`--pin-map`/... tokens in `theme.css` would
-  keep each color defined once.
+  keep each color defined once. (Done: `--pin-note`, `--pin-map`, `--pin-url`, `--pin-broken`, `--pin-edge`; the
+  hover rings use `color-mix()` of `--pin-note`.)
 
 ### Consistency
 - [x] Deleted targets are worded several ways: "Missing note" (`pinLabel`), "Missing note (deleted)" (`PinEditor`),
@@ -135,7 +145,9 @@ changes under a mouse that hasn't moved.
 - [x] Images are stored at full size. (Done: `NewMapDialog` offers a smaller copy of a big image; see
   `src/lib/imageShrink.ts`.)
 - [ ] Labels of pins that sit close together overlap.
-- [ ] The sidebar's Maps list is flat. Showing it as a tree by zoom-out parent would match how maps are navigated.
+- [x] The sidebar's Maps list is flat. Showing it as a tree by zoom-out parent would match how maps are navigated.
+  (Done: `buildMapTree` in `src/lib/mapTree.ts`; expanded maps are remembered per browser, and the open map's
+  ancestors expand.)
 
 ### Not yet checked
 - [ ] Importing a backup that replaces a campaign whose map image changed. The image cache (`useMapImage.ts`) is
