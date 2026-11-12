@@ -173,6 +173,8 @@ export interface StoredDataKey {
   sessionToken: string;
   /** Can't be read out of the browser. */
   key: CryptoKey;
+  /** Which of the account's data keys it is (its keyGeneration). Missing in rows kept before keys had numbers: 1. */
+  generation?: number;
 }
 
 export interface UrlTarget {

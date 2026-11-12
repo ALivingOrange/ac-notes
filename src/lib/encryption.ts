@@ -12,7 +12,8 @@
 //
 // The data key encrypts the backups: 256 random bits, kept on the server
 // encrypted ("wrapped") once with each wrap key. So changing the password only
-// wraps the same data key again, and never re-encrypts a backup.
+// wraps the same data key again, and never re-encrypts a backup. An account may
+// also hold one old data key (see "An old data key" below).
 //
 // Everything is AES-256-GCM with a fresh random 96-bit IV. Each value is
 // encrypted with "additional data" naming where it belongs (say, the title of
@@ -278,6 +279,56 @@ export async function rewrapDataKey(
   const raw = await openWrappedDataKey(from.wrapKey, wrappedDataKey, from.wrap);
   try {
     return await sealDataKey(to.wrapKey, raw, to.wrap);
+  } finally {
+    raw.fill(0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// An old data key
+//
+// A paid account whose password was reset without the recovery code gets a new
+// data key at once, while the backups made with the one before wait for that
+// key's old recovery code. When the old code turns up, the old key is kept
+// wrapped by the newest data key, so whatever opens the newest key (the
+// password, or the newest recovery code) opens both, and the old code is no
+// longer needed.
+// ---------------------------------------------------------------------------
+
+/** The place of an old key wrapped by the newest one. Names its number, so it can't stand in for another key. */
+function oldDataKeyPlace(generation: number): string {
+  return `data key:old:${generation}`;
+}
+
+/**
+ * The old data key `generation`, from its copy for its recovery code, wrapped
+ * by the newest data key for the server to keep. Throws a DecryptionError if
+ * `recoveryWrapKey` doesn't open that copy.
+ */
+export async function wrapOldDataKey(
+  newestKey: CryptoKey,
+  recoveryWrappedDataKey: string,
+  recoveryWrapKey: CryptoKey,
+  generation: number,
+): Promise<string> {
+  const raw = await openWrappedDataKey(recoveryWrapKey, recoveryWrappedDataKey, 'recovery');
+  try {
+    return toCiphertext(await encrypt(newestKey, raw, oldDataKeyPlace(generation)));
+  } finally {
+    raw.fill(0);
+  }
+}
+
+/** The old data key `generation` that wrapOldDataKey wrapped. Throws a DecryptionError if `newestKey` didn't. */
+export async function unwrapOldDataKey(
+  newestKey: CryptoKey,
+  oldWrappedDataKey: string,
+  generation: number,
+): Promise<CryptoKey> {
+  const raw = await decrypt(newestKey, fromCiphertext(oldWrappedDataKey), oldDataKeyPlace(generation));
+  try {
+    if (raw.length !== KEY_BITS / 8) throw new DecryptionError('The data key is damaged.');
+    return await importDataKey(raw);
   } finally {
     raw.fill(0);
   }

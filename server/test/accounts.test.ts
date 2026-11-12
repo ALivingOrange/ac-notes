@@ -145,6 +145,11 @@ describe('signing up', () => {
       // Until the email is confirmed.
       storageGranted: false,
       accountDeleteAt: expect.any(String),
+      keyGeneration: 1,
+      oldWrappedDataKey: null,
+      oldBackupsDeleteAt: null,
+      paid: false,
+      paidUntil: null,
     });
     const account = body.account as { createdAt: string; accountDeleteAt: string };
     // With no backups, a free account is deleted 30 days after sign-up.
@@ -527,7 +532,7 @@ describe('resetting a forgotten password', () => {
     expect((await ask('A'.repeat(43), RECOVERY_PROOF)).status).toBe(400);
     const right = await ask(link, RECOVERY_PROOF);
     expect(right.status).toBe(200);
-    expect(await right.json()).toEqual({ recoveryWrappedDataKey: RECOVERY_WRAPPED_DATA_KEY });
+    expect(await right.json()).toEqual({ recoveryWrappedDataKey: RECOVERY_WRAPPED_DATA_KEY, keyGeneration: 1, oldKey: false });
   });
 
   it('keeps the link and changes nothing when the recovery code is wrong', async () => {
@@ -806,7 +811,7 @@ describe('replacing the recovery code', () => {
     const ask = (recoveryProof: string) => postJson('/api/accounts/me/recovery-key', { recoveryProof }, token);
     expect((await ask(RECOVERY_PROOF)).status).toBe(403);
     const answer = await ask(newCode.recoveryProof);
-    expect(await answer.json()).toEqual({ recoveryWrappedDataKey: NEW_WRAPPED_KEY });
+    expect(await answer.json()).toEqual({ recoveryWrappedDataKey: NEW_WRAPPED_KEY, keyGeneration: 1, oldKey: false });
   });
 });
 

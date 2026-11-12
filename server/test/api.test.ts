@@ -180,6 +180,8 @@ describe('backing up and restoring', () => {
         sizeBytes: storedBytes(backupFromZip(zip)),
         noteCount: 2,
         mapCount: 2,
+        keyGeneration: 1,
+        lockedUntil: null,
       },
     ]);
   });
@@ -545,7 +547,7 @@ describe('migrations', () => {
    * that migration has not reached `main` yet. A new migration adds its hash here.
    */
   const MIGRATION_HASHES = [
-    'e3287df050d999d06fa21beabf681bb7aef8a1bed908fb14b189ef5e4506e45a',
+    '002af7ec575b799b15ccd344d411de9e2f86639268073d0c60f3caa51328ad47',
   ];
 
   /**

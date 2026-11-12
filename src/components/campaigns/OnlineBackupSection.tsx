@@ -106,6 +106,8 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
 
   const disabled = busy || !online;
   const locked = session?.backupState === 'locked';
+  /** When the backups made with an old key will be deleted, while only the old recovery code opens them. */
+  const oldLockedUntil = locked ? null : (session?.oldBackupsDeleteAt ?? null);
   /** Logged in, with backups that could be opened, but no key here to open them. */
   const needsPassword = session !== undefined && !locked && hasDataKey === false;
   const canOpenBackups = !locked && hasDataKey === true;
@@ -115,6 +117,8 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   /** A new account, until its email is confirmed: shown as steps (AccountSetupSteps). */
   const settingUp = notice === 'confirmEmail';
   const room = account && campaignSize ? backupRoom(campaignSize, account, onlineCopyBytes()) : undefined;
+  /** When this campaign's online copy is locked until, if the list says it is: it can't be replaced until then. */
+  const copyLockedUntil = locked ? null : (cloudCampaigns?.find((entry) => entry.id === campaign.id)?.lockedUntil ?? null);
 
   /** The size of this campaign's online copy (0 if there is none), or undefined if not known. */
   function onlineCopyBytes(list = cloudCampaigns, usage = account): number | undefined {
@@ -180,7 +184,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   function restore(entry: CloudCampaign) {
     runLoggedIn(async () => {
       const { pullCampaign } = await loadCloudSync();
-      const restored = await pullCampaign(entry.id, (backup) => confirmImport(backup, confirm));
+      const restored = await pullCampaign(entry.id, (backup) => confirmImport(backup, confirm), entry.keyGeneration);
       if (restored) onRestored(restored);
       return undefined;
     });
@@ -320,7 +324,8 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <p>It can see:</p>
         <ul>
           <li>your username and email</li>
-          <li>whether your account has a spot for online backups, and since when</li>
+          <li>whether your account has a spot for online backups, and since when, and whether it is paid</li>
+          <li>which of your keys each backup was made with (a number, not the key)</li>
           <li>when your account was last used</li>
           <li>how many notes, maps, pins, and images there are, and how big they are</li>
           <li>when each was made and last changed</li>
@@ -367,6 +372,9 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
       {locked && (
         <LockedBackupsPanel deleteAt={session.backupsDeleteAt} disabled={disabled} onCancelDeletion={cancelDeletion} />
       )}
+      {oldLockedUntil && (
+        <LockedBackupsPanel old deleteAt={oldLockedUntil} disabled={disabled} onCancelDeletion={cancelDeletion} />
+      )}
       {needsPassword && (
         <UnlockPanel isNewKey={session.backupState === 'none'} disabled={disabled} onUnlock={unlock} />
       )}
@@ -381,11 +389,18 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
             </p>
           )}
           {room && !room.fits && campaignSize && <p className="storage-warning">{wontFitText(campaignSize, room)}</p>}
+          {copyLockedUntil && (
+            <p className="storage-warning">
+              The online backup of “{campaignName}” is locked until {formatDate(copyLockedUntil)}: it was made before
+              your password was reset without the recovery code. It can’t be replaced until then, unless you enter your
+              old recovery code above. You can still export the campaign to a file.
+            </p>
+          )}
           <div className="button-row">
             <button
               type="button"
               className="primary-button"
-              disabled={disabled || !mayBackUp(session) || !canOpenBackups || room?.fits === false}
+              disabled={disabled || !mayBackUp(session) || !canOpenBackups || room?.fits === false || copyLockedUntil !== null}
               onClick={backUp}
             >
               Back up “{campaignName}” online
@@ -426,6 +441,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                       plural(entry.mapCount, 'map'),
                       formatBytes(entry.sizeBytes),
                       `backed up ${formatDate(entry.updatedAt)}`,
+                      ...(entry.lockedUntil ? [`locked until ${formatDate(entry.lockedUntil)}`] : []),
                     ].join(' · ')}
                   </span>
                 </span>
@@ -433,7 +449,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                   <button
                     type="button"
                     className="small-button"
-                    disabled={disabled || !canOpenBackups}
+                    disabled={disabled || !canOpenBackups || entry.lockedUntil !== null}
                     onClick={() => restore(entry)}
                   >
                     Restore
@@ -441,7 +457,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                   <button
                     type="button"
                     className="small-button"
-                    disabled={disabled || locked}
+                    disabled={disabled || locked || entry.lockedUntil !== null}
                     onClick={() => void deleteFromCloud(entry)}
                   >
                     Delete backup
@@ -458,6 +474,11 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           {account && (
             <p>
               {account.email} · using {formatBytes(account.usedBytes)} of {formatBytes(account.quotaBytes)}
+            </p>
+          )}
+          {account?.paid && (
+            <p className="muted">
+              Paid account{account.paidUntil ? `, until ${formatDate(account.paidUntil)}` : ''}.
             </p>
           )}
           {account?.accountDeleteAt && (
@@ -517,10 +538,18 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                   <button type="button" className="link-button" onClick={() => setAccountForm('recoveryCode')}>
                     Make a new recovery code…
                   </button>
-                  <span className="muted">·</span>
-                  <button type="button" className="link-button danger-link" onClick={() => setAccountForm('delete')}>
-                    Delete account…
-                  </button>
+                  {!oldLockedUntil && (
+                    <>
+                      <span className="muted">·</span>
+                      <button
+                        type="button"
+                        className="link-button danger-link"
+                        onClick={() => setAccountForm('delete')}
+                      >
+                        Delete account…
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </p>

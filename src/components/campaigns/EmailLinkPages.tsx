@@ -147,6 +147,12 @@ export function ResetPasswordPage({ token }: { token: string }) {
           text: `${loggedIn} Your online backups are locked, and will be deleted on ${formatDate(account.backupsDeleteAt)} unless you enter your recovery code on the Campaigns & backups page.`,
         };
       }
+      if (account.oldBackupsDeleteAt) {
+        return {
+          kind: 'info',
+          text: `${loggedIn} Your older online backups are locked, and will be deleted on ${formatDate(account.oldBackupsDeleteAt)} unless you enter your old recovery code on the Campaigns & backups page. As a paid account, you can back up again right away.`,
+        };
+      }
       return { kind: 'info', text: loggedIn };
     });
   }
@@ -181,7 +187,8 @@ export function ResetPasswordPage({ token }: { token: string }) {
                   your code and enter it before then.
                 </li>
                 <li>
-                  You can’t back up online until then. If you have no online backups, you can start again right away.
+                  You can’t back up online until then. If you have no online backups, or a paid account, you can start
+                  again right away, with a new recovery code.
                 </li>
                 <li>Campaigns in this browser aren’t affected, and you can still export them to a file.</li>
               </ul>

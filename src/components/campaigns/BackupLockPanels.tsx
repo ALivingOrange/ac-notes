@@ -4,15 +4,18 @@ import { Field } from './AccountForms';
 
 /**
  * Backups waiting to be deleted, after a password reset without the recovery
- * code, and the form that keeps them.
+ * code, and the form that keeps them. With `old`, only the backups made with
+ * an old key are: a paid account goes on backing up with its new key.
  */
 export function LockedBackupsPanel(props: {
   deleteAt: string | null;
+  old?: boolean;
   disabled: boolean;
   onCancelDeletion: (recoveryCode: string, password: string) => void;
 }) {
   const [recoveryCode, setRecoveryCode] = useState('');
   const [password, setPassword] = useState('');
+  const on = props.deleteAt ? ` on ${formatDate(props.deleteAt)}` : '';
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -21,17 +24,27 @@ export function LockedBackupsPanel(props: {
 
   return (
     <div className="account-notice" role="status">
-      <p>
-        <strong>
-          Your online backups are locked, and will be deleted{props.deleteAt ? ` on ${formatDate(props.deleteAt)}` : ''}.
-        </strong>{' '}
-        Your password was reset without the recovery code, so they can’t be opened. Until then, they can’t be restored,
-        replaced, or deleted, and you can’t back up online. Campaigns in this browser aren’t affected, and you can still
-        export them to a file.
-      </p>
-      <p>Found your recovery code? Enter it to keep them.</p>
+      {props.old ? (
+        <p>
+          <strong>Your older online backups are locked, and will be deleted{on}.</strong> They were made before your
+          password was reset without the recovery code, so only your old recovery code opens them. Until then, they
+          can’t be restored, replaced, or deleted. New backups use your new recovery code, so you can go on backing up.
+        </p>
+      ) : (
+        <p>
+          <strong>Your online backups are locked, and will be deleted{on}.</strong> Your password was reset without the
+          recovery code, so they can’t be opened. Until then, they can’t be restored, replaced, or deleted, and you
+          can’t back up online. Campaigns in this browser aren’t affected, and you can still export them to a file.
+        </p>
+      )}
+      <p>{props.old ? 'Found your old recovery code? Enter it to keep them.' : 'Found your recovery code? Enter it to keep them.'}</p>
       <form className="account-form" onSubmit={submit}>
-        <Field label="Recovery code" autoComplete="off" value={recoveryCode} onChange={setRecoveryCode} />
+        <Field
+          label={props.old ? 'Old recovery code' : 'Recovery code'}
+          autoComplete="off"
+          value={recoveryCode}
+          onChange={setRecoveryCode}
+        />
         <Field
           label="Your current password"
           type="password"
@@ -41,7 +54,7 @@ export function LockedBackupsPanel(props: {
         />
         <div className="button-row">
           <button type="submit" className="primary-button" disabled={props.disabled}>
-            Keep my backups
+            {props.old ? 'Keep my older backups' : 'Keep my backups'}
           </button>
         </div>
       </form>

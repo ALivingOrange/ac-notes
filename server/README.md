@@ -51,6 +51,10 @@ and change that account's backups, and nobody else's.
   slots to confirmed accounts, those confirmed longest ago first. It runs on start, after an email is confirmed (by its link
   or a password reset), after an account is deleted, and when a waiting account is loaded or tries to back up. Locked and
   `none` accounts keep their slot; only deleting the account (by its owner, or by the cleanup below) frees it.
+- A **paid** account (`owners.paid_until` in the future) backs up without a slot. It is never given one (a slot it got
+  while free, it keeps), so paying never takes a slot from someone waiting. `storageGranted` in the account means "may
+  store": a slot, or paid. When the paid time ends, the account is free again, and waits for a slot if it has none; its
+  backups stay. The server-wide caps (507) apply to everyone.
 
 ### Cleaning up free accounts
 
@@ -72,7 +76,8 @@ periods are `CLEANUP_PERIODS` in `app.ts`.
    account is deleted, without an email, confirmed or not, and its slot goes to the account that has waited longest.
    `accountDeleteAt` in the account says when.
 
-Locked accounts are skipped: their own 30-day wait decides, and nothing replaces or deletes their backups early. Each
+Locked accounts are skipped, whichever key is locked: their own 30-day wait decides, and nothing replaces or deletes
+their backups early. Each
 step takes at most `CLEANUP_BATCH_SIZE` accounts per run, oldest first, and checks each one again under the owner's
 lock, which uploads take too.
 
@@ -86,11 +91,16 @@ is in the app (`src/lib/encryption.ts`, `src/db/backupEncryption.ts`, Web Crypto
   browser. The app makes a random 256-bit **data key** and stores it here wrapped once for each
   (`owners.wrapped_data_key`, `owners.recovery_wrapped_data_key`). Only the app can unwrap them. The recovery copy is
   handed out only for the proof.
+- A paid account may hold a second, **old key** (see "Paid accounts: two keys"). While it waits, only its old recovery
+  copy is kept (`owners.old_recovery_wrapped_data_key`, with `old_recovery_hash`). Once its code turns up, the app
+  wraps it with the newest data key instead (`owners.old_wrapped_data_key`), for its own place (`data key:old:<n>`),
+  so it can't be swapped with any other wrapped key.
 - The data key encrypts, with AES-256-GCM: the campaign's name; each note's title, aliases, body, and field values
   (link fields too); map titles; pin labels and web links; and image bytes. Text is stored as `e1:` + base64; an
   image is stored as its encrypted bytes. Each value is encrypted for its place (say, the body of note `<id>`), so
   swapping ciphertexts between rows or columns makes the restore fail instead of mixing data up.
-- Still readable here: the username and email, whether and when an account got a free slot, ids, timestamps, templates, field names, pin positions and the notes or maps pins point to,
+- Still readable here: the username and email, whether and when an account got a free slot, whether it is paid, which
+  key (a number, `key_generation`) encrypted each campaign, ids, timestamps, templates, field names, pin positions and the notes or maps pins point to,
   favorite/recent/active-session ids, image types, sizes, and counts. The tables and the zip format are the same as
   before encryption; only those values became ciphertext.
 - **A PUT with plain text is refused (400).** `checkEncrypted` (in `backupFormat.ts`) checks that every value the
@@ -107,12 +117,45 @@ is in the app (`src/lib/encryption.ts`, `src/db/backupEncryption.ts`, Web Crypto
   deleting the account, and changing the recovery code all answer **423**, checked under the owner's lock, so a break-in
   to the email can't destroy backups. There is deliberately no "delete now". The recovery code cancels it:
   `POST /api/accounts/me/recover`, or a later reset link with the code. Cancelling needs the proof, since this server can't
-  tell a wrapped key from noise.
+  tell a wrapped key from noise. A paid account goes on with a second key instead (see "Paid accounts: two keys").
 - **`none`**: no data key and no backups, after the date passed or a no-code reset of an account with no backups. A PUT is
   refused (409), since nothing could open what it stored. The app makes a new key with `POST /api/accounts/me/data-key`.
 
 `purgeDueBackups` deletes what is due, with its images, on start and when that owner logs in, loads their account, or uses a
-reset link. Afterwards the account has no backups, so the cleanup's rule 3 applies (see "Cleaning up free accounts"). There's no timer, since the free server sleeps. A date in the past can't be cancelled.
+reset link. An account left with no backups then falls under the cleanup's rule 3 (see "Cleaning up free accounts"). There's no timer, since the free server sleeps. A date in the past can't be cancelled.
+
+### Paid accounts: two keys
+
+Charging someone for storage they can't use for a month isn't acceptable, so a paid account that resets its password
+without the recovery code backs up again at once, with a new data key and recovery code, while its old backups wait.
+
+- **Numbers.** `owners.key_generation` is the newest key's number, and each campaign's `key_generation` names the key
+  that encrypted it. The columns `wrapped_data_key`, `recovery_hash`, `recovery_wrapped_data_key`, and
+  `backups_delete_at` (and `backupState`) are always about the newest key. The old key, if any, is number
+  `key_generation - 1`, in the `old_*` columns.
+- **Starting the new key.** The reset locks the newest key as for any account. Then the app asks for a new key
+  (`POST /api/accounts/me/data-key`): for a paid account that holds only that one key, `setNewDataKey` moves the
+  locked key's recovery hash and copy to `old_recovery_hash` and `old_recovery_wrapped_data_key`, its date to
+  `old_backups_delete_at`, and stores the new key under the next number. The old copy isn't touched, so the old code
+  still opens it. The CHECKs hold the old key to the same rules as the newest: its copy comes with its proof, it waits
+  only with a date, and it either waits or is open.
+- **During the wait.** New backups go under the new key. A campaign of the old key can't be replaced or deleted
+  (**423**, saying until when, checked under the owner's lock), nor can the account be deleted. Listing shows it with
+  `lockedUntil`, and it can be downloaded, which only gives ciphertext that the old key opens. A PUT may say which key
+  the app used (`?keyGeneration=<n>`); it is refused (409) unless that is the newest, so a backup is never filed under
+  a key that can't open it.
+- **Cancelling.** The old code's proof cancels it (`POST /api/accounts/me/recover` with `oldWrappedDataKey`): the app
+  wraps the old key with the newest, which it opens with the password, and the server keeps that in
+  `old_wrapped_data_key` and drops the old proof, copy, and date. Both keys then stay: each campaign opens with the key
+  it names, and the old code is no longer needed. Ids are unique per owner, so a campaign is only ever under one key; one
+  backed up again simply moves to the newest. Once no campaign names the old key (all moved or deleted), it is dropped.
+- **At the date**, only the old key's campaigns and its recovery copy are deleted; the newest key's are untouched.
+- **At most two keys.** A reset without the code while the account already holds an old key (waiting or open) locks
+  only the newest key, as for a free account, and `setNewDataKey` refuses a third (409). The old key keeps its own date.
+  The old code can only be used while the newest key is open, since the newest key wraps it, and a reset link takes
+  only the newest code (the recovery-key answers say `oldKey` so the app can tell the user).
+- **When the paid time ends**, nothing stored changes: both keys, the wait, and the new backups stay. The account is
+  then free (slots and cleanup apply, and a locked one is still left to its lock).
 
 ## API
 
@@ -128,21 +171,21 @@ Errors are JSON: `{ "error": "<message for the user>" }`. "Session" below means 
 | POST | `/api/sessions/salt` | | `{ login }` | `{ kdfSalt, kdfIterations }`, made up for a login with no account |
 | POST | `/api/sessions` | | `{ login, loginSecret }` | `{ token, account }`. 401 if wrong, 429 after 10 wrong tries in 15 minutes |
 | DELETE | `/api/sessions/current` | ✓ | | 204: logs out |
-| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted, accountDeleteAt }`. `accountDeleteAt` is when a free account with no backups will be deleted (else null). `usedRecordBytes` and `recordsQuotaBytes` are the same for records alone (everything but images), which have their own quota |
-| DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups, and gives its slot to the account that has waited longest. 403 if wrong, 423 if locked |
+| GET | `/api/accounts/me` | ✓ | | `{ username, email, emailVerified, createdAt, usedBytes, quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount, wrappedDataKey, backupState, backupsDeleteAt, storageGranted, accountDeleteAt, keyGeneration, oldWrappedDataKey, oldBackupsDeleteAt, paid, paidUntil }`. `accountDeleteAt` is when a free account with no backups will be deleted (else null). `usedRecordBytes` and `recordsQuotaBytes` are the same for records alone (everything but images), which have their own quota. `storageGranted` is a slot or paid. `oldWrappedDataKey` and `oldBackupsDeleteAt` are the old key, open or waiting (see "Paid accounts: two keys") |
+| DELETE | `/api/accounts/me` | ✓ | `{ loginSecret }` | 204: deletes the account and all its backups, and gives its slot to the account that has waited longest. 403 if wrong, 423 if locked (either key) |
 | POST | `/api/accounts/me/password` | ✓ | `{ currentLoginSecret, <password>, wrappedDataKey }` (no key if the account has none) | 204: logs out other browsers. 403 if wrong, 409 if the key doesn't match the account's state |
-| POST | `/api/accounts/me/data-key` | ✓ | `{ loginSecret, <new key> }` | 204. 403 if wrong, 409 unless the state is `none` |
-| POST | `/api/accounts/me/recovery-key` | ✓ | `{ recoveryProof }` | `{ recoveryWrappedDataKey }`. 403 if wrong |
-| POST | `/api/accounts/me/recover` | ✓ | `{ loginSecret, recoveryProof, wrappedDataKey }` | 204: cancels the deletion, and logs out other browsers. 403 if wrong, 409 if not locked |
+| POST | `/api/accounts/me/data-key` | ✓ | `{ loginSecret, <new key> }` | 204. 403 if wrong, 409 unless the state is `none`, or `locked` on a paid account holding one key (which then keeps the locked one as its old key) |
+| POST | `/api/accounts/me/recovery-key` | ✓ | `{ recoveryProof }` | `{ recoveryWrappedDataKey, keyGeneration, oldKey }`: the key that code opens, the newest or the old one. 403 if wrong |
+| POST | `/api/accounts/me/recover` | ✓ | `{ loginSecret, recoveryProof, wrappedDataKey }` for the newest key, or `{ loginSecret, recoveryProof, oldWrappedDataKey }` for the old one | 204: cancels that key's deletion, and logs out other browsers. 403 if wrong, 409 if it isn't locked, the key sent doesn't fit, or (for the old key) the newest key is locked too |
 | POST | `/api/accounts/me/recovery-code` | ✓ | `{ loginSecret, recoveryProof, recoveryWrappedDataKey }` | 204. 403 if wrong, 423 if locked, 409 if the state is `none` |
 | POST | `/api/accounts/me/verification` | ✓ | | 204: emails the confirmation link again. 400 if already confirmed, 429 if over a limit |
 | POST | `/api/email-verifications` | | `{ token }` | 204. 400 if the link doesn't work |
 | POST | `/api/password-resets` | | `{ email }` | Always 202. Emails a link if there is such an account |
-| POST | `/api/password-resets/recovery-key` | | `{ token, recoveryProof }` | `{ recoveryWrappedDataKey }`. 400 if the link doesn't work, 403 if the proof is wrong. Doesn't use up the link |
+| POST | `/api/password-resets/recovery-key` | | `{ token, recoveryProof }` | `{ recoveryWrappedDataKey, keyGeneration, oldKey }`. 400 if the link doesn't work, 403 if the proof is wrong. Doesn't use up the link |
 | POST | `/api/password-resets/complete` | | `{ token, <password>, recoveryProof, wrappedDataKey }` or `{ token, <password>, giveUpBackups: true }` | `{ token, account }`: logs out everywhere else. 400 if the link doesn't work, 403 if the proof is wrong (the link still works) |
-| GET | `/api/campaigns` | ✓ | | `[{ id, name, exportedAt, updatedAt, sizeBytes, noteCount, mapCount }]` (`name` is encrypted) |
+| GET | `/api/campaigns` | ✓ | | `[{ id, name, exportedAt, updatedAt, sizeBytes, noteCount, mapCount, keyGeneration, lockedUntil }]` (`name` is encrypted; `lockedUntil` is when a locked one is deleted, else null) |
 | GET | `/api/campaigns/:id` | ✓ | | The campaign's backup zip (`application/zip`), or 404 |
-| PUT | `/api/campaigns/:id` | ✓ | An encrypted backup zip (at most 50 MB) | The campaign's summary, as in the list |
+| PUT | `/api/campaigns/:id` | ✓ | An encrypted backup zip (at most 50 MB); optional `?keyGeneration=<n>`, the key it was encrypted with | The campaign's summary, as in the list |
 | DELETE | `/api/campaigns/:id` | ✓ | | 204, or 404 |
 
 A PUT replaces everything the account stored for that campaign, in one transaction. It is refused with:
@@ -155,8 +198,10 @@ A PUT replaces everything the account stored for that campaign, in one transacti
 - **413** if it is larger than 50 MB, unzips to more than 100 MB, has more than 1000 images or 40,000 notes, maps, and pins,
   has a `campaign.json` that unzips to more than 8 MB,
   or would take the account past its quota, or its records (without images) past theirs
-- **403** if the email isn't confirmed, or the account is waiting for a free slot
-- **423** if the backups are locked (see "Backup states")
+- **403** if the email isn't confirmed, or the account is waiting for a free slot (paid accounts never are)
+- **409** if `keyGeneration` isn't the account's newest key
+- **423** if the backups are locked (see "Backup states"), or the stored copy of this campaign was made with an old key
+  that waits for its code
 - **429** if the account is busy with another change, or the server with another upload or restore (restores too)
 - **507** if it would take the whole server past its storage cap, or what it keeps in Postgres past that cap
 

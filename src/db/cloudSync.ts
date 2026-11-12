@@ -19,7 +19,11 @@
 //
 // A forgotten password can be reset by email, but email can't open backups. With
 // the recovery code, they carry on as before. Without it, they are locked, and
-// deleted after a wait unless the code turns up.
+// deleted after a wait unless the code turns up. A paid account instead gets a
+// new data key and recovery code at once, and only the backups made with the
+// old key wait for the old code. Each online backup names the key it was made
+// with (keyGeneration); this browser keeps the newest, and unwraps an old one
+// the account still holds when a backup needs it. Uploads always use the newest.
 //
 // The wire format is the backup zip from backup.ts, with what the user wrote
 // encrypted (backupEncryption.ts). Backing up encrypts the campaign and
@@ -39,12 +43,14 @@ import {
   newKdfSalt,
   rewrapDataKey,
   unwrapDataKey,
+  unwrapOldDataKey,
+  wrapOldDataKey,
   type AccountSecrets,
 } from '../lib/encryption';
 import { generateRecoveryCode, normalizeRecoveryCode } from '../lib/recoveryCode';
 import { backupFromZip, backupToZip, BackupError, importCampaign, readCampaignBackup, type CampaignBackup } from './backup';
 import { decryptBackup, decryptCampaignName, encryptBackup } from './backupEncryption';
-import { forgetDataKey, loadDataKey, saveDataKey } from './dataKeyStore';
+import { forgetDataKey, loadDataKey, loadKeptDataKey, saveDataKey, type KeptDataKey } from './dataKeyStore';
 import type { Campaign } from './schema';
 
 /** A campaign stored on the server, as the server lists it (with its name decrypted). */
@@ -59,6 +65,13 @@ export interface CloudCampaign {
   sizeBytes: number;
   noteCount: number;
   mapCount: number;
+  /** Which of the account's data keys it was made with. Missing from an older server: the newest. */
+  keyGeneration?: number;
+  /**
+   * When it will be deleted, if it is locked (ISO 8601): its key opens only with a recovery code now, so it can't
+   * be restored, replaced, or deleted until then. Null if it isn't locked.
+   */
+  lockedUntil: string | null;
 }
 
 /** The logged-in account, as the server describes it. */
@@ -88,6 +101,17 @@ export interface CloudAccount {
    * Missing from an older server.
    */
   accountDeleteAt?: string | null;
+  /** The newest data key's number. Backups are made with it. */
+  keyGeneration: number;
+  /**
+   * When the backups made with an old key, which only its old recovery code opens, will be deleted (ISO 8601).
+   * A paid account backs up with its new key meanwhile.
+   */
+  oldBackupsDeleteAt: string | null;
+  /** Whether the account is paid for. A paid account needs no free spot, and gets a new key at once after a reset. */
+  paid: boolean;
+  /** Until when it is paid for (ISO 8601), if it ever was. */
+  paidUntil: string | null;
 }
 
 /** What the server says about itself, before signing up. */
@@ -98,9 +122,11 @@ export interface ServerStatus {
   quotaBytes: number;
 }
 
-/** What the server answers about an account: all of that, and its data key in encrypted form. */
+/** What the server answers about an account: all of that, and its data keys in encrypted form. */
 interface AccountAnswer extends CloudAccount {
   wrappedDataKey: string | null;
+  /** The old key, wrapped by the newest, if the account holds one that its old code opened. */
+  oldWrappedDataKey: string | null;
 }
 
 /** A login, with the recovery code if it made a new one. That is the only time the code can be shown. */
@@ -116,6 +142,9 @@ const UNREADABLE_ANSWER = 'The backup server’s answer couldn’t be read.';
 const LOGGED_OUT = 'You’ve been logged out. Log in again.';
 const WRONG_PASSWORD = 'That password isn’t right.';
 const WRONG_RECOVERY_CODE = 'That recovery code isn’t right.';
+const NEEDS_OLD_CODE =
+  'This online backup was made with your old key, before your password was reset without the recovery code. ' +
+  'Enter your old recovery code first to open it.';
 /** Shown if the server's copy of the key doesn't open with what should open it. */
 const DAMAGED_KEY =
   'Your online backups can’t be opened with this password. They may have been changed on the server. Nothing was changed here.';
@@ -205,8 +234,12 @@ async function forgetLogin(): Promise<void> {
   await forgetDataKey();
 }
 
-/** The account's public part, without its data key. */
-function publicAccount({ wrappedDataKey: _wrappedDataKey, ...account }: AccountAnswer): CloudAccount {
+/** The account's public part, without its data keys. */
+function publicAccount({
+  wrappedDataKey: _wrappedDataKey,
+  oldWrappedDataKey: _oldWrappedDataKey,
+  ...account
+}: AccountAnswer): CloudAccount {
   return account;
 }
 
@@ -253,18 +286,30 @@ function optionalBytes(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+/** A string the server may leave out, or null. */
+function optionalString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
 /**
  * An account as the server sent it. An older server doesn't send
  * storageGranted (every account had storage then), nor the records quota
- * (then the app leaves that check to the server).
+ * (then the app leaves that check to the server), nor anything about keys
+ * other than the one or being paid (then it has key 1, and isn't).
  */
 function readAccount(account: AccountAnswer): AccountAnswer {
   const { usedRecordBytes, recordsQuotaBytes, ...rest } = account;
   const records = { usedRecordBytes: optionalBytes(usedRecordBytes), recordsQuotaBytes: optionalBytes(recordsQuotaBytes) };
+  const generation: unknown = account.keyGeneration;
   return {
     ...rest,
     ...(records.usedRecordBytes !== undefined && records.recordsQuotaBytes !== undefined && records),
     storageGranted: account.storageGranted !== false,
+    keyGeneration: typeof generation === 'number' && Number.isInteger(generation) && generation >= 1 ? generation : 1,
+    oldWrappedDataKey: optionalString(account.oldWrappedDataKey),
+    oldBackupsDeleteAt: optionalString(account.oldBackupsDeleteAt),
+    paid: account.paid === true,
+    paidUntil: optionalString(account.paidUntil),
   };
 }
 
@@ -281,8 +326,24 @@ async function readLogin(response: Response): Promise<{ token: string; account: 
 }
 
 function sessionOf(token: string, account: CloudAccount) {
-  const { username, emailVerified, backupState, backupsDeleteAt, storageGranted } = account;
-  return { token, username, emailVerified, backupState, backupsDeleteAt, storageGranted };
+  const { username, emailVerified, backupState, backupsDeleteAt, oldBackupsDeleteAt, storageGranted } = account;
+  return { token, username, emailVerified, backupState, backupsDeleteAt, oldBackupsDeleteAt, storageGranted };
+}
+
+/**
+ * Whether logging in should make a new data key for the account: it has none,
+ * or it is a paid account whose backups are locked and that holds only that
+ * one key (the server keeps the locked one as its old key; see setNewDataKey
+ * in server/src/db.ts).
+ */
+function needsNewKey(account: AccountAnswer): boolean {
+  if (account.backupState === 'none') return true;
+  return (
+    account.backupState === 'locked' &&
+    account.paid &&
+    account.oldBackupsDeleteAt === null &&
+    account.oldWrappedDataKey === null
+  );
 }
 
 /** Remembers what the server last said about this browser's account, unless the browser logged out meanwhile. */
@@ -293,7 +354,9 @@ function rememberAccount(token: string, account: CloudAccount): void {
 /**
  * Makes the login this browser's, with the data key it opens. For an account
  * with no key (`none`), makes one, with the recovery code that goes with it:
- * only here, while the password is at hand. A locked account gets no key.
+ * only here, while the password is at hand. A locked account gets no key,
+ * unless it is paid and holds only that key: then it gets a second one, and
+ * the locked backups wait for their old code.
  */
 async function keepLogin(token: string, account: AccountAnswer, secrets: AccountSecrets): Promise<LoginResult> {
   let dataKey: CryptoKey | undefined;
@@ -307,8 +370,8 @@ async function keepLogin(token: string, account: AccountAnswer, secrets: Account
   }
   await forgetDataKey();
   saveSession(sessionOf(token, account));
-  if (dataKey) await saveDataKey(token, dataKey);
-  if (account.backupState !== 'none') return { account: publicAccount(account) };
+  if (dataKey) await saveDataKey(token, dataKey, account.keyGeneration);
+  if (!needsNewKey(account)) return { account: publicAccount(account) };
 
   const made = await newDataKeyFor(secrets.wrapKey);
   await send('/api/accounts/me/data-key', {
@@ -316,10 +379,11 @@ async function keepLogin(token: string, account: AccountAnswer, secrets: Account
     json: { loginSecret: secrets.loginSecret, ...made.form },
     loggedIn: true,
   });
-  await saveDataKey(token, made.dataKey);
-  const ready = { ...publicAccount(account), backupState: 'ready' as const };
-  saveSession(sessionOf(token, ready));
-  return { account: ready, recoveryCode: made.recoveryCode };
+  // The server numbers the new key, and says how long an old one waits.
+  const ready = await fetchAccount();
+  await saveDataKey(token, made.dataKey, ready.keyGeneration);
+  rememberAccount(token, ready);
+  return { account: publicAccount(ready), recoveryCode: made.recoveryCode };
 }
 
 /**
@@ -338,7 +402,7 @@ export async function signUp(form: { username: string; email: string; password: 
   const { token, account, emailSent } = await readLogin(response);
   await forgetDataKey();
   saveSession(sessionOf(token, account));
-  await saveDataKey(token, made.dataKey);
+  await saveDataKey(token, made.dataKey, account.keyGeneration);
   return { account: publicAccount(account), recoveryCode: made.recoveryCode, emailSent };
 }
 
@@ -435,13 +499,30 @@ export async function unlock(password: string): Promise<LoginResult> {
   return keepLogin(session.token, account, secrets);
 }
 
-/** The data key, which backing up and restoring need. */
-async function requireDataKey(): Promise<CryptoKey> {
+/** The newest data key, with its number, which backing up and restoring need. */
+async function requireDataKey(): Promise<KeptDataKey> {
   const session = loadSession();
   if (!session) throw new CloudSyncError('Log in first.');
-  const key = await loadDataKey(session.token);
-  if (!key) throw new CloudSyncError('Enter your password first, to unlock your online backups in this browser.');
-  return key;
+  const kept = await loadKeptDataKey(session.token);
+  if (!kept) throw new CloudSyncError('Enter your password first, to unlock your online backups in this browser.');
+  return kept;
+}
+
+/**
+ * The account's old data key `generation`, unwrapped with the newest key
+ * `kept`, or undefined if the account doesn't hold it open (it waits for its
+ * old code, it is gone, or it doesn't open).
+ */
+async function openOldKey(kept: KeptDataKey, generation: number): Promise<CryptoKey | undefined> {
+  const account = await fetchAccount();
+  if (account.oldWrappedDataKey === null || account.keyGeneration !== kept.generation) return undefined;
+  if (generation !== kept.generation - 1) return undefined;
+  try {
+    return await unwrapOldDataKey(kept.key, account.oldWrappedDataKey, generation);
+  } catch (error) {
+    if (error instanceof DecryptionError) return undefined;
+    throw error;
+  }
 }
 
 /**
@@ -517,10 +598,11 @@ async function rewrapFromRecovery(
   }
 }
 
-async function readRecoveryWrappedKey(response: Response): Promise<string> {
-  const { recoveryWrappedDataKey } = (await response.json()) as { recoveryWrappedDataKey: unknown };
+/** A key the server gave for a recovery code, and whether it is an old key (an older server never says so). */
+async function readRecoveryWrappedKey(response: Response): Promise<{ recoveryWrappedDataKey: string; oldKey: boolean }> {
+  const { recoveryWrappedDataKey, oldKey } = (await response.json()) as { recoveryWrappedDataKey: unknown; oldKey: unknown };
   if (typeof recoveryWrappedDataKey !== 'string') throw new CloudSyncError(UNREADABLE_ANSWER);
-  return recoveryWrappedDataKey;
+  return { recoveryWrappedDataKey, oldKey: oldKey === true };
 }
 
 /**
@@ -540,8 +622,19 @@ export async function resetPasswordWithCode(
     json: { token, recoveryProof: recovery.recoveryProof },
   });
   const recoveryWrapped = await readRecoveryWrappedKey(response);
+  if (recoveryWrapped.oldKey) {
+    // It opens only the old key, so a new password with it would lose the newest key's backups.
+    throw new CloudSyncError(
+      'That’s your old recovery code, from before your password was last reset without one. Use your newest ' +
+        'recovery code here. The old one can still keep your older backups: log in, then enter it under Online backup.',
+    );
+  }
   const { secrets, settings } = await newPasswordSecrets(newPassword);
-  const wrappedDataKey = await rewrapFromRecovery(recoveryWrapped, recovery.wrapKey, secrets.wrapKey);
+  const wrappedDataKey = await rewrapFromRecovery(
+    recoveryWrapped.recoveryWrappedDataKey,
+    recovery.wrapKey,
+    secrets.wrapKey,
+  );
   const done = await send('/api/password-resets/complete', {
     method: 'POST',
     json: { token, ...settings, recoveryProof: recovery.recoveryProof, wrappedDataKey },
@@ -571,6 +664,11 @@ export async function resetPasswordWithoutCode(token: string, newPassword: strin
 /**
  * Keeps backups that are waiting to be deleted, with the recovery code and the
  * current password, and unlocks them in this browser. Other browsers are logged out.
+ *
+ * The code says which: the newest key's code keeps the newest key's backups,
+ * and an old key's code keeps the old key's. The old key is then wrapped by
+ * the newest and kept beside it, so both keys open their own backups from now
+ * on, and the old code is no longer needed. That needs the newest key open.
  */
 export async function cancelBackupDeletion(recoveryCode: string, password: string): Promise<CloudAccount> {
   const session = loadSession();
@@ -582,16 +680,58 @@ export async function cancelBackupDeletion(recoveryCode: string, password: strin
     json: { recoveryProof: recovery.recoveryProof },
     loggedIn: true,
   });
-  const wrappedDataKey = await rewrapFromRecovery(await readRecoveryWrappedKey(response), recovery.wrapKey, secrets.wrapKey);
-  await send('/api/accounts/me/recover', {
-    method: 'POST',
-    json: { loginSecret: secrets.loginSecret, recoveryProof: recovery.recoveryProof, wrappedDataKey },
-    loggedIn: true,
-  });
-  await saveDataKey(session.token, await unwrapDataKey(secrets.wrapKey, wrappedDataKey, 'password'));
-  const account = publicAccount(await fetchAccount());
-  rememberAccount(session.token, account);
-  return account;
+  const opened = await readRecoveryWrappedKey(response);
+  const account = await fetchAccount();
+
+  if (!opened.oldKey) {
+    if (account.backupState !== 'locked') {
+      throw new CloudSyncError(
+        'That’s your current recovery code. The locked backups need the one you had before your password was reset.',
+      );
+    }
+    const wrappedDataKey = await rewrapFromRecovery(opened.recoveryWrappedDataKey, recovery.wrapKey, secrets.wrapKey);
+    await send('/api/accounts/me/recover', {
+      method: 'POST',
+      json: { loginSecret: secrets.loginSecret, recoveryProof: recovery.recoveryProof, wrappedDataKey },
+      loggedIn: true,
+    });
+    const dataKey = await unwrapDataKey(secrets.wrapKey, wrappedDataKey, 'password');
+    await saveDataKey(session.token, dataKey, account.keyGeneration);
+  } else {
+    if (account.wrappedDataKey === null) {
+      throw new CloudSyncError(
+        'Your newest backups are locked too. Enter your newest recovery code first, then this one.',
+      );
+    }
+    let newestKey: CryptoKey;
+    try {
+      newestKey = await unwrapDataKey(secrets.wrapKey, account.wrappedDataKey, 'password');
+    } catch (error) {
+      if (!(error instanceof DecryptionError)) throw error;
+      throw new CloudSyncError(WRONG_PASSWORD);
+    }
+    let oldWrappedDataKey: string;
+    try {
+      oldWrappedDataKey = await wrapOldDataKey(
+        newestKey,
+        opened.recoveryWrappedDataKey,
+        recovery.wrapKey,
+        account.keyGeneration - 1,
+      );
+    } catch (error) {
+      if (!(error instanceof DecryptionError)) throw error;
+      throw new CloudSyncError(WRONG_RECOVERY_CODE);
+    }
+    await send('/api/accounts/me/recover', {
+      method: 'POST',
+      json: { loginSecret: secrets.loginSecret, recoveryProof: recovery.recoveryProof, oldWrappedDataKey },
+      loggedIn: true,
+    });
+    await saveDataKey(session.token, newestKey, account.keyGeneration);
+  }
+  const after = publicAccount(await fetchAccount());
+  rememberAccount(session.token, after);
+  return after;
 }
 
 /**
@@ -643,13 +783,29 @@ export async function estimateBackupSize(campaignId: string): Promise<BackupSize
   return estimateSize(await readCampaignBackup(campaignId));
 }
 
-/** Uploads the campaign, encrypted, replacing its online copy if there is one. */
+/** A campaign as the server listed it, with what an older server leaves out filled in. */
+function readCloudCampaign(campaign: CloudCampaign): CloudCampaign {
+  const { keyGeneration, lockedUntil, ...rest } = campaign;
+  return {
+    ...rest,
+    ...(typeof keyGeneration === 'number' && { keyGeneration }),
+    lockedUntil: optionalString(lockedUntil),
+  };
+}
+
+/**
+ * Uploads the campaign, encrypted with the newest data key, replacing its
+ * online copy if there is one (one made with an old key moves to the newest).
+ * The server refuses it if that copy is locked, saying until when.
+ */
 export async function pushCampaign(campaignId: string): Promise<CloudCampaign> {
-  const dataKey = await requireDataKey();
+  const { key, generation } = await requireDataKey();
   const backup = await readCampaignBackup(campaignId);
-  const zip = await backupToZip(await encryptBackup(backup, dataKey));
-  const response = await send(campaignPath(campaignId), { method: 'PUT', zip, loggedIn: true });
-  const saved = (await response.json()) as CloudCampaign;
+  const zip = await backupToZip(await encryptBackup(backup, key));
+  // Names the key, so the server never files the backup under another one.
+  const path = `${campaignPath(campaignId)}?keyGeneration=${generation}`;
+  const response = await send(path, { method: 'PUT', zip, loggedIn: true });
+  const saved = readCloudCampaign((await response.json()) as CloudCampaign);
   saveBackupTime(campaignId, saved.updatedAt);
   // The server knows only the encrypted name.
   return { ...saved, name: backup.campaign.name };
@@ -666,16 +822,33 @@ async function readableName(key: CryptoKey | undefined, campaign: CloudCampaign)
   }
 }
 
-/** Every campaign the account has backed up, sorted by name. None (and no request) if not logged in. */
+/**
+ * Every campaign the account has backed up, sorted by name. None (and no
+ * request) if not logged in. Each name is decrypted with the key the campaign
+ * names: the newest, or an old key the account holds open.
+ */
 export async function listCloudCampaigns(): Promise<CloudCampaign[]> {
   const session = loadSession();
   if (!session) return [];
   const response = await send('/api/campaigns', { loggedIn: true });
   const list: unknown = await response.json();
   if (!Array.isArray(list)) throw new CloudSyncError(UNREADABLE_ANSWER);
-  const key = await loadDataKey(session.token);
-  const campaigns = list as CloudCampaign[];
-  return Promise.all(campaigns.map(async (campaign) => ({ ...campaign, name: await readableName(key, campaign) })));
+  const campaigns = (list as CloudCampaign[]).map(readCloudCampaign);
+  const kept = await loadKeptDataKey(session.token);
+  const keys = new Map<number, CryptoKey>();
+  if (kept) {
+    keys.set(kept.generation, kept.key);
+    // An old key is asked for only when a campaign needs it.
+    const oldGeneration = kept.generation - 1;
+    if (campaigns.some((campaign) => campaign.keyGeneration === oldGeneration)) {
+      const oldKey = await openOldKey(kept, oldGeneration);
+      if (oldKey) keys.set(oldGeneration, oldKey);
+    }
+  }
+  const keyFor = (campaign: CloudCampaign) => keys.get(campaign.keyGeneration ?? kept?.generation ?? 1);
+  return Promise.all(
+    campaigns.map(async (campaign) => ({ ...campaign, name: await readableName(keyFor(campaign), campaign) })),
+  );
 }
 
 /**
@@ -683,13 +856,21 @@ export async function listCloudCampaigns(): Promise<CloudCampaign[]> {
  * browser. Throws a BackupError, and changes nothing, if it doesn't decrypt.
  * `confirmReplace` is asked first (with the backup), so the user can say no
  * before a campaign that is already here gets replaced. Returns the restored
- * campaign, or undefined if `confirmReplace` said no.
+ * campaign, or undefined if `confirmReplace` said no. `keyGeneration` is the
+ * key the list says it was made with (the newest if not given); an old key's
+ * backup opens only once the account holds that key open.
  */
 export async function pullCampaign(
   campaignId: string,
   confirmReplace: (backup: CampaignBackup) => Promise<boolean>,
+  keyGeneration?: number,
 ): Promise<Campaign | undefined> {
-  const dataKey = await requireDataKey();
+  const kept = await requireDataKey();
+  const dataKey =
+    keyGeneration === undefined || keyGeneration === kept.generation
+      ? kept.key
+      : await openOldKey(kept, keyGeneration);
+  if (!dataKey) throw new CloudSyncError(NEEDS_OLD_CODE);
   const response = await send(campaignPath(campaignId), { loggedIn: true });
   const encrypted = backupFromZip(new Uint8Array(await response.arrayBuffer()));
   const backup = await decryptBackup(encrypted, dataKey);

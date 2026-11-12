@@ -27,6 +27,7 @@ const SESSION: CloudSession = {
   emailVerified: true,
   backupState: 'ready',
   backupsDeleteAt: null,
+  oldBackupsDeleteAt: null,
   storageGranted: true,
 };
 
