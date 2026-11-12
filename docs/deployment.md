@@ -95,7 +95,9 @@ Content Security Policy is a `<meta>` tag in the built `index.html` (no header f
 ## How full is the server?
 
 `npm run stats` (in `server/`) prints counts, and never a username, an email, or anything a user wrote: accounts,
-confirmed accounts, slots used out of `FREE_SLOTS` and how many accounts wait for one, locked accounts, campaigns, bytes
+confirmed accounts, slots used out of `FREE_SLOTS` and how many accounts wait for one, locked accounts, paid accounts,
+free accounts due the "unused" email, emailed ones whose backups will be cleared, and ones with no backups due to be
+deleted (see "Cleaning up free accounts" in `server/README.md`), campaigns, bytes
 in Postgres, bytes in R2 (from the database; it doesn't call R2), emails sent in the last 24 hours, and the oldest last
 upload among accounts with a slot. To run it against the live database, pass Neon's connection string, and the slot total
 the server uses. That total is worked out from the limits, as on the server, so set `FREE_SLOTS` to what Render has

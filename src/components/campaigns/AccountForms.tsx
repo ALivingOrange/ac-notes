@@ -129,6 +129,12 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
             ? 'Enter your account’s email, and we’ll send you a link to choose a new password. To keep your online backups, you’ll also need your recovery code.'
             : 'Log in to back up your campaigns online, or to restore them on this computer.'}
       </p>
+      {mode === 'signUp' && (
+        <p className="field-hint">
+          To make room for everyone, a free account with no online backups is removed after 30 days. If an account
+          isn’t used for 6 months, we email you, and its backups are deleted a month later unless you log in.
+        </p>
+      )}
       {mode === 'signUp' && status && <SpotsNotice status={status} />}
       <form className="account-form" onSubmit={submit}>
         {mode === 'logIn' && (

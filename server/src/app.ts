@@ -10,7 +10,8 @@
 //   DELETE /api/sessions/current             log out
 //   GET    /api/accounts/me                  the account: { username, email, emailVerified, createdAt, usedBytes,
 //                                            quotaBytes, usedRecordBytes, recordsQuotaBytes, campaignCount,
-//                                            wrappedDataKey, backupState, backupsDeleteAt, storageGranted }
+//                                            wrappedDataKey, backupState, backupsDeleteAt, storageGranted,
+//                                            accountDeleteAt }
 //   DELETE /api/accounts/me                  delete the account and its backups { loginSecret }
 //   POST   /api/accounts/me/password         change the password { currentLoginSecret, <password settings>,
 //                                            wrappedDataKey (unless the account has no such copy) }
@@ -93,6 +94,7 @@ import {
   markEmailVerified,
   purgeDueBackups,
   QuotaExceededError,
+  recordUse,
   RecordsTakenError,
   replaceRecoveryCode,
   saveCampaignBackup,
@@ -101,6 +103,7 @@ import {
   tryRecordEmail,
   useEmailToken,
   WrongRecoveryCodeError,
+  type CleanupPeriods,
   type EmailPurpose,
   type NewDataKey,
   type PasswordSettings,
@@ -171,6 +174,21 @@ const RESET_LINK_MINUTES = 60;
 /** How long backups wait after a password reset without the recovery code, in case the code turns up. */
 export const BACKUP_DELETE_DELAY_DAYS = 30;
 
+/**
+ * How free accounts left unused are cleaned up, so their slots go to someone else (see cleanup.ts). Paid accounts
+ * (owners.paid_until) are skipped.
+ */
+export const CLEANUP_PERIODS: CleanupPeriods = {
+  // A free account with no backups is deleted 30 days after sign-up, or after its last backup went.
+  emptyDeleteDays: 30,
+  // A free account with backups, unused for 6 months, is emailed; 30 days after that email went, they are cleared.
+  unusedNoticeMonths: 6,
+  unusedClearDays: 30,
+};
+
+/** Most accounts each cleanup step handles in one run, so a start doesn't send a flood of email. */
+export const CLEANUP_BATCH_SIZE = 10;
+
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface AppOptions {
@@ -187,6 +205,8 @@ export interface AppOptions {
   limits?: Partial<Limits>;
   /** The time in milliseconds, for the rate limits. Tests pass a fake clock. */
   now?: () => number;
+  /** Called after each request, without waiting for it: index.ts runs the cleanup if it is due (cleanupScheduler). */
+  afterRequest?: () => void;
 }
 
 /** What the routes behind requireSession can read from the context. */
@@ -337,6 +357,7 @@ export function createApp({
   appUrl,
   limits: limitOptions,
   now = Date.now,
+  afterRequest,
 }: AppOptions): Hono<Env> {
   const limits: Limits = { ...DEFAULT_LIMITS, ...limitOptions };
   const tryMakeAccount = slidingWindow(limits.signupsPerHour, HOUR_MS, now);
@@ -350,10 +371,10 @@ export function createApp({
    */
   async function accountView(ownerId: string) {
     await purgeDueBackups(pool, imageStore, ownerId);
-    let account = await getAccount(pool, ownerId);
+    let account = await getAccount(pool, ownerId, CLEANUP_PERIODS.emptyDeleteDays);
     // A safety net: slots are given when they free up, but if one is free, a waiting account gets it now.
     if (account?.emailVerified && !account.storageGranted && (await grantFreeSlots(pool, limits.freeSlots)) > 0) {
-      account = await getAccount(pool, ownerId);
+      account = await getAccount(pool, ownerId, CLEANUP_PERIODS.emptyDeleteDays);
     }
     return account && { ...account, quotaBytes: limits.ownerQuotaBytes, recordsQuotaBytes: limits.ownerRecordsQuotaBytes };
   }
@@ -410,6 +431,14 @@ export function createApp({
     }
   }
 
+  // A server in use may not sleep (and restart) for weeks, so requests also give the cleanup a chance to run.
+  if (afterRequest) {
+    app.use('*', async (_c, next) => {
+      await next();
+      afterRequest();
+    });
+  }
+
   // First, so the browser's preflight requests are answered before the session is checked.
   app.use(
     '/api/*',
@@ -430,12 +459,19 @@ export function createApp({
     app.use(path, formLimit);
   }
 
-  /** Finds the session of the request's token, or answers 401. */
+  /** A login or other use of the account: cancels a notice that it went unused (see cleanup.ts). */
+  function noteUse(ownerId: string) {
+    return recordUse(pool, ownerId, CLEANUP_PERIODS.unusedClearDays, imageStore);
+  }
+
+  /** Finds the session of the request's token, or answers 401. Any request with one counts as using the account. */
   const requireSession = createMiddleware<Env>(async (c, next) => {
     const match = /^Bearer (.+)$/i.exec(c.req.header('Authorization') ?? '');
     const token = match?.[1];
     const session = token !== undefined && isToken(token) ? await findSession(pool, token) : undefined;
     if (token === undefined || session === undefined) return errorResponse(c, 401, LOGGED_OUT);
+    // Written at most every 10 minutes, unless there is a notice to cancel.
+    if (session.useIsStale) await noteUse(session.ownerId);
     c.set('ownerId', session.ownerId);
     c.set('emailVerified', session.emailVerified);
     c.set('backupsDeleteAt', session.backupsDeleteAt);
@@ -551,6 +587,7 @@ export function createApp({
       return errorResponse(c, 401, WRONG_LOGIN);
     }
     loginFailures.clear(failureKey);
+    await noteUse(candidate.ownerId);
     const token = await createSession(pool, candidate.ownerId);
     return c.json({ token, account: await accountView(candidate.ownerId) });
   });
@@ -638,7 +675,7 @@ export function createApp({
   });
 
   app.post('/api/accounts/me/verification', async (c) => {
-    const account = await getAccount(pool, c.var.ownerId);
+    const account = await getAccount(pool, c.var.ownerId, CLEANUP_PERIODS.emptyDeleteDays);
     if (!account) return errorResponse(c, 401, LOGGED_OUT);
     if (account.emailVerified) return errorResponse(c, 400, 'Your email is already confirmed.');
     if (!(await sendVerification(c.var.ownerId, account.username, account.email))) {
@@ -708,6 +745,7 @@ export function createApp({
 
     const result = await completePasswordReset(pool, token, ownerId, settings, keys, BACKUP_DELETE_DELAY_DAYS);
     if (!result) return errorResponse(c, 400, BAD_LINK);
+    await noteUse(ownerId);
     // The reset confirms the email if it wasn't yet, which may give the account a slot.
     await grantFreeSlots(pool, limits.freeSlots);
     const sessionToken = await createSession(pool, ownerId);

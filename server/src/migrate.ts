@@ -49,8 +49,17 @@ export const MIGRATIONS: string[] = [
     -- When the account got one of the free slots of online storage (FREE_SLOTS). Null while it waits for one: it
     -- may log in and restore, but not back up. See grantFreeSlots in db.ts.
     storage_granted_at        timestamptz,
+    -- Paid while this is in the future; null (or past) is a free account. Set by hand, for now. Free accounts that
+    -- are left unused are cleaned up (cleanup.ts); paid ones never are.
+    paid_until                timestamptz,
     created_at                timestamptz NOT NULL DEFAULT now(),
-    last_used_at              timestamptz NOT NULL DEFAULT now(), -- updated on each upload
+    -- The last login or other use with a session (written at most once an hour), or upload.
+    last_used_at              timestamptz NOT NULL DEFAULT now(),
+    -- Since when the account has had no backups: sign-up, or when its last one went away. Null while it has some.
+    no_backups_since          timestamptz DEFAULT now(),
+    -- When the account was emailed that its backups will be cleared because it went unused. Null if it wasn't, or
+    -- has been used since.
+    unused_notice_at          timestamptz,
     CONSTRAINT owners_recovery_both CHECK ((recovery_hash IS NULL) = (recovery_wrapped_data_key IS NULL)),
     CONSTRAINT owners_key_has_recovery CHECK (wrapped_data_key IS NULL OR recovery_hash IS NOT NULL),
     CONSTRAINT owners_delete_means_locked

@@ -321,6 +321,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
         <ul>
           <li>your username and email</li>
           <li>whether your account has a spot for online backups, and since when</li>
+          <li>when your account was last used</li>
           <li>how many notes, maps, pins, and images there are, and how big they are</li>
           <li>when each was made and last changed</li>
           <li>each note’s template and which fields it has (not what’s in them)</li>
@@ -457,6 +458,12 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           {account && (
             <p>
               {account.email} · using {formatBytes(account.usedBytes)} of {formatBytes(account.quotaBytes)}
+            </p>
+          )}
+          {account?.accountDeleteAt && (
+            <p className="muted">
+              With no online backups, this free account will be removed on {formatDate(account.accountDeleteAt)}. Back
+              up to keep it.
             </p>
           )}
           {accountForm ? (

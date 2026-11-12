@@ -83,6 +83,11 @@ export interface CloudAccount {
   backupsDeleteAt: string | null;
   /** Whether the account has online storage, or waits in line for a free spot. Backing up needs it. */
   storageGranted: boolean;
+  /**
+   * When this free account will be removed for having no online backups (ISO 8601), or null while it has some.
+   * Missing from an older server.
+   */
+  accountDeleteAt?: string | null;
 }
 
 /** What the server says about itself, before signing up. */

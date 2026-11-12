@@ -247,6 +247,17 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   account is deleted, and when a waiting account is loaded or tries to back up; no timer (the server sleeps), and no
   holding a slot for an absent account. A waiting account's PUT is 403; listing, restoring, and deleting still work.
   Locked and `none` accounts keep their slot; deleting the account frees it. `account.storageGranted` says which.
+- **Cleanup of free accounts** (`server/src/cleanup.ts`, periods `CLEANUP_PERIODS` next to `BACKUP_DELETE_DELAY_DAYS`):
+  free = `owners.paid_until` null or past (no billing; set by hand with SQL; paid accounts are skipped). With backups and
+  unused 6 months (`last_used_at`: any login or session request, written at most every 10 minutes, or upload) → notice emailed
+  (counts in `emails_sent`; `unused_notice_at` set only once it really went, else retried later); 30 days later the
+  backups are cleared like `purgeDueBackups`. Any use before then cancels it (`recordUse`; after the date it clears
+  first). With no backups for 30 days (`no_backups_since`: sign-up, or when the last backup went, by the user, this rule,
+  or a lock's purge) and unused for an hour (no mid-visit deletion) → account deleted, no email, then `grantFreeSlots`.
+  Locked accounts are left to their lock. Runs on start and after a request once 24 hours have passed since the last run
+  (`cleanupScheduler`: no timer, never two at once, not awaited), oldest first, `CLEANUP_BATCH_SIZE` per step;
+  rechecked under the owner's lock.
+  `account.accountDeleteAt` shows the no-backups date (a muted line in the Account panel).
 - Tables (`server/src/migrate.ts`): owners, campaigns (with `size_bytes`, `record_bytes`, `postgres_bytes`), notes,
   maps, pins, images, and `emails_sent`. Columns mirror the data model plus `owner_id`; record tables are keyed by `(owner_id, id)`, so ids are unique **per owner** (two owners may hold the
   same ids), and a PUT that reuses another of the owner's campaigns' ids is refused (409), like import. Deleting an
@@ -261,7 +272,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   text") and 400 MB kept in Postgres for the server (507; records plus images not in R2). At most
   60 new accounts per hour, one global in-memory sliding window (not per IP). `npm run stats` (in `server/`) prints
   counts only (accounts, slots, bytes, emails), never names or user content.
-- The account response (`/me`, login, sign-up) includes `usedBytes`/`quotaBytes` and `usedRecordBytes`/`recordsQuotaBytes`.
+- The account response (`/me`, login, sign-up) includes `usedBytes`/`quotaBytes` and `usedRecordBytes`/`recordsQuotaBytes`, and `accountDeleteAt`.
 - API: `GET /api/health`; `GET /api/status` (no session: `{ slotsLeft, quotaBytes }`, for the sign-up form); `POST /api/accounts`; `POST /api/sessions/salt`, `POST /api/sessions`,
   `DELETE /api/sessions/current`; `GET|DELETE /api/accounts/me`; `POST /api/accounts/me/` + `password`, `data-key`,
   `recovery-key`, `recover`, `recovery-code`, `verification`; `POST /api/email-verifications`; `POST /api/password-resets`

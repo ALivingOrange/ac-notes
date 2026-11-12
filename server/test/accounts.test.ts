@@ -144,7 +144,11 @@ describe('signing up', () => {
       backupsDeleteAt: null,
       // Until the email is confirmed.
       storageGranted: false,
+      accountDeleteAt: expect.any(String),
     });
+    const account = body.account as { createdAt: string; accountDeleteAt: string };
+    // With no backups, a free account is deleted 30 days after sign-up.
+    expect(Date.parse(account.accountDeleteAt) - Date.parse(account.createdAt)).toBe(30 * 24 * 60 * 60 * 1000);
     expect((await requestWith(body.token, '/api/accounts/me')).status).toBe(200);
 
     expect(sent).toHaveLength(1);

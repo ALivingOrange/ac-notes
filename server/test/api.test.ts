@@ -545,7 +545,7 @@ describe('migrations', () => {
    * that migration has not reached `main` yet. A new migration adds its hash here.
    */
   const MIGRATION_HASHES = [
-    '2392d7eea2d9435cbae64c6008b94f6676f21aa1cabecebcf5544c0d9f0ae208',
+    'e3287df050d999d06fa21beabf681bb7aef8a1bed908fb14b189ef5e4506e45a',
   ];
 
   /**
