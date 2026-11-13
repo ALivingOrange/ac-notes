@@ -8,6 +8,7 @@ import {
   locationIdOfNote,
   locationOfMap,
   newRegionMapId,
+  nextSessionTitle,
   sessionIntroLine,
   withSessionIntro,
 } from './automation';
@@ -113,5 +114,29 @@ describe('automation rules', () => {
     // Only a location's Region map.
     expect(newRegionMapId('npc', 'regionMap', undefined, city, exists)).toBeUndefined();
     expect(newRegionMapId('location', 'parentLocation', undefined, { kind: 'note', id: 'n' }, exists)).toBeUndefined();
+  });
+});
+
+describe('nextSessionTitle', () => {
+  it('starts at Session 1', () => {
+    expect(nextSessionTitle([])).toBe('Session 1');
+    expect(nextSessionTitle([note({ title: 'Session 9', template: 'npc' })])).toBe('Session 1');
+  });
+
+  it('goes one past the highest numbered session', () => {
+    const notes = [
+      note({ id: 'a', title: 'Session 2', template: 'session' }),
+      note({ id: 'b', title: ' session 7 ', template: 'session' }),
+      note({ id: 'c', title: 'The heist', template: 'session' }),
+    ];
+    expect(nextSessionTitle(notes)).toBe('Session 8');
+  });
+
+  it('counts session notes when none is numbered', () => {
+    const notes = [
+      note({ id: 'a', title: 'The heist', template: 'session' }),
+      note({ id: 'b', title: 'Session 3: the docks', template: 'session' }),
+    ];
+    expect(nextSessionTitle(notes)).toBe('Session 3');
   });
 });

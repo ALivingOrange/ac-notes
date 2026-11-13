@@ -19,7 +19,7 @@ import { SettingsPage } from './components/settings/SettingsPage';
 import { Tutorial } from './components/tutorial/Tutorial';
 import { setActiveSession } from './db/campaigns';
 import { createMap } from './db/maps';
-import { createNote } from './db/notes';
+import { createNote, startNewSession } from './db/notes';
 import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
 import { useActionError } from './hooks/useActionError';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
@@ -163,6 +163,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
               onNewNote={() => setPickerOpen(true)}
               onNewMap={() => setMapDialog({})}
               onSearch={() => setPaletteOpen(true)}
+              onStartSession={(title) => action.run(() => startNewSession(campaign.id, title))}
               onEndSession={() => action.run(() => setActiveSession(campaign.id, undefined))}
               onHide={() => setSidebarOpen(false)}
               onReplayTutorial={() => setTutorial(FRESH_TUTORIAL)}

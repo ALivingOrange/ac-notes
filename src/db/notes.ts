@@ -5,7 +5,7 @@
 import { fieldsForPinnedNote, isEmptyNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
 import { compareByTitle } from '../lib/compare';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
-import { forgetNote } from './campaigns';
+import { forgetNote, setActiveSession } from './campaigns';
 import { db } from './database';
 import { countLinkingRecords, deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
 import { newId, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
@@ -73,6 +73,15 @@ export async function createNote(input: NewNote): Promise<Note> {
   return db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
     const note = await applyCreationRules(buildNote(input), input.pinnedOnMapId);
     await writeNote(note);
+    return note;
+  });
+}
+
+/** Creates a session note with this title and makes it the active session, in one transaction. */
+export async function startNewSession(campaignId: string, title: string): Promise<Note> {
+  return db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
+    const note = await createNote({ campaignId, title, template: 'session' });
+    await setActiveSession(campaignId, note.id);
     return note;
   });
 }

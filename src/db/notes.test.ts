@@ -13,6 +13,7 @@ import {
   getNote,
   listNotes,
   restoreNote,
+  startNewSession,
   updateNote,
 } from './notes';
 
@@ -105,6 +106,14 @@ describe('notes repository', () => {
     expect(incremental).toEqual(linksBefore);
     await rebuildLinkIndex();
     expect(await getAllLinks()).toEqual(incremental);
+  });
+
+  it('starts a new session note and makes it the active session', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const session = await startNewSession(campaign.id, 'Session 4');
+    expect(session).toMatchObject({ title: 'Session 4', template: 'session', body: '' });
+    expect(await getNote(session.id)).toEqual(session);
+    expect((await getCampaign(campaign.id))?.activeSessionId).toBe(session.id);
   });
 
   it('returns nothing when deleting a note that does not exist', async () => {

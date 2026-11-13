@@ -83,6 +83,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   Creating a note from a pin asks for its template so this can apply.
 - Note created while a session note is "active" → the session gets a backlink automatically: the new note's body
   ends with "Introduced during [[the session]]." (a wikilink). A session is active from Start session until End session.
+  The sidebar box under the actions shows the active session with End, or with none, the next one's title
+  (`nextSessionTitle`: "Session <n>", one past the highest numbered session note, else one past their count; click
+  it to rename) with Start, which creates that session note and makes it active (`startNewSession`) without
+  leaving the page. Start and End are the same size.
 - Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (NPCs only).
 - Stubs with template `blank` appear in a "Needs a template" list.

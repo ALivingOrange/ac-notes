@@ -96,6 +96,21 @@ export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string,
   return isSessionNote(note) ? note : undefined;
 }
 
+/**
+ * The title the sidebar's Start button suggests: "Session <n>", one past the
+ * highest n among session notes titled "Session <n>" (case-insensitive), or
+ * one past the number of session notes if none is titled that way.
+ */
+export function nextSessionTitle(notes: readonly Note[]): string {
+  const sessions = notes.filter(isSessionNote);
+  const numbers = sessions.flatMap((note) => {
+    const match = /^session\s+(\d+)$/i.exec(note.title.trim());
+    return match ? [Number(match[1])] : [];
+  });
+  const next = numbers.length > 0 ? Math.max(...numbers) + 1 : sessions.length + 1;
+  return `Session ${next}`;
+}
+
 /** The line a note created during a session ends with (stored format). */
 export function sessionIntroLine(sessionId: string): string {
   return `Introduced during [[id:${sessionId}]].`;

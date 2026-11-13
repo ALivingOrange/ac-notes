@@ -3,6 +3,7 @@ import { TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Note } from '../.
 import { useLastBackup } from '../../hooks/useLastBackup';
 import { useMapTree } from '../../hooks/useCampaignData';
 import { usePreference } from '../../hooks/usePreference';
+import { nextSessionTitle } from '../../lib/automation';
 import { plural } from '../../lib/format';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
 import { describeLastBackup } from '../../lib/backupReminder';
@@ -52,6 +53,8 @@ interface SidebarProps {
   onNewNote: () => void;
   onNewMap: () => void;
   onSearch: () => void;
+  /** Creates a session note with this title and makes it the active session. */
+  onStartSession: (title: string) => void;
   onEndSession: () => void;
   onHide: () => void;
   /** Shows the intro and every tip again. */
@@ -76,6 +79,7 @@ export function Sidebar({
   onNewNote,
   onNewMap,
   onSearch,
+  onStartSession,
   onEndSession,
   onHide,
   onReplayTutorial,
@@ -138,22 +142,12 @@ export function Sidebar({
         </a>
       </div>
 
-      {activeSession && (
-        <div className="sidebar-notice session-notice" role="status">
-          <p>
-            <span className="session-notice-label">Session in progress</span>
-            <a href={noteHref(activeSession.id)}>{activeSession.title || 'Untitled'}</a>
-          </p>
-          <button
-            type="button"
-            className="small-button"
-            onClick={onEndSession}
-            title="Stop linking new notes to this session"
-          >
-            End
-          </button>
-        </div>
-      )}
+      <SessionNotice
+        activeSession={activeSession}
+        notes={notes}
+        onStartSession={onStartSession}
+        onEndSession={onEndSession}
+      />
 
       {favorites.length > 0 && <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} />}
       {recents.length > 0 && <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} />}
@@ -425,5 +419,101 @@ function MapTreeItems({ nodes, activeMapId, expanded, onToggle }: MapTreeItemsPr
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * The running session with an End button, or, with none running, the next
+ * session's title (click it to rename) with a Start button.
+ */
+function SessionNotice({
+  activeSession,
+  notes,
+  onStartSession,
+  onEndSession,
+}: {
+  activeSession: Note | undefined;
+  notes: readonly Note[];
+  onStartSession: (title: string) => void;
+  onEndSession: () => void;
+}) {
+  const [customTitle, setCustomTitle] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const defaultTitle = useMemo(() => nextSessionTitle(notes), [notes]);
+  const title = customTitle ?? defaultTitle;
+
+  if (activeSession) {
+    return (
+      <div className="sidebar-notice session-notice" role="status">
+        <p>
+          <span className="session-notice-label">Session in progress</span>
+          <a href={noteHref(activeSession.id)}>{activeSession.title || 'Untitled'}</a>
+        </p>
+        <button
+          type="button"
+          className="small-button session-notice-button"
+          onClick={onEndSession}
+          title="Stop linking new notes to this session"
+        >
+          End
+        </button>
+      </div>
+    );
+  }
+
+  function rename(value: string) {
+    const trimmed = value.trim();
+    setCustomTitle(trimmed === '' || trimmed === defaultTitle ? null : trimmed);
+    setEditing(false);
+  }
+
+  function start() {
+    onStartSession(title);
+    setCustomTitle(null);
+    setEditing(false);
+  }
+
+  return (
+    <div className="sidebar-notice session-notice session-notice-idle">
+      <p>
+        <span className="session-notice-label">Next session</span>
+        {editing ? (
+          <input
+            className="session-title-input"
+            aria-label="Session title"
+            defaultValue={title}
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+            onBlur={(event) => rename(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') rename(event.currentTarget.value);
+              else if (event.key === 'Escape') {
+                // A blur from closing the field then keeps the old title.
+                event.currentTarget.value = title;
+                event.stopPropagation();
+                setEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="session-title-button"
+            onClick={() => setEditing(true)}
+            title="Click to rename"
+          >
+            {title}
+          </button>
+        )}
+      </p>
+      <button
+        type="button"
+        className="small-button session-notice-button"
+        onClick={start}
+        title="Create this session note; notes created from now on link to it"
+      >
+        Start
+      </button>
+    </div>
   );
 }
