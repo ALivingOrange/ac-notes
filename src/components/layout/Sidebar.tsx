@@ -133,6 +133,9 @@ export function Sidebar({
         <button type="button" className="small-button sidebar-button" data-tour="newMap" onClick={onNewMap}>
           New map
         </button>
+        <a href={TAGS_HREF} className="sidebar-tags-link">
+          Tags
+        </a>
       </div>
 
       {activeSession && (
@@ -164,11 +167,6 @@ export function Sidebar({
           tourTarget="needsTemplate"
         />
       )}
-      <nav className="note-list" aria-label="Tags">
-        <h2>
-          <a href={TAGS_HREF}>Tags</a>
-        </h2>
-      </nav>
       <GroupedNotes notes={notes} notesById={notesById} activeNoteId={activeNoteId} />
 
       <footer className="sidebar-footer">
