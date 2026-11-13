@@ -6,7 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from '../../db/campaigns';
 import { addNoteImage } from '../../db/images';
-import { createNote, getNote } from '../../db/notes';
+import { createNote, getNote, updateNote } from '../../db/notes';
 import { goTo, renderApp, SAVE_TIMEOUT } from '../../test/renderApp';
 
 /** The body's textarea (in Write mode). */
@@ -93,5 +93,43 @@ describe('NoteEditor', () => {
 
     expect(await screen.findByRole('button', { name: 'Set main image…' })).toBeTruthy();
     await waitFor(async () => expect((await getNote(note.id))?.fields).toEqual({ status: 'Alive' }), SAVE_TIMEOUT);
+  });
+
+  it('loads another window’s change quietly when nothing is unsaved here', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    const note = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+    renderApp(campaign.id, `#/note/${note.id}`);
+    await screen.findByDisplayValue('Volo');
+
+    await updateNote(note.id, { title: 'Volothamp' });
+
+    await screen.findByDisplayValue('Volothamp');
+    expect(screen.queryByText('This note was changed in another window.')).toBeNull();
+  });
+
+  it('asks which version to keep when another window changed a note with unsaved edits', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    const note = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+    const { user } = renderApp(campaign.id, `#/note/${note.id}`);
+    const title = await screen.findByRole('textbox', { name: 'Title' });
+
+    await user.type(title, ' the Writer');
+    await updateNote(note.id, { title: 'Other window' });
+    await screen.findByText('This note was changed in another window.');
+
+    // Held: the typed edit is not saved over the other window's.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect((await getNote(note.id))?.title).toBe('Other window');
+
+    await user.click(screen.getByRole('button', { name: 'Keep mine' }));
+    await waitFor(async () => expect((await getNote(note.id))?.title).toBe('Volo the Writer'), SAVE_TIMEOUT);
+    expect(screen.queryByText('This note was changed in another window.')).toBeNull();
+
+    await user.type(title, '!');
+    await updateNote(note.id, { title: 'Again' });
+    await screen.findByText('This note was changed in another window.');
+    await user.click(screen.getByRole('button', { name: 'Use the other version' }));
+    await screen.findByDisplayValue('Again');
+    expect((await getNote(note.id))?.title).toBe('Again');
   });
 });

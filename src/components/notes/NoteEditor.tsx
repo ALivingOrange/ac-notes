@@ -23,6 +23,7 @@ import { recordError } from '../../lib/errorLog';
 import { brokenLinksWarning } from '../../lib/format';
 import { hiddenFieldsHint } from '../../lib/hiddenFields';
 import { shrinkIfBig } from '../../lib/imageShrink';
+import { externalChange } from '../../lib/noteConflict';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
 import { imageMarkdown, mainImageId } from '../../lib/noteImages';
 import { isNoteOpen, openMap, openNote } from '../../lib/routes';
@@ -78,9 +79,57 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
   const action = useActionError();
   const confirm = useConfirm();
 
+  // The `updatedAt` this window last loaded or saved. A newer one in the live note came from somewhere else.
+  const knownUpdatedAt = useRef(note.updatedAt);
+  // Set while another window's change is waiting for the user's choice; saving is held meanwhile.
+  const [conflict, setConflict] = useState(false);
+
   const autosave = useAutosave(async (value: NoteDraft) => {
-    await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
+    const saved = await updateNote(note.id, draftToChanges(value, lookup.nameIndex));
+    knownUpdatedAt.current = Math.max(knownUpdatedAt.current, saved.updatedAt);
   });
+
+  /** Replaces what is on screen with the saved note. */
+  function loadSaved(saved: Note) {
+    knownUpdatedAt.current = saved.updatedAt;
+    const next = draftFromNote(saved, lookup.notesById, lookup.nameIndex, lookup.mapsById);
+    draftRef.current = next;
+    setDraft(next);
+  }
+  const loadSavedLatest = useRef(loadSaved);
+  useEffect(() => {
+    loadSavedLatest.current = loadSaved;
+  });
+
+  // Another window (or a change made outside the editor) saved this note.
+  const { isPending, hold } = autosave;
+  const liveNote = useRef(note);
+  useEffect(() => {
+    liveNote.current = note;
+  });
+  const savedAt = note.updatedAt;
+  useEffect(() => {
+    const verdict = externalChange(knownUpdatedAt.current, { updatedAt: savedAt }, isPending());
+    if (verdict === 'reload') {
+      loadSavedLatest.current(liveNote.current);
+    } else if (verdict === 'conflict') {
+      hold(true);
+      setConflict(true);
+    }
+  }, [savedAt, isPending, hold]);
+
+  async function useOtherVersion() {
+    await autosave.cancel();
+    autosave.hold(false);
+    setConflict(false);
+    loadSaved(note);
+  }
+
+  async function keepMine() {
+    autosave.hold(false);
+    setConflict(false);
+    await autosave.flush();
+  }
 
   // Leaving a note with nothing in it removes it, so backing out of New note leaves nothing behind.
   // The URL check tells really leaving from being remounted in place (StrictMode, a crash).
@@ -215,7 +264,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
           autoFocus={note.title === ''}
           onChange={(event) => change({ title: event.target.value })}
         />
-        <SaveStatusText status={autosave.status} />
+        <SaveStatusText status={conflict ? 'unsaved' : autosave.status} />
         {draft.template === 'session' && (
           <button
             type="button"
@@ -248,6 +297,17 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
         </button>
       </header>
       <ActionErrorText error={action.error} />
+      {conflict && (
+        <div className="conflict-notice" role="alert">
+          <p>This note was changed in another window.</p>
+          <button type="button" className="small-button" onClick={() => action.run(useOtherVersion)}>
+            Use the other version
+          </button>
+          <button type="button" className="small-button" onClick={() => action.run(keepMine)}>
+            Keep mine
+          </button>
+        </div>
+      )}
 
       <div className="note-meta">
         <div className="field">

@@ -46,6 +46,10 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
    `src/lib/format.ts`.
 5. All automation is deterministic: same inputs → same structure. No guessing/classification.
 6. Every user edit autosaves (debounced ~500ms). There is no save button.
+   Two windows on one note: the editor remembers the `updatedAt` it last loaded or saved (`externalChange`,
+   `src/lib/noteConflict.ts`). A newer saved note with nothing unsaved here is loaded quietly; with unsaved edits,
+   saving is held (`useAutosave().hold`) and a notice offers "Use the other version" or "Keep mine". It warns and
+   never merges, and nothing is overwritten without the user's answer.
 
 ## Wikilink syntax
 - `[[Title]]` and `[[Title|display text]]`, matched against note titles, map titles, **and note aliases** (case-insensitive).
