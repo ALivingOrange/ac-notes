@@ -99,7 +99,8 @@ export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string,
 /**
  * The title the sidebar's Start button suggests: "Session <n>", one past the
  * highest n among session notes titled "Session <n>" (case-insensitive), or
- * one past the number of session notes if none is titled that way.
+ * the number of session notes if none is titled that way, so the first is
+ * "Session 0".
  */
 export function nextSessionTitle(notes: readonly Note[]): string {
   const sessions = notes.filter(isSessionNote);
@@ -107,7 +108,7 @@ export function nextSessionTitle(notes: readonly Note[]): string {
     const match = /^session\s+(\d+)$/i.exec(note.title.trim());
     return match ? [Number(match[1])] : [];
   });
-  const next = numbers.length > 0 ? Math.max(...numbers) + 1 : sessions.length + 1;
+  const next = numbers.length > 0 ? Math.max(...numbers) + 1 : sessions.length;
   return `Session ${next}`;
 }
 

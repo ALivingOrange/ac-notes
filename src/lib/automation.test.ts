@@ -118,9 +118,9 @@ describe('automation rules', () => {
 });
 
 describe('nextSessionTitle', () => {
-  it('starts at Session 1', () => {
-    expect(nextSessionTitle([])).toBe('Session 1');
-    expect(nextSessionTitle([note({ title: 'Session 9', template: 'npc' })])).toBe('Session 1');
+  it('starts at Session 0', () => {
+    expect(nextSessionTitle([])).toBe('Session 0');
+    expect(nextSessionTitle([note({ title: 'Session 9', template: 'npc' })])).toBe('Session 0');
   });
 
   it('goes one past the highest numbered session', () => {
@@ -137,6 +137,10 @@ describe('nextSessionTitle', () => {
       note({ id: 'a', title: 'The heist', template: 'session' }),
       note({ id: 'b', title: 'Session 3: the docks', template: 'session' }),
     ];
-    expect(nextSessionTitle(notes)).toBe('Session 3');
+    expect(nextSessionTitle(notes)).toBe('Session 2');
+  });
+
+  it('follows on from Session 0', () => {
+    expect(nextSessionTitle([note({ title: 'Session 0', template: 'session' })])).toBe('Session 1');
   });
 });
