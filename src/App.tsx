@@ -23,6 +23,8 @@ import { createNote } from './db/notes';
 import type { Campaign, CampaignMap, Note, TemplateType } from './db/schema';
 import { useActionError } from './hooks/useActionError';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
+import { TagPage } from './components/tags/TagPage';
+import { TagsPage } from './components/tags/TagsPage';
 import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
 import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
@@ -193,6 +195,10 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
                   lookup={lookup}
                   onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
                 />
+              ) : route.page === 'tag' ? (
+                <TagPage notes={lookup.notes} path={route.path} />
+              ) : route.page === 'tags' ? (
+                <TagsPage notes={lookup.notes} />
               ) : route.page === 'verifyEmail' ? (
                 <VerifyEmailPage key={route.token} token={route.token} />
               ) : route.page === 'resetPassword' ? (

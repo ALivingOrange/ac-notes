@@ -2,6 +2,8 @@
 //   #/            home
 //   #/note/<id>   a note
 //   #/map/<id>    a map
+//   #/tags        every top-level tag
+//   #/tag/<path>  a tag's page (the path is URI-encoded, e.g. weapons/slashing)
 //   #/campaign    campaign settings: switch campaigns, backups, storage
 //   #/campaign/online-backup   the same page, scrolled to its Online backup section
 //   #/settings    user settings, such as keyboard shortcuts
@@ -17,6 +19,8 @@ export type Route =
   | { page: 'reportBug' }
   | { page: 'note'; noteId: string }
   | { page: 'map'; mapId: string }
+  | { page: 'tags' }
+  | { page: 'tag'; path: string }
   /** `token` is as it appears in the link; only the server knows whether it is valid. */
   | { page: 'verifyEmail'; token: string }
   | { page: 'resetPassword'; token: string };
@@ -27,12 +31,15 @@ export type CampaignSection = 'onlineBackup';
 export const CAMPAIGN_HREF = '#/campaign';
 /** The Online backup section of the campaign page. */
 export const ONLINE_BACKUP_HREF = '#/campaign/online-backup';
+export const TAGS_HREF = '#/tags';
 export const SETTINGS_HREF = '#/settings';
 export const REPORT_BUG_HREF = '#/report-bug';
 
 /** Must match the links the server emails (server/src/app.ts). */
 const VERIFY_EMAIL_PREFIX = '#/verify-email/';
 const RESET_PASSWORD_PREFIX = '#/reset-password/';
+
+const TAG_PREFIX = '#/tag/';
 
 /** Undoes encodeURIComponent; a hand-edited link with a broken % escape is kept as it is. */
 function decode(text: string): string {
@@ -46,6 +53,10 @@ function decode(text: string): string {
 export function parseRoute(hash: string): Route {
   if (hash === CAMPAIGN_HREF) return { page: 'campaign' };
   if (hash === ONLINE_BACKUP_HREF) return { page: 'campaign', section: 'onlineBackup' };
+  if (hash === TAGS_HREF) return { page: 'tags' };
+  if (hash.startsWith(TAG_PREFIX) && hash.length > TAG_PREFIX.length) {
+    return { page: 'tag', path: decode(hash.slice(TAG_PREFIX.length)) };
+  }
   if (hash === SETTINGS_HREF) return { page: 'settings' };
   if (hash === REPORT_BUG_HREF) return { page: 'reportBug' };
   if (hash.startsWith(VERIFY_EMAIL_PREFIX) && hash.length > VERIFY_EMAIL_PREFIX.length) {
@@ -62,6 +73,10 @@ export function parseRoute(hash: string): Route {
 
 export function noteHref(noteId: string): string {
   return `#/note/${encodeURIComponent(noteId)}`;
+}
+
+export function tagHref(path: string): string {
+  return `${TAG_PREFIX}${encodeURIComponent(path)}`;
 }
 
 export function mapHref(mapId: string): string {

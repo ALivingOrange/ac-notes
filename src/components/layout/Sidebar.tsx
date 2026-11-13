@@ -19,7 +19,15 @@ import {
 import { setLinkDragData } from '../../lib/linkDrag';
 import { parseExpandedMapIds, serializeExpandedMapIds, treeAncestorIds, type MapTreeNode } from '../../lib/mapTree';
 import { loadPreference, savePreference } from '../../lib/preferences';
-import { CAMPAIGN_HREF, mapHref, noteHref, ONLINE_BACKUP_HREF, REPORT_BUG_HREF, SETTINGS_HREF } from '../../lib/routes';
+import {
+  CAMPAIGN_HREF,
+  mapHref,
+  noteHref,
+  ONLINE_BACKUP_HREF,
+  REPORT_BUG_HREF,
+  SETTINGS_HREF,
+  TAGS_HREF,
+} from '../../lib/routes';
 import { formatBinding, formatBindings, type KeyBinding, type ShortcutSettings } from '../../lib/shortcuts';
 import { formatBytes } from '../../lib/storage';
 import { PanelHideButton } from './PanelToggle';
@@ -156,6 +164,11 @@ export function Sidebar({
           tourTarget="needsTemplate"
         />
       )}
+      <nav className="note-list" aria-label="Tags">
+        <h2>
+          <a href={TAGS_HREF}>Tags</a>
+        </h2>
+      </nav>
       <GroupedNotes notes={notes} notesById={notesById} activeNoteId={activeNoteId} />
 
       <footer className="sidebar-footer">

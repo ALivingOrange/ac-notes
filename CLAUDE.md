@@ -24,7 +24,8 @@ which only `src/db/` and tests import. One table isn't campaign data and is neve
 that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - **Note**: id (uuid), campaignId, title, aliases[], template (`npc|location|faction|item|session|lore|blank`),
   fields (Record<string, string | LinkRef>), body (markdown), createdAt, updatedAt. `fields.mainImage`
-  (`MAIN_IMAGE_FIELD_KEY`) is the id of the note's main image, on any template (see Note images)
+  (`MAIN_IMAGE_FIELD_KEY`) is the id of the note's main image, on any template (see Note images);
+  `fields.tags` (`TAGS_FIELD_KEY`) is a JSON array string of its tags, on any template (see Tags)
 - **Map** (`CampaignMap` in code): id, campaignId, title, imageBlobId, primaryParentMapId?, createdAt, updatedAt
 - **Image** (`CampaignImage` in code; exported as `StoredImage`, only id and blob): id, campaignId, blob, addedAt
   (ms; set when stored here, by import too). A map's picture, one shown in a note body, or a note's main image
@@ -69,6 +70,7 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - lore: no fields; for history, legends, and anything else that fits no other template. Unlike `blank`, it is
   a deliberate choice, so it stays out of "Needs a template"
 - blank: no fields
+Every template also has Tags and a main image (see Tags, Note images); neither is in `TEMPLATES`.
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
 Changing the template keeps the other templates' field values, hidden and not indexed; the editor says so in one muted
 line naming them and the templates that show them (`hiddenFieldsHint`, `src/lib/hiddenFields.ts`).
@@ -89,6 +91,22 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - A location with no Region map gets one while it is pinned (as a note) on other maps → the editor asks whether
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.
+
+## Tags
+- Every template has a tags section under its fields (`TagInput`, `src/components/notes/`): chips that link to the tag's
+  page, with a ×; Enter, comma, or Tab adds the typed text, Backspace in the empty box removes the last chip, and
+  suggestions are the campaign's tags (`searchByName`, arrows + Enter). Stored as `fields.tags`, a JSON array string,
+  absent when empty, read only through `noteTags` and written through `withTags` (`src/lib/tags.ts`). Being a string
+  field value, backups, encryption, and `isEmptyNote` need nothing special; it is not a "hidden field". The palette shows
+  it as `#a #b`.
+- `normalizeTag`: trim, drop a leading `#`, split on `/`, tidy each segment, drop empty ones. Tags match
+  case-insensitively (`tagKey`); one is shown with the spelling on the oldest note that uses it.
+- Nesting by `/` ("weapons/slashing/longswords"): a tag counts toward its whole ancestor chain, and notes may tag a
+  parent directly. `buildTagIndex` derives everything from the notes (no tag table); `tagPage` makes a page's content.
+- Routes: `#/tags` (top-level tags with counts; "Tags" link in the sidebar) and `#/tag/<encoded path>` (`TagPage`),
+  titled by the last segment. A tag page shows, top to bottom: a link to its parent ("All tags" for a top-level tag),
+  links to its children, then one heading per template ("NPCs in Longswords", `TEMPLATE_PLURALS`; blank is "Other notes")
+  with its notes sorted by title; templates with none are left out. The hierarchy is mentioned nowhere else.
 
 ## Big images
 - When an image chosen in "New map" is big (longest side over 4096 px or file over 2 MB; not SVG, GIF, or APNG),

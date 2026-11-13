@@ -2,6 +2,7 @@
 // so tabs and the back button's history are readable. Bug reports never use it
 // (a title is something the user wrote).
 
+import { tagName } from './tags';
 import type { Route } from './routes';
 
 export const APP_NAME = 'AC Notes';
@@ -14,6 +15,7 @@ export interface TitleSource {
 
 const PAGE_NAMES: Partial<Record<Route['page'], string>> = {
   campaign: 'Campaigns & backups',
+  tags: 'Tags',
   settings: 'Settings',
   reportBug: 'Report a bug',
   verifyEmail: 'Confirm your email',
@@ -36,6 +38,7 @@ export function documentTitle(route: Route, titles: TitleSource | undefined): st
     if (!record) return APP_NAME;
     return withAppName(record.title.trim() || 'Untitled');
   }
+  if (route.page === 'tag') return withAppName(tagName(route.path) || 'Tags');
   const name = PAGE_NAMES[route.page];
   return name ? withAppName(name) : APP_NAME;
 }

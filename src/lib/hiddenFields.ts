@@ -3,6 +3,7 @@
 
 import {
   MAIN_IMAGE_FIELD_KEY,
+  TAGS_FIELD_KEY,
   TEMPLATE_LABELS,
   TEMPLATE_TYPES,
   TEMPLATES,
@@ -48,7 +49,7 @@ function isFilled(value: FieldValue | undefined): boolean {
 export function hiddenFields(template: TemplateType, fields: Record<string, FieldValue>): HiddenFields | undefined {
   const shown = new Set(TEMPLATES[template].map((field) => field.key));
   const hidden = Object.keys(fields).filter(
-    (key) => key !== MAIN_IMAGE_FIELD_KEY && !shown.has(key) && isFilled(fields[key]),
+    (key) => key !== MAIN_IMAGE_FIELD_KEY && key !== TAGS_FIELD_KEY && !shown.has(key) && isFilled(fields[key]),
   );
   if (hidden.length === 0) return undefined;
 

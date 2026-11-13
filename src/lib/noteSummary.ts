@@ -1,6 +1,7 @@
 // Short, plain-text descriptions of a note, for the command palette, hover
 // previews, and anywhere else a note is shown without opening it.
 
+import { noteTags } from './tags';
 import { isLinkRef, TEMPLATES, type CampaignMap, type LinkRef, type Note } from '../db/schema';
 import { DELETED_TEXT } from './format';
 import { parseBody, type NamedNote } from './wikilinks';
@@ -40,6 +41,8 @@ export function fieldTexts(note: Note, titleOf: TitleLookup): FieldText[] {
       if (title !== undefined) texts.push({ label: field.label, text: title });
     }
   }
+  const tags = noteTags(note);
+  if (tags.length > 0) texts.push({ label: 'Tags', text: tags.map((tag) => `#${tag}`).join(' ') });
   return texts;
 }
 

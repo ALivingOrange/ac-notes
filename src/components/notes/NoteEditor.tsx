@@ -36,6 +36,8 @@ import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor, BodyModeTabs } from './BodyEditor';
 import { LinkFieldInput } from './LinkFieldInput';
 import { MainImageField } from './MainImageField';
+import { TagInput } from './TagInput';
+import { buildTagIndex, noteTags, withTags } from '../../lib/tags';
 import { linkPreview } from './linkPreview';
 import { MarkdownView } from './MarkdownView';
 import { ReplacePinsDialog, type ReplacePinsRequest } from './ReplacePinsDialog';
@@ -74,6 +76,10 @@ async function discardIfEmpty(noteId: string, flushEdits: () => Promise<void>) {
 export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex, lookup.mapsById));
   const draftRef = useRef(draft);
+  const campaignTags = useMemo(
+    () => [...buildTagIndex(lookup.notes).values()].map((info) => info.path),
+    [lookup.notes],
+  );
   // Notes open ready to read, unless nothing has been written in them yet.
   const [bodyMode, setBodyMode] = useState<'write' | 'preview'>(isUnwrittenBody(note.body) ? 'write' : 'preview');
   const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
@@ -338,6 +344,15 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
           />
         </div>
         {TEMPLATES[draft.template].map(renderField)}
+        <div className="field field-wide">
+          <label htmlFor="note-tags">Tags</label>
+          <TagInput
+            id="note-tags"
+            tags={noteTags(draft)}
+            campaignTags={campaignTags}
+            onChange={(tags) => change({ fields: withTags(draftRef.current.fields, tags) })}
+          />
+        </div>
         <MainImageField
           campaignId={note.campaignId}
           imageId={mainImageId(draft.fields)}

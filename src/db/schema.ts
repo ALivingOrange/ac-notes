@@ -49,6 +49,17 @@ export type TemplateType = 'npc' | 'location' | 'faction' | 'item' | 'session' |
 /** Every template, in the order the template picker shows them. */
 export const TEMPLATE_TYPES: TemplateType[] = ['npc', 'location', 'faction', 'item', 'session', 'lore', 'blank'];
 
+/** Plural names for headings such as "NPCs in Waterdeep"; blank notes are "Other notes". */
+export const TEMPLATE_PLURALS: Record<TemplateType, string> = {
+  npc: 'NPCs',
+  location: 'Locations',
+  faction: 'Factions',
+  item: 'Items',
+  session: 'Sessions',
+  lore: 'Lore',
+  blank: 'Other notes',
+};
+
 export const TEMPLATE_LABELS: Record<TemplateType, string> = {
   npc: 'NPC',
   location: 'Location',
@@ -65,6 +76,13 @@ export const TEMPLATE_LABELS: Record<TemplateType, string> = {
  * because it is neither a text nor a link field.
  */
 export const MAIN_IMAGE_FIELD_KEY = 'mainImage';
+
+/**
+ * The key in a note's `fields` that holds its tags: a JSON array string such as
+ * `'["weapons/slashing","act 2"]'`, absent when empty. Every template has it.
+ * Read it only through `noteTags` (src/lib/tags.ts).
+ */
+export const TAGS_FIELD_KEY = 'tags';
 
 /** A template field holds either plain text or a link to a note/map. */
 export type FieldValue = string | LinkRef;

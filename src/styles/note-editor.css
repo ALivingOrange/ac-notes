@@ -409,3 +409,56 @@ button.wikilink {
 .wikilink-missing {
   cursor: help;
 }
+
+/* Tags */
+
+.tag-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+
+.tag-chip a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tag-chip a:hover {
+  text-decoration: underline;
+}
+
+.tag-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0 0.3rem;
+}
+
+.tag-input-box {
+  position: relative;
+  flex: 1;
+  min-width: 10rem;
+}
+
+.tag-input-box input {
+  width: 100%;
+}
+
+.tag-page ul {
+  padding-left: 1.2rem;
+}
+
+.tag-links ul {
+  margin: 0.25rem 0 1rem;
+}
