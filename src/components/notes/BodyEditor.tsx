@@ -207,7 +207,7 @@ export function BodyEditor({ id, value, onChange, options, nameIndex, onAddImage
   }
 
   return (
-    <div className="body-editor">
+    <div className="body-editor" data-tour="body">
       <textarea
         ref={textareaRef}
         id={id}
@@ -336,7 +336,7 @@ export function BodyModeTabs({ mode, onChange, textareaId }: BodyModeTabsProps) 
 
   const keyText = formatBindings(keys);
   return (
-    <div className="tabs" role="tablist" aria-label="Body view" data-tour="body">
+    <div className="tabs" role="tablist" aria-label="Body view">
       {(['write', 'preview'] as const).map((tab) => (
         <button
           key={tab}
