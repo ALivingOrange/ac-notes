@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { recordError } from '../lib/errorLog';
 
 /** Errors whose messages are written for the user. (Checked by name, so lazily loaded classes need not be imported.) */
-const EXPLAINED_ERRORS = ['SaveError'];
+const EXPLAINED_ERRORS = ['SaveError', 'SaveHeldError'];
 
 /** The text shown for an action that failed. */
 export function describeActionError(error: unknown): string {

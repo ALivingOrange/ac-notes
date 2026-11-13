@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCampaign, getCampaign, recordRecentNote, setActiveSession, setFavoriteNote } from './campaigns';
 import { buildNameIndex, toEditor, toStorage } from '../lib/wikilinks';
-import { getBacklinks, getOutgoingLinks } from './linkIndex';
+import { getAllLinks, getBacklinks, getOutgoingLinks, rebuildLinkIndex } from './linkIndex';
+import { db } from './database';
 import { createMap } from './maps';
 import { createPin } from './pins';
-import { createNote, createStubForLink, deleteNote, deleteNoteIfEmpty, getNote, listNotes, updateNote } from './notes';
+import {
+  createNote,
+  createStubForLink,
+  deleteNote,
+  deleteNoteIfEmpty,
+  getNote,
+  listNotes,
+  restoreNote,
+  updateNote,
+} from './notes';
 
 describe('notes repository', () => {
   afterEach(() => {
@@ -64,6 +74,50 @@ describe('notes repository', () => {
     expect(await getBacklinks('note', tavern.id)).toEqual([
       { sourceKind: 'note', sourceId: durnan.id, targetKind: 'note', targetId: tavern.id, via: 'field' },
     ]);
+  });
+
+  it('restores a deleted note with its links, favorite, recent, and active session', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const city = await createNote({ campaignId: campaign.id, title: 'Waterdeep', template: 'location' });
+    const other = await createNote({ campaignId: campaign.id, title: 'Other', template: 'session' });
+    const session = await createNote({
+      campaignId: campaign.id,
+      title: 'Session 1',
+      template: 'session',
+      body: `In [[id:${city.id}]].`,
+    });
+    await setFavoriteNote(campaign.id, other.id, true);
+    await setFavoriteNote(campaign.id, session.id, true);
+    await setFavoriteNote(campaign.id, city.id, true);
+    await recordRecentNote(campaign.id, session.id);
+    await setActiveSession(campaign.id, session.id);
+    const before = await getCampaign(campaign.id);
+    const linksBefore = await getAllLinks();
+
+    const deleted = await deleteNote(session.id);
+    expect(deleted).toBeDefined();
+    await restoreNote(deleted!);
+
+    expect(await getNote(session.id)).toEqual(session);
+    expect(await getCampaign(campaign.id)).toEqual(before);
+    // Invariant 2: the incremental index matches one rebuilt from scratch.
+    const incremental = await getAllLinks();
+    expect(incremental).toEqual(linksBefore);
+    await rebuildLinkIndex();
+    expect(await getAllLinks()).toEqual(incremental);
+  });
+
+  it('returns nothing when deleting a note that does not exist', async () => {
+    expect(await deleteNote('missing')).toBeUndefined();
+  });
+
+  it('will not restore a note into a campaign that was deleted', async () => {
+    const campaign = await createCampaign('Waterdeep');
+    const note = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+    const deleted = await deleteNote(note.id);
+    await db.campaigns.delete(campaign.id);
+    await expect(restoreNote(deleted!)).rejects.toThrow();
+    expect(await getNote(note.id)).toBeUndefined();
   });
 
   it('updates the LinkIndex on every save, from body wikilinks and link fields', async () => {

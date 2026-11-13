@@ -41,7 +41,9 @@ import {
 } from '../../lib/mapView';
 import { mainImageId } from '../../lib/noteImages';
 import type { TitleLookup } from '../../lib/noteSummary';
-import { pinUndoMessage, popUndo, pushUndo, type PinUndo } from '../../lib/pinUndo';
+import { pinUndoMessage, type PinUndo } from '../../lib/pinUndo';
+import { popUndo, pushUndo } from '../../lib/undoStack';
+import { UNDO_TOAST_MS, UndoToast } from '../common/UndoToast';
 import { matchesShortcut, SHORTCUT_ACTIONS } from '../../lib/shortcuts';
 import {
   PIN_BUBBLE_SIZE_PX,
@@ -67,7 +69,6 @@ const BUBBLE_DELAY_MS = 200;
 const ZOOM_IN_RANGE_PX = 200;
 
 /** How long the "Pin moved · Undo" toast stays. */
-const UNDO_TOAST_MS = 7000;
 
 /** The animations of a map coming on screen (styles/maps.css) whose end ends `entering`; pins have their own. */
 const ENTERING_ANIMATIONS = new Set(['map-enter-in', 'map-enter-out', 'map-enter-bubble', 'map-reveal', 'map-unblur']);
@@ -268,9 +269,23 @@ export function MapViewer({
     },
   }));
 
+  // Ctrl+Z undoes the last pin move or delete. It listens in the capture phase so it runs before
+  // the note-delete undo (which bubbles and skips handled keys): on a map, pins are undone first.
+  useEffect(() => {
+    function handleUndoKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || !isUndoKey(event) || isTyping(event.target)) return;
+      if (event.target instanceof Element && event.target.closest('dialog')) return;
+      if (SHORTCUT_ACTIONS.some((shortcut) => matchesShortcut(event, settings.shortcuts[shortcut], false))) return;
+      if (undoStack.length === 0 || leaving || dragged) return;
+      event.preventDefault();
+      undoLast();
+    }
+    window.addEventListener('keydown', handleUndoKey, true);
+    return () => window.removeEventListener('keydown', handleUndoKey, true);
+  });
+
   // Escape closes the pin popover; otherwise the close shortcut (Escape
-  // unless changed in Settings) zooms out. Then the fixed map keys: Ctrl+Z
-  // undoes the last pin move or delete, + or = and − zoom a step, 0 fits the
+  // unless changed in Settings) zooms out. Then the fixed map keys: + or = and − zoom a step, 0 fits the
   // map, arrows pan. None of them navigates.
   // Typing in a field or a dialog is left alone, and so are the app-wide
   // shortcuts (App handles them). Re-attached on every render so it sees the
@@ -290,12 +305,6 @@ export function MapViewer({
         return;
       }
       if (SHORTCUT_ACTIONS.some((shortcut) => matchesShortcut(event, settings.shortcuts[shortcut], false))) return;
-      if (isUndoKey(event)) {
-        if (undoStack.length === 0 || leaving || dragged) return;
-        event.preventDefault();
-        undoLast();
-        return;
-      }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (leaving || popover || target?.closest('.pin-popover')) return;
       const key = MAP_KEYS[event.key];
@@ -893,14 +902,7 @@ export function MapViewer({
       )}
 
       <ActionErrorText error={action.error} className="map-error" />
-      {undoToast && (
-        <div className="map-toast" role="status">
-          {pinUndoMessage(undoToast)} ·{' '}
-          <button type="button" className="map-toast-undo" title="Undo (Ctrl+Z)" onClick={undoLast}>
-            Undo
-          </button>
-        </div>
-      )}
+      {undoToast && <UndoToast className="map-toast" message={pinUndoMessage(undoToast)} onUndo={undoLast} />}
       <p className="map-hint">
         Click to add a pin ·{' '}
         {settings.maps.scrollMode === 'pan'

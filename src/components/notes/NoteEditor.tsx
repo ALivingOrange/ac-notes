@@ -31,6 +31,7 @@ import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
+import { useRecordNoteDelete } from './NoteUndo';
 import { BacklinksPanel } from './BacklinksPanel';
 import { BodyEditor, BodyModeTabs } from './BodyEditor';
 import { LinkFieldInput } from './LinkFieldInput';
@@ -78,6 +79,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
   const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
   const action = useActionError();
   const confirm = useConfirm();
+  const recordNoteDelete = useRecordNoteDelete();
 
   // The `updatedAt` this window last loaded or saved. A newer one in the live note came from somewhere else.
   const knownUpdatedAt = useRef(note.updatedAt);
@@ -214,7 +216,8 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
     }
 
     await autosave.cancel();
-    await deleteNote(note.id);
+    const deleted = await deleteNote(note.id);
+    if (deleted) recordNoteDelete(deleted);
     onDeleted();
   }
 

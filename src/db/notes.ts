@@ -132,18 +132,67 @@ export async function createStubForLink(sourceNoteId: string, name: string): Pro
   });
 }
 
+/** A deleted note and where it sat in its campaign's lists, so `restoreNote` can put it all back. */
+export interface DeletedNote {
+  note: Note;
+  /** Its place in the campaign's favorites, if it was one. */
+  favoriteIndex?: number;
+  /** Its place in the recents, if it was in them. */
+  recentIndex?: number;
+  wasActiveSession: boolean;
+}
+
+/** `ids` with `id` put back at `index` (or the end), unless it is already there. */
+function withIdAt(ids: string[], id: string, index: number | undefined): string[] {
+  if (index === undefined || ids.includes(id)) return ids;
+  return [...ids.slice(0, index), id, ...ids.slice(index)];
+}
+
 /**
  * Deletes the note and the links it made, and takes it out of the sidebar's
  * favorites and recents. Links from other notes and pins to this note are
- * kept, so they show up as broken instead of disappearing.
+ * kept, so they show up as broken instead of disappearing. Returns what
+ * `restoreNote` needs to undo it (undefined if there was no such note).
  */
-export async function deleteNote(id: string): Promise<void> {
-  await db.transaction('rw', db.notes, db.linkIndex, db.campaigns, async () => {
+export async function deleteNote(id: string): Promise<DeletedNote | undefined> {
+  return db.transaction('rw', db.notes, db.linkIndex, db.campaigns, async () => {
     const note = await db.notes.get(id);
-    if (!note) return;
+    if (!note) return undefined;
+    const campaign = await db.campaigns.get(note.campaignId);
+    const favoriteIndex = campaign?.favoriteNoteIds.indexOf(id);
+    const recentIndex = campaign?.recentNoteIds.indexOf(id);
+    const deleted: DeletedNote = {
+      note,
+      wasActiveSession: campaign?.activeSessionId === id,
+      ...(favoriteIndex !== undefined && favoriteIndex >= 0 ? { favoriteIndex } : {}),
+      ...(recentIndex !== undefined && recentIndex >= 0 ? { recentIndex } : {}),
+    };
     await db.notes.delete(id);
     await deleteLinksForSource('note', id);
     await forgetNote(note.campaignId, id);
+    return deleted;
+  });
+}
+
+/**
+ * Undoes `deleteNote`: the note comes back with the same id and contents, its
+ * links are rebuilt, and it returns to the favorites, recents, and active
+ * session where those spots are still free. Fails if its campaign is gone.
+ */
+export async function restoreNote(deleted: DeletedNote): Promise<void> {
+  const { note } = deleted;
+  await db.transaction('rw', db.notes, db.linkIndex, db.campaigns, async () => {
+    const campaign = await db.campaigns.get(note.campaignId);
+    if (!campaign) throw new Error(`Campaign not found: ${note.campaignId}`);
+    await db.notes.put(note);
+    await setLinksForSource('note', note.id, linksFromNote(note));
+    const restored = {
+      ...campaign,
+      favoriteNoteIds: withIdAt(campaign.favoriteNoteIds, note.id, deleted.favoriteIndex),
+      recentNoteIds: withIdAt(campaign.recentNoteIds, note.id, deleted.recentIndex),
+    };
+    if (deleted.wasActiveSession && restored.activeSessionId === undefined) restored.activeSessionId = note.id;
+    await db.campaigns.put(restored);
   });
 }
 

@@ -13,6 +13,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { TemplatePicker } from './components/layout/TemplatePicker';
 import { MapPage } from './components/maps/MapPage';
 import { NewMapDialog, type NewMapRequest } from './components/maps/NewMapDialog';
+import { NoteUndoProvider } from './components/notes/NoteUndo';
 import { NotePage } from './components/notes/NotePage';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { Tutorial } from './components/tutorial/Tutorial';
@@ -141,96 +142,98 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
 
   return (
     <ConfirmProvider>
-      <div className="app-layout">
-        {sidebarOpen ? (
-          <Sidebar
-            campaignId={campaign.id}
-            campaignName={campaign.name}
+      <NoteUndoProvider>
+        <div className="app-layout">
+          {sidebarOpen ? (
+            <Sidebar
+              campaignId={campaign.id}
+              campaignName={campaign.name}
+              notes={lookup?.notes ?? NO_NOTES}
+              notesById={notesById ?? NO_NOTES_BY_ID}
+              favoriteNoteIds={campaign.favoriteNoteIds}
+              recentNoteIds={campaign.recentNoteIds}
+              maps={maps}
+              activeSession={session}
+              storage={storage}
+              activeNoteId={route.page === 'note' ? route.noteId : undefined}
+              activeMapId={route.page === 'map' ? route.mapId : undefined}
+              shortcuts={shortcuts}
+              onNewNote={() => setPickerOpen(true)}
+              onNewMap={() => setMapDialog({})}
+              onSearch={() => setPaletteOpen(true)}
+              onEndSession={() => action.run(() => setActiveSession(campaign.id, undefined))}
+              onHide={() => setSidebarOpen(false)}
+              onReplayTutorial={() => setTutorial(FRESH_TUTORIAL)}
+            />
+          ) : (
+            <PanelRail side="left" label="Sidebar" onShow={() => setSidebarOpen(true)} />
+          )}
+          <main className="main-pane">
+            <ActionErrorText error={action.error} className="page-error" />
+            {/* Crashing on one page leaves the sidebar working, and going to another page clears it. */}
+            <CrashBoundary key={window.location.hash}>
+              {!lookup ? (
+                <p className="page-message">Loading…</p>
+              ) : route.page === 'note' ? (
+                <NotePage
+                  key={route.noteId}
+                  noteId={route.noteId}
+                  campaignId={campaign.id}
+                  onSwitchCampaign={onSwitchCampaign}
+                  lookup={lookup}
+                  favoriteNoteIds={campaign.favoriteNoteIds}
+                  activeSessionId={session?.id}
+                />
+              ) : route.page === 'map' ? (
+                <MapPage
+                  key={route.mapId}
+                  mapId={route.mapId}
+                  campaignId={campaign.id}
+                  onSwitchCampaign={onSwitchCampaign}
+                  lookup={lookup}
+                  onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
+                />
+              ) : route.page === 'verifyEmail' ? (
+                <VerifyEmailPage key={route.token} token={route.token} />
+              ) : route.page === 'resetPassword' ? (
+                <ResetPasswordPage key={route.token} token={route.token} />
+              ) : route.page === 'settings' ? (
+                <SettingsPage />
+              ) : route.page === 'reportBug' ? (
+                <BugReportPage />
+              ) : route.page === 'campaign' ? (
+                <CampaignPage
+                  campaign={campaign}
+                  noteCount={lookup.notes.length}
+                  mapCount={maps.length}
+                  storage={storage}
+                  section={route.section}
+                  onSwitchCampaign={onSwitchCampaign}
+                />
+              ) : (
+                <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} shortcuts={shortcuts} />
+              )}
+            </CrashBoundary>
+          </main>
+          <TemplatePicker
+            open={pickerOpen}
+            onPick={(template) => action.run(() => createFromTemplate(template))}
+            onClose={() => setPickerOpen(false)}
+          />
+          <NewMapDialog request={mapDialog} onCreate={createMapFromDialog} onClose={() => setMapDialog(null)} />
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
             notes={lookup?.notes ?? NO_NOTES}
             notesById={notesById ?? NO_NOTES_BY_ID}
-            favoriteNoteIds={campaign.favoriteNoteIds}
-            recentNoteIds={campaign.recentNoteIds}
             maps={maps}
-            activeSession={session}
-            storage={storage}
-            activeNoteId={route.page === 'note' ? route.noteId : undefined}
-            activeMapId={route.page === 'map' ? route.mapId : undefined}
-            shortcuts={shortcuts}
-            onNewNote={() => setPickerOpen(true)}
-            onNewMap={() => setMapDialog({})}
-            onSearch={() => setPaletteOpen(true)}
-            onEndSession={() => action.run(() => setActiveSession(campaign.id, undefined))}
-            onHide={() => setSidebarOpen(false)}
-            onReplayTutorial={() => setTutorial(FRESH_TUTORIAL)}
+            recentNoteIds={campaign.recentNoteIds}
+            titleOf={lookup?.titleOf ?? NO_TITLES}
+            onCreate={(title) => action.run(() => createBlankNote(title))}
           />
-        ) : (
-          <PanelRail side="left" label="Sidebar" onShow={() => setSidebarOpen(true)} />
-        )}
-        <main className="main-pane">
-          <ActionErrorText error={action.error} className="page-error" />
-          {/* Crashing on one page leaves the sidebar working, and going to another page clears it. */}
-          <CrashBoundary key={window.location.hash}>
-            {!lookup ? (
-              <p className="page-message">Loading…</p>
-            ) : route.page === 'note' ? (
-              <NotePage
-                key={route.noteId}
-                noteId={route.noteId}
-                campaignId={campaign.id}
-                onSwitchCampaign={onSwitchCampaign}
-                lookup={lookup}
-                favoriteNoteIds={campaign.favoriteNoteIds}
-                activeSessionId={session?.id}
-              />
-            ) : route.page === 'map' ? (
-              <MapPage
-                key={route.mapId}
-                mapId={route.mapId}
-                campaignId={campaign.id}
-                onSwitchCampaign={onSwitchCampaign}
-                lookup={lookup}
-                onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
-              />
-            ) : route.page === 'verifyEmail' ? (
-              <VerifyEmailPage key={route.token} token={route.token} />
-            ) : route.page === 'resetPassword' ? (
-              <ResetPasswordPage key={route.token} token={route.token} />
-            ) : route.page === 'settings' ? (
-              <SettingsPage />
-            ) : route.page === 'reportBug' ? (
-              <BugReportPage />
-            ) : route.page === 'campaign' ? (
-              <CampaignPage
-                campaign={campaign}
-                noteCount={lookup.notes.length}
-                mapCount={maps.length}
-                storage={storage}
-                section={route.section}
-                onSwitchCampaign={onSwitchCampaign}
-              />
-            ) : (
-              <HomePage campaignName={campaign.name} noteCount={lookup.notes.length} shortcuts={shortcuts} />
-            )}
-          </CrashBoundary>
-        </main>
-        <TemplatePicker
-          open={pickerOpen}
-          onPick={(template) => action.run(() => createFromTemplate(template))}
-          onClose={() => setPickerOpen(false)}
-        />
-        <NewMapDialog request={mapDialog} onCreate={createMapFromDialog} onClose={() => setMapDialog(null)} />
-        <CommandPalette
-          open={paletteOpen}
-          onClose={() => setPaletteOpen(false)}
-          notes={lookup?.notes ?? NO_NOTES}
-          notesById={notesById ?? NO_NOTES_BY_ID}
-          maps={maps}
-          recentNoteIds={campaign.recentNoteIds}
-          titleOf={lookup?.titleOf ?? NO_TITLES}
-          onCreate={(title) => action.run(() => createBlankNote(title))}
-        />
-        <Tutorial state={tutorial} onChange={setTutorial} shortcuts={shortcuts} />
-      </div>
+          <Tutorial state={tutorial} onChange={setTutorial} shortcuts={shortcuts} />
+        </div>
+      </NoteUndoProvider>
     </ConfirmProvider>
   );
 }

@@ -132,4 +132,19 @@ describe('NoteEditor', () => {
     await screen.findByDisplayValue('Again');
     expect((await getNote(note.id))?.title).toBe('Again');
   });
+
+  it('undoes deleting a note from the toast, and opens it again', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    const note = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc', body: 'Writer.' });
+    const { user } = renderApp(campaign.id, `#/note/${note.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete note' }));
+    await waitFor(async () => expect(await getNote(note.id)).toBeUndefined());
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => expect((await getNote(note.id))?.body).toBe('Writer.'));
+    await screen.findByDisplayValue('Volo');
+    expect(window.location.hash).toBe(`#/note/${note.id}`);
+  });
 });

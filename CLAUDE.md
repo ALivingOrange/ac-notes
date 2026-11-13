@@ -431,9 +431,16 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   matches) stop at the zoom limits and never navigate. Math in `src/lib/mapView.ts` (`wheelAction`, `zoomStep`, `panStep`).
   The hint under the map follows the settings: the scroll mode, and the close shortcut's actual keys (`ShortcutKeys`;
   with none, only "click outside the map").
-- Moving or deleting a pin can be undone: a toast ("Pin moved · Undo", about 7 s, replaced by the next one) and Ctrl+Z
-  (Cmd+Z; not while typing). The stack (`src/lib/pinUndo.ts`, last 5) is in memory and forgotten when the map is left.
-  A delete is undone with `restorePin` (same id and fields, LinkIndex refreshed), a move by putting x/y back.
+- Undo toast and Ctrl+Z (Cmd+Z; not while typing or in a dialog): one `UndoToast` ("<what happened> · Undo", about 7 s,
+  replaced by the next one) and a short in-memory stack (`src/lib/undoStack.ts`, last 5) serve two kinds of change.
+  Moving or deleting a pin: the stack (`src/lib/pinUndo.ts`) is forgotten when the map is left; a delete is undone with
+  `restorePin` (same id and fields, LinkIndex refreshed), a move by putting x/y back. Deleting a note ("Note deleted"):
+  `NoteUndoProvider` (`NoteUndo.tsx`) keeps the stack for the open campaign until reload. `deleteNote` returns a
+  `DeletedNote` (the note and its place in favorites, recents, and active session); `restoreNote` puts it back in one
+  transaction (same id, links rebuilt; favorite, recent, and session only where still free; fails if its campaign is
+  gone) and opens it. Links and pins to it were never removed, so they stop being broken. Emptied new notes
+  (`deleteNoteIfEmpty`) get no undo. On a map, Ctrl+Z undoes pins first: `MapViewer` takes the key in the capture phase
+  and marks it handled, and the note undo (bubble phase) skips handled keys.
 - Deleting a note leaves like closing it: to its map if opened from a pin, else `history.back()` when the entry before
   is in the app and isn't that note or an emailed link, else home (`leaveDeletedNote`; each entry the app makes keeps
   the hash before it in `history.state`, see `trackPreviousPages` in `src/lib/routes.ts`).
