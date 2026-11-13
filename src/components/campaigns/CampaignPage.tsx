@@ -36,6 +36,7 @@ interface CampaignPageProps {
 // they are used, which keeps the bundle the app starts with smaller. The
 // service worker precaches them anyway, so they work offline.
 const loadBackup = () => import('../../db/backup');
+const loadMarkdownExport = () => import('../../db/markdownExport');
 const loadSeed = () => import('../../sample/seed');
 const loadFolderImport = () => import('../../lib/folderImport');
 
@@ -139,6 +140,17 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
         kind: 'info',
         text: `Exported ${plural(noteCount, 'note')} and ${plural(mapCount, 'map')} to ${fileName}.`,
       };
+    });
+  }
+
+  function exportMarkdown() {
+    void run(async () => {
+      await autosave.flush();
+      const { exportCampaignMarkdown, markdownFileName } = await loadMarkdownExport();
+      const bytes = await exportCampaignMarkdown(campaign.id);
+      const fileName = markdownFileName(name.trim());
+      downloadFile(new Blob([bytes], { type: 'application/zip' }), fileName);
+      return { kind: 'info', text: `Exported ${plural(noteCount, 'note')} as Markdown to ${fileName}.` };
     });
   }
 
@@ -297,7 +309,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       </section>
 
       <section className="settings-section" aria-labelledby="folder-import-heading">
-        <h2 id="folder-import-heading">Import folder</h2>
+        <h2 id="folder-import-heading">Markdown files</h2>
         <p>
           Makes a new campaign from a folder of notes: Markdown or plain text files, from any notes app (Obsidian,
           Logseq, a Notion export…) or just a folder. Each note is given a template by fixed rules, and you can adjust
@@ -305,9 +317,23 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
           in a Maps folder or linked from a location note become maps. If an import comes out wrong, it may be a format
           that isn’t supported yet, so please let the dev know.
         </p>
-        <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
-          Import folder…
-        </button>
+        <div className="button-row">
+          <button
+            type="button"
+            className="small-button"
+            disabled={busy}
+            onClick={() => folderInputRef.current?.click()}
+          >
+            Import folder…
+          </button>
+          <button type="button" className="small-button" disabled={busy} onClick={exportMarkdown}>
+            Export as Markdown…
+          </button>
+        </div>
+        <p className="muted">
+          Markdown export keeps notes, fields, tags, links, and images, and the maps as picture files. Pins, favorites,
+          and recent notes don’t fit in Markdown, so “Export campaign” stays the full backup.
+        </p>
         <input
           ref={folderInputRef}
           type="file"

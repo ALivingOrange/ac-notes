@@ -34,16 +34,16 @@ and reload.
 Online backup is off (its section is hidden) unless the app is built with `VITE_SYNC_URL`. To use a local server,
 copy `.env.example` to `.env.local` (it points at `http://localhost:8787`) and restart `npm run dev`.
 
-## Importing an Obsidian vault from the command line
+## Importing a folder of notes from the command line
 
-The importer behind **Campaigns & backups → Import Obsidian folder…** also runs from the command line, which prints
+The importer behind **Campaigns & backups → Import folder…** also runs from the command line, which prints
 what it did with every note:
 
 ```sh
-npm run import-folder -- <vault folder> [--name "Campaign name"] [--out file.zip]
+npm run import-folder -- <folder> [--name "Campaign name"] [--out file.zip]
 ```
 
-That writes a campaign backup .zip; import it in the app with **Import from .zip…**. Templates come from a note's
+The folder can be an Obsidian vault, a Logseq graph, a Notion export, or any folder of `.md` / `.txt` files. That writes a campaign backup .zip; import it in the app with **Import from .zip…**. Tags (`tags:`, `tags::`, `#tag`) become note tags. Templates come from a note's
 `type:` property, tags, folder names (`NPCs/`, `Locations/`, `History/`, ...), session-like file names, or telling
 field names, and anything else becomes a blank note. `[[wikilinks]]` and `[text](Note.md)` links become real links,
 and fields like `location:` or `**Leader:** [[Someone]]` fill the template's fields. Images in a Maps folder, or
@@ -51,7 +51,7 @@ linked from a location note, become maps. The script runs the TypeScript directl
 
 ## A large campaign, for performance checks
 
-`scripts/generate-large-vault.ts` writes a made-up vault (3000 notes with links, fields, and aliases, and 200 small
+`scripts/generate-large-vault.ts` writes a made-up folder of notes (3000 notes with links, fields, and aliases, and 200 small
 map images by default; the same every time), which the importer turns into a backup .zip:
 
 ```sh

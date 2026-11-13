@@ -33,7 +33,7 @@ Inside `src/`:
 | `components/` | React components, by area: `layout/` (sidebar, panels, command palette), `notes/`, `maps/`, `campaigns/` (the Campaigns & backups page), and `common/` (small shared pieces) |
 | `hooks/` | React hooks: live data from the repository, autosave, map gestures, preferences |
 | `db/` | The repository layer: every read and write of IndexedDB goes through its functions. `schema.ts` holds the data model, `database.ts` the Dexie tables |
-| `lib/` | Plain logic with no React or database: wikilinks, automation rules, search, grouping, map math, the Obsidian importer |
+| `lib/` | Plain logic with no React or database: wikilinks, automation rules, search, grouping, map math, the folder importer and Markdown exporter |
 | `sample/` | The sample campaign (`seed.ts`) and its map images |
 | `styles/` | CSS, one file per part of the screen, imported in order by `styles/index.css` |
 
@@ -381,7 +381,7 @@ flowchart LR
 
 ## Untrusted files
 
-Imported backups, Obsidian vaults, and images (maps' and notes') may be hostile, and the login and every note are one script
+Imported backups, note folders, and images (maps' and notes') may be hostile, and the login and every note are one script
 away in the app's origin. The rules hold where the content is used rather than when it is imported, so they cover
 whatever is already stored, and no import path can skip them.
 
@@ -496,7 +496,7 @@ caret, so a preview never shows it broken.
 - **Backups.** Export holds every image the campaign's maps and note bodies use. Online backups need no change:
   each image is already encrypted on its own (`image:<id>`), the server accepts images no map uses, and since note
   bodies are encrypted, it can't tell which note shows which image.
-- **Obsidian.** An image embedded in a note (`![[portrait.png]]`) that isn't imported as a map becomes a note image.
+- **Folder import.** An image embedded in a note (`![[portrait.png]]`) that isn't imported as a map becomes a note image.
 
 ## Shrinking big images
 

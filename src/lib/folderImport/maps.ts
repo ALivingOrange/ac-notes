@@ -69,6 +69,9 @@ export function resolveImage(lookup: ImageLookup, target: string, from: VaultNot
 /** "World Maps", "maps", "Map" are map folders; "Mapping" isn't. */
 const MAP_FOLDER = /(?:^|[^\p{L}\p{N}])maps?$/iu;
 
+/** The folder the Markdown export puts note pictures in. They are pictures, never maps, even when a location shows one. */
+export const NOTE_IMAGE_FOLDER = 'Note images';
+
 /** Whether the rules import each image, and why. */
 export function pickImages(
   images: readonly VaultImage[],
@@ -106,12 +109,15 @@ export function pickImages(
       .reverse()
       .find((name) => MAP_FOLDER.test(name));
     const location = linkedFrom.get(image.path);
+    const inNoteImages = image.path.split('/').slice(0, -1).includes(NOTE_IMAGE_FOLDER);
     const pick =
       folder !== undefined
         ? { imported: true, reason: `folder "${folder}"` }
-        : location !== undefined
-          ? { imported: true, reason: `linked from "${location}"` }
-          : { imported: false, reason: 'not in a Maps folder or a location note' };
+        : inNoteImages
+          ? { imported: false, reason: `in a "${NOTE_IMAGE_FOLDER}" folder` }
+          : location !== undefined
+            ? { imported: true, reason: `linked from "${location}"` }
+            : { imported: false, reason: 'not in a Maps folder or a location note' };
     const chosen = choices?.included?.[image.path];
     picks.set(image.path, chosen === undefined ? pick : { ...pick, imported: chosen });
   }

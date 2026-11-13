@@ -246,29 +246,48 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Seen state is one preference per browser (`useTutorialState`), not backed up. "Tutorial" in the sidebar footer
   resets it, replaying the intro and every tip.
 
-## Obsidian import
-- `src/lib/folderImport/` (`index.ts` runs the steps; one file per step) turns a vault's files and images into a
-  `CampaignBackup` (new ids, a new campaign). The "Import Obsidian folder…" button on `#/campaign` reads a folder
-  (`webkitdirectory`, via `readVaultFolder`) and opens `VaultImportDialog`, which has two pages. Notes: one column per
-  template; notes or whole folders can be dragged, or moved with 1–7, to another template, which re-runs `importVault`
-  with `templates` overrides so fields are read for it. Maps (only if the vault has images; `VaultMapTree`): the
-  imported maps as a tree plus the images left out; ticking, and dragging a map onto another (or ←/→), re-runs it with
-  `maps` overrides. Then it calls `importCampaign`. `npm run import-folder -- <vault>`
+## Folder import and Markdown export
+- `src/lib/folderImport/` (`index.ts` runs the steps; one file per step) turns a folder's files and images into a
+  `CampaignBackup` (new ids, a new campaign). The folder can come from Obsidian, Logseq, a Notion export, or be any
+  folder of notes: the importer is not Obsidian-only. The "Import folder…" button on `#/campaign` (section "Markdown
+  files") reads a folder (`webkitdirectory`, via `readVaultFolder`) and opens `VaultImportDialog`, which has two pages.
+  Notes: one column per template; notes or whole folders can be dragged, or moved with 1–7, to another template, which
+  re-runs `importVault` with `templates` overrides so fields are read for it. Maps (only if the folder has images;
+  `VaultMapTree`): the imported maps as a tree plus the images left out; ticking, and dragging a map onto another (or
+  ←/→), re-runs it with `maps` overrides. Then it calls `importCampaign`. `npm run import-folder -- <folder>`
   (`scripts/import-folder.ts`, loads src through Vite's `runnerImport`) writes the same backup as a zip and
   prints a per-note report.
-- Rules, in a fixed order, no guessing: template from the `type:` property, then tags, then the closest folder
-  (a known non-template folder like `Bestiary` stops the search), then the file name, then telling field names;
-  else `blank`. Fields come from frontmatter or `Key:: v` / `**Key:** v` / `| Key | v |` / `Key: v` lines,
+- Files read as notes: `.md`, `.markdown`, `.mdown`, `.mkd`, `.txt`, `.text` (`isNoteFile`); a `.txt` goes through the
+  same rules. Excalidraw files, hidden folders, and templates folders are skipped. Notion's ` <32 hex digits>` suffix
+  is dropped from titles and folder names, and links using it still resolve.
+- Rules, in a fixed order, no guessing: template from the `type:` property (`blank` is a valid value), then tags, then
+  the closest folder (a known non-template folder like `Bestiary` stops the search), then the file name, then telling
+  field names; else `blank`. Fields come from frontmatter or `Key:: v` / `**Key:** v` / `| Key | v |` / `Key: v` lines,
   matched by name; a line that became a field is removed, everything else is kept.
-- Links to vault notes become id links; links to missing notes stay `[[Title]]` (broken). Templates folders and
-  hidden folders are skipped.
+- Tags (`normalizeTag`, written with `withTags`): frontmatter `tags` / `tag`, `tags::` and `Tags:` lines, and inline
+  `#tag` / `#a/b` outside code. Inline tags stay in the body as written; the other forms are removed from it.
+  `alias::` / `aliases:` lines and Logseq's `title::` are read as aliases. A property `image` / `portrait` /
+  `picture` / `main image` that names an image becomes the note's main image.
+- A `title:` property is the note's title when the file name is that title made safe (`safeFileName`, with an optional
+  " (2)"), which is how the export keeps titles with a ":" in them; otherwise it is an alias, as before.
+- Links to notes in the folder become id links; links to missing notes stay `[[Title]]` (broken).
 - Maps (`maps.ts`): an image is imported if it is in a folder named Maps (or "World Maps"…) or a location note links
-  to, embeds, or names it in a field. A location's Region map is its map field, else the first map it links to. A
+  to, embeds, or names it in a field (an `image` field is a picture, not a map; the `Note images` folder is never
+  maps). A location's Region map is its map field, else the first map it links to. A
   map's primary parent is the region map of the nearest location up its Parent location chain (loops broken).
   Each map gets a pin on its parent: centered for one child, else around a circle (radius 25%, by title). Links to
   imported images become `[[map:<id>]]`. An image embedded in a note (`![[portrait.png]]`, `![alt](portrait.png)`)
   that isn't a map becomes a note image (`![alt](image:<id>)`, stored once, Obsidian sizes like `|200` dropped);
   other attachments stay "not imported".
+- **Export as Markdown** (the same section; `exportCampaignMarkdown` in `src/db/markdownExport.ts` zips what the pure
+  `campaignToMarkdown` in `src/lib/folderImport/exportMarkdown.ts` returns; downloads `<campaign> markdown.zip`). Layout:
+  `<Template plural>/<file name>.md` (blank notes in `Other notes/`), `Maps/<map>.<ext>`, `Note images/<id>.<ext>`.
+  Each note has quoted frontmatter (`type`, `title` only if the file name differs, `aliases`, `tags`, each field by
+  its label, link fields as `"[[File name]]"`, `image`), then the body with links as file names (a display is added
+  when the file name isn't the title) and pictures as `![alt](<../Note images/<id>.<ext>>)`. A link to something
+  deleted becomes plain "Deleted note" / "Deleted map". Names clash case-insensitively, oldest first (" (2)").
+  The importer reads it back (a round-trip test keeps it so). Lost: pins, map nesting beyond Region map / Parent
+  location, favorites, recents, the active session, timestamps. "Export campaign" stays the full backup.
 
 ## Server (online backup)
 - IndexedDB stays the working copy. The server keeps a copy of each campaign that the user pushes ("Back up

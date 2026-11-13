@@ -37,6 +37,11 @@ export function imageType(path: string): string | undefined {
   return extension === undefined ? undefined : IMAGE_TYPES[extension];
 }
 
+/** The file extension for an image type ("jpg" for JPEG), or undefined if it isn't one a map can use. */
+export function imageExtension(type: string): string | undefined {
+  return Object.keys(IMAGE_TYPES).find((extension) => IMAGE_TYPES[extension] === type);
+}
+
 /** Whether the importer needs this file's text: notes, plus the settings that name the templates folder. */
 export function shouldReadVaultFile(path: string): boolean {
   return isNoteFile(path) || TEMPLATE_FOLDER_SETTINGS.some((setting) => setting.file === path);

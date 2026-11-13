@@ -4,12 +4,15 @@ import { FRONTMATTER, parseFrontmatter, type FrontmatterEntry } from './frontmat
 import { bodyFieldCandidates } from './fields';
 import { ALIAS_KEYS, normalizeKey } from './names';
 import type { VaultFile } from './types';
+import { safeFileName } from './fileNames';
 import { NOTE_EXTENSION } from './vaultFiles';
 
 export interface VaultNote {
   id: string;
   path: string;
   title: string;
+  /** The file name without its extension, when the title differs from it (links may use either). */
+  fileName?: string;
   /** Folders from the vault root down, e.g. ["Lore", "History"]. */
   folders: string[];
   frontmatter: FrontmatterEntry[];
@@ -46,6 +49,10 @@ export function frontmatterValues(entries: readonly FrontmatterEntry[], keys: re
   return entries.filter((entry) => keys.includes(normalizeKey(entry.key))).flatMap((entry) => entry.values);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** Aliases written as lines in the text: `alias:: a, b`, `aliases: a, b`, and Logseq's `title:: X`. */
 function bodyAliases(body: string): string[] {
   const lines = body.split('\n');
@@ -61,7 +68,15 @@ export function readNote(file: VaultFile, id: string): VaultNote {
   const match = FRONTMATTER.exec(text);
   const frontmatter = match ? parseFrontmatter(match[1] ?? '') : [];
   const parts = file.path.split('/');
-  const title = stripMd(parts.at(-1) ?? file.path);
+  const fileName = stripMd(parts.at(-1) ?? file.path);
+  // A `title:` property is the title when the file name is just that title made safe
+  // ("Session 1- Ash" for "Session 1: Ash", maybe numbered); otherwise it is an alias.
+  const [titleProperty] = frontmatterValues(frontmatter, ['title']);
+  const safeTitle = titleProperty === undefined ? undefined : safeFileName(titleProperty);
+  const isFileNameOf =
+    safeTitle !== undefined &&
+    (fileName === safeTitle || new RegExp(`^${escapeRegExp(safeTitle)} \\(\\d+\\)$`).test(fileName));
+  const title = isFileNameOf && titleProperty !== undefined ? titleProperty : fileName;
   const folders = parts.slice(0, -1).map(cleanName);
 
   // A `title:` property that differs from the file name is kept as an alias,
@@ -73,12 +88,15 @@ export function readNote(file: VaultFile, id: string): VaultNote {
     ...bodyAliases(body),
   ]
     .map((alias) => alias.replace(/^\[\[|\]\]$/g, '').trim())
-    .filter((alias, index, all) => alias !== '' && alias !== title && all.indexOf(alias) === index);
+    .filter(
+      (alias, index, all) => alias !== '' && alias !== title && alias !== fileName && all.indexOf(alias) === index,
+    );
 
   return {
     id,
     path: file.path,
     title,
+    ...(title === fileName ? {} : { fileName }),
     folders,
     frontmatter,
     body,
@@ -99,6 +117,11 @@ export function buildLookup(notes: readonly VaultNote[]): Lookup {
   for (const note of ordered) {
     const key = note.title.toLowerCase();
     if (!byName.has(key)) byName.set(key, { note, matchedBy: 'title' });
+  }
+  // A file name that differs from the title (a title with a ":" in it) still names the note.
+  for (const note of ordered) {
+    const key = note.fileName?.toLowerCase();
+    if (key !== undefined && !byName.has(key)) byName.set(key, { note, matchedBy: 'title' });
   }
   for (const note of ordered) {
     for (const alias of note.aliases) {

@@ -96,8 +96,9 @@ works offline.
   30 days, in case the code turns up. A paid account can back up again right away, with a new recovery code, while
   those older backups wait. You can make a new code at any time while you're logged in.
 - Change your password, delete your online backups one by one, or delete your account with all of them.
-- Import an Obsidian vault folder as a new campaign. Before importing, drag notes (or whole folders) to other
-  templates, and arrange the imported maps into a tree.
+- Import a folder of Markdown or plain-text notes (from Obsidian, Logseq, Notion, or just files) as a new campaign.
+  Before importing, drag notes (or whole folders) to other templates, and arrange the imported maps into a tree.
+  Export a campaign as a folder of Markdown files, which the importer reads back.
 - The sidebar says when the campaign was last backed up, online or to a file ("Last backed up 12 days ago"), and
   stands out when it never was or it's been over a week.
 - See how much storage the campaign uses. The app asks the browser to keep its data; if the browser refuses, the

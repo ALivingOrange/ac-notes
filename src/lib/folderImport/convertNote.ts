@@ -128,7 +128,7 @@ export function convertNote(
   }
 
   // Properties that weren't used are kept at the top of the body as `**Key:** value` lines.
-  const typeUsed = detection.reason.startsWith('property') && template !== 'blank';
+  const typeUsed = detection.reason.startsWith('property') && !detection.reason.endsWith('isn’t a template');
   const keptProperties = note.frontmatter
     .filter((entry, index) => {
       const key = normalizeKey(entry.key);

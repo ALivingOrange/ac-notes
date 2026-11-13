@@ -18,6 +18,7 @@ export function detectTemplate(
   candidates: readonly FieldCandidate[],
 ): Detection {
   for (const value of frontmatterValues(note.frontmatter, TYPE_KEYS)) {
+    if (value.trim().toLowerCase() === 'blank') return { template: 'blank', reason: `property "${value}"` };
     const template = templateForName(value);
     if (template) return { template, reason: `property "${value}"` };
     if (template === null) return { template: 'blank', reason: `property "${value}" isn’t a template` };
