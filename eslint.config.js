@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['**/dist/', '**/dev-dist/', '**/coverage/', 'server/email-relay/', '.claude/']),
+  globalIgnores(['**/dist/', '**/dev-dist/', '**/coverage/', 'server/email-relay/', '.claude/', 'personal-campaign/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
