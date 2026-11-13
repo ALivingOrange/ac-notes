@@ -1,7 +1,7 @@
-// Turns an Obsidian vault into a campaign backup .zip, which the app imports
+// Turns a folder of notes into a campaign backup .zip, which the app imports
 // on the Campaigns & backups page. Prints what it did with each note and image.
 //
-//   npm run import-obsidian -- <vault folder> [--out file.zip] [--name "Campaign name"]
+//   npm run import-folder -- <vault folder> [--out file.zip] [--name "Campaign name"]
 //
 // The importer lives in src/ (it is written for the browser), so it is loaded
 // through Vite, which resolves src's extensionless imports.
@@ -10,7 +10,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runnerImport } from 'vite';
-import type * as ObsidianImport from '../src/lib/obsidianImport/index.ts';
+import type * as FolderImport from '../src/lib/folderImport/index.ts';
 import type * as Backup from '../src/db/backup.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
@@ -30,19 +30,19 @@ const { values, positionals } = parseArgs({
 });
 const vault = positionals[0];
 if (!vault) {
-  console.error('Usage: npm run import-obsidian -- <vault folder> [--out file.zip] [--name "Campaign name"]');
+  console.error('Usage: npm run import-folder -- <vault folder> [--out file.zip] [--name "Campaign name"]');
   process.exit(1);
 }
 
-const { imageType, importVault, shouldReadVaultFile } = await load<typeof ObsidianImport>(
-  'src/lib/obsidianImport/index.ts',
+const { imageType, importVault, shouldReadVaultFile } = await load<typeof FolderImport>(
+  'src/lib/folderImport/index.ts',
 );
 const { backupFileName, backupToZip } = await load<typeof Backup>('src/db/backup.ts');
 
 const vaultRoot = resolve(vault);
 const campaignName = values.name ?? basename(vaultRoot);
-const files: ObsidianImport.VaultFile[] = [];
-const images: ObsidianImport.VaultImage[] = [];
+const files: FolderImport.VaultFile[] = [];
+const images: FolderImport.VaultImage[] = [];
 const otherFiles: string[] = [];
 for (const entry of await readdir(vaultRoot, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile()) continue;

@@ -8,6 +8,7 @@ import { imageMarkdown } from '../noteImages';
 import { serializeLink } from '../wikilinks';
 import { outsideCode, replaceMatches } from './codeBlocks';
 import type { VaultImportReport } from './types';
+import { NOTE_EXTENSION } from './vaultFiles';
 import { resolveTarget, stripMd, type Lookup, type VaultNote } from './vaultNotes';
 
 /**
@@ -129,7 +130,7 @@ export function linkConverter(
         return `*(not imported: ${link.target.split('/').at(-1)})*`;
       }
       // Markdown links to other kinds of file (like .html) are left as they are.
-      if (isMarkdownLink && /\.\w+$/.test(link.target) && !/\.md$/i.test(link.target)) return match[0];
+      if (isMarkdownLink && /\.\w+$/.test(link.target) && !NOTE_EXTENSION.test(link.target)) return match[0];
       const title = stripMd(link.target.split('/').at(-1) ?? '')
         .replace(/[[\]|\n]/g, '')
         .trim();

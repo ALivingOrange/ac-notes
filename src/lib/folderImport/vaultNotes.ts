@@ -1,8 +1,10 @@
 // The vault's notes, and finding them by name or path.
 
 import { FRONTMATTER, parseFrontmatter, type FrontmatterEntry } from './frontmatter';
+import { bodyFieldCandidates } from './fields';
 import { ALIAS_KEYS, normalizeKey } from './names';
 import type { VaultFile } from './types';
+import { NOTE_EXTENSION } from './vaultFiles';
 
 export interface VaultNote {
   id: string;
@@ -27,12 +29,31 @@ export interface Lookup {
   byName: Map<string, Resolved>;
 }
 
+/** Notion ends file and folder names with a space and 32 hex digits. */
+const NOTION_SUFFIX = / [0-9a-f]{32}$/i;
+
+/** A file or folder name without a Notion suffix. */
+export function cleanName(name: string): string {
+  return name.replace(NOTION_SUFFIX, '');
+}
+
+/** A path without its note extension, and without Notion suffixes on any part of it. */
 export function stripMd(path: string): string {
-  return path.replace(/\.md$/i, '');
+  return path.replace(NOTE_EXTENSION, '').split('/').map(cleanName).join('/');
 }
 
 export function frontmatterValues(entries: readonly FrontmatterEntry[], keys: readonly string[]): string[] {
   return entries.filter((entry) => keys.includes(normalizeKey(entry.key))).flatMap((entry) => entry.values);
+}
+
+/** Aliases written as lines in the text: `alias:: a, b`, `aliases: a, b`, and Logseq's `title:: X`. */
+function bodyAliases(body: string): string[] {
+  const lines = body.split('\n');
+  return bodyFieldCandidates(lines).flatMap((candidate) => {
+    const line = lines[candidate.lineIndex ?? 0] ?? '';
+    const isTitle = candidate.key === 'title' && line.includes('::');
+    return ALIAS_KEYS.includes(candidate.key) || isTitle ? candidate.values.flatMap((value) => value.split(',')) : [];
+  });
 }
 
 export function readNote(file: VaultFile, id: string): VaultNote {
@@ -41,10 +62,16 @@ export function readNote(file: VaultFile, id: string): VaultNote {
   const frontmatter = match ? parseFrontmatter(match[1] ?? '') : [];
   const parts = file.path.split('/');
   const title = stripMd(parts.at(-1) ?? file.path);
+  const folders = parts.slice(0, -1).map(cleanName);
 
   // A `title:` property that differs from the file name is kept as an alias,
   // since links in the vault use the file name.
-  const aliases = [...frontmatterValues(frontmatter, ALIAS_KEYS), ...frontmatterValues(frontmatter, ['title'])]
+  const body = match ? text.slice(match[0].length) : text;
+  const aliases = [
+    ...frontmatterValues(frontmatter, ALIAS_KEYS),
+    ...frontmatterValues(frontmatter, ['title']),
+    ...bodyAliases(body),
+  ]
     .map((alias) => alias.replace(/^\[\[|\]\]$/g, '').trim())
     .filter((alias, index, all) => alias !== '' && alias !== title && all.indexOf(alias) === index);
 
@@ -52,9 +79,9 @@ export function readNote(file: VaultFile, id: string): VaultNote {
     id,
     path: file.path,
     title,
-    folders: parts.slice(0, -1),
+    folders,
     frontmatter,
-    body: match ? text.slice(match[0].length) : text,
+    body,
     aliases,
     modifiedAt: file.modifiedAt,
   };

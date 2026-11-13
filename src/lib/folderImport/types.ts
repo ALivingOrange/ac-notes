@@ -1,4 +1,4 @@
-// What the Obsidian importer takes and gives back.
+// What the folder importer takes and gives back.
 
 import type { CampaignBackup } from '../../db/backup';
 import type { TemplateType } from '../../db/schema';

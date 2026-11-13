@@ -1,9 +1,9 @@
-// Writes a large, made-up Obsidian vault for performance checks: thousands of
+// Writes a large, made-up vault of notes for performance checks: thousands of
 // notes with wikilinks, fields, and aliases, plus a few hundred map images.
 // The same arguments always write the same vault.
 //
 //   node scripts/generate-large-vault.ts <folder> [--notes 3000] [--maps 200]
-//   npm run import-obsidian -- <folder> --out large.zip
+//   npm run import-folder -- <folder> --out large.zip
 //
 // Then import large.zip on Campaigns & backups. Not part of the app.
 

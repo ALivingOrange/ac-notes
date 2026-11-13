@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { plural } from '../../lib/format';
-import type { ImportedMapReport, MapChoices } from '../../lib/obsidianImport';
+import type { ImportedMapReport, MapChoices } from '../../lib/folderImport';
 
 interface VaultMapTreeProps {
   /** Every image in the vault, from the current import's report. */
@@ -18,7 +18,7 @@ function byTitle(a: ImportedMapReport, b: ImportedMapReport): number {
 }
 
 /**
- * The maps page of the Obsidian import: the imported maps as a tree (a map
+ * The maps page of the folder import: the imported maps as a tree (a map
  * under another zooms out to it and gets a pin on it), and the images that
  * aren't imported. Drag a map onto another to put it under that one, or onto
  * "Top level"; or focus it and press ← / →.

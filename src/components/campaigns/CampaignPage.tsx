@@ -8,7 +8,7 @@ import { saveExportTime } from '../../lib/cloudSettings';
 import { downloadFile } from '../../lib/download';
 import { recordError } from '../../lib/errorLog';
 import { plural } from '../../lib/format';
-import type { VaultImportResult } from '../../lib/obsidianImport';
+import type { VaultImportResult } from '../../lib/folderImport';
 import { goHome, type CampaignSection } from '../../lib/routes';
 import { formatBytes } from '../../lib/storage';
 import { useConfirm } from '../common/ConfirmDialog';
@@ -37,7 +37,7 @@ interface CampaignPageProps {
 // service worker precaches them anyway, so they work offline.
 const loadBackup = () => import('../../db/backup');
 const loadSeed = () => import('../../sample/seed');
-const loadObsidianImport = () => import('../../lib/obsidianImport');
+const loadFolderImport = () => import('../../lib/folderImport');
 
 /** Errors whose messages are written for the user. (Checked by name, since the classes are loaded lazily.) */
 const EXPLAINED_ERRORS = ['BackupError', 'CloudSyncError', 'SaveError'];
@@ -152,9 +152,9 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
     });
   }
 
-  function importObsidianFolder(files: File[]) {
+  function importFolder(files: File[]) {
     void run(async () => {
-      const { importVault, readVaultFolder } = await loadObsidianImport();
+      const { importVault, readVaultFolder } = await loadFolderImport();
       const vault = await readVaultFolder(files);
       const campaignName = vault.name || 'Imported folder';
       const { images } = vault;
@@ -162,7 +162,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       if (detected.backup.notes.length === 0) {
         return {
           kind: 'error',
-          text: 'That folder has no markdown notes, so nothing was imported. Non-markdown files should be supported soonish.',
+          text: 'That folder has no Markdown or text notes, so nothing was imported.',
         };
       }
       // The dialog shows the notes by template, then the maps, and imports when the user confirms.
@@ -296,14 +296,14 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="obsidian-heading">
-        <h2 id="obsidian-heading">Import folder</h2>
+      <section className="settings-section" aria-labelledby="folder-import-heading">
+        <h2 id="folder-import-heading">Import folder</h2>
         <p>
-          Makes a new campaign from a folder of markdown notes (e.g. an obsidian vault). John Website will try his best
-          to automatically assign each note a template, but you’ll get to adjust the assignments before they’re made.
-          Obsidian-style links between notes should keep working. Images in a Maps folder or linked from a location note
-          become maps. If an attempted import is horribly bugged, it may be a format that’s not supported yet, so please
-          let the dev know.
+          Makes a new campaign from a folder of notes: Markdown or plain text files, from any notes app (Obsidian,
+          Logseq, a Notion export…) or just a folder. Each note is given a template by fixed rules, and you can adjust
+          them before anything is made. Links between notes, #tags, and fields written as “Key: value” are kept. Images
+          in a Maps folder or linked from a location note become maps. If an import comes out wrong, it may be a format
+          that isn’t supported yet, so please let the dev know.
         </p>
         <button type="button" className="small-button" disabled={busy} onClick={() => folderInputRef.current?.click()}>
           Import folder…
@@ -316,7 +316,7 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
           onChange={(event) => {
             const files = [...(event.target.files ?? [])];
             event.target.value = ''; // so choosing the same folder again still fires
-            if (files.length > 0) importObsidianFolder(files);
+            if (files.length > 0) importFolder(files);
           }}
         />
         <VaultImportDialog vault={pendingVault} onImport={importVaultResult} onClose={() => setPendingVault(null)} />

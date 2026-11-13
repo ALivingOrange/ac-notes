@@ -1,4 +1,4 @@
-// Which of the vault's files are notes, and which are left out (templates
+// Which of the folder's files are notes, and which are left out (templates
 // folders, hidden folders, drawings).
 
 import type { VaultFile } from './types';
@@ -12,8 +12,11 @@ const TEMPLATE_FOLDER_SETTINGS = [
 /** Folder names treated as template folders even without a setting. */
 const DEFAULT_TEMPLATE_FOLDER = /^_?templates?$/i;
 
-export function isMarkdown(path: string): boolean {
-  return /\.md$/i.test(path) && !/\.excalidraw\.md$/i.test(path);
+/** File endings of notes: Markdown and plain text. */
+export const NOTE_EXTENSION = /\.(?:md|markdown|mdown|mkd|txt|text)$/i;
+
+export function isNoteFile(path: string): boolean {
+  return NOTE_EXTENSION.test(path) && !/\.excalidraw\.md$/i.test(path);
 }
 
 /** Image types a map can be made from, by file extension. */
@@ -36,7 +39,7 @@ export function imageType(path: string): string | undefined {
 
 /** Whether the importer needs this file's text: notes, plus the settings that name the templates folder. */
 export function shouldReadVaultFile(path: string): boolean {
-  return isMarkdown(path) || TEMPLATE_FOLDER_SETTINGS.some((setting) => setting.file === path);
+  return isNoteFile(path) || TEMPLATE_FOLDER_SETTINGS.some((setting) => setting.file === path);
 }
 
 export function trimSlashes(path: string): string {
@@ -59,7 +62,7 @@ export function configuredTemplateFolders(files: readonly VaultFile[]): string[]
   return folders;
 }
 
-/** Why a markdown file isn't imported, or undefined if it is. */
+/** Why a note file isn't imported, or undefined if it is. */
 export function skipReason(path: string, templateFolders: readonly string[]): string | undefined {
   const folders = path.split('/').slice(0, -1);
   if (folders.some((folder) => folder.startsWith('.'))) return 'hidden folder';

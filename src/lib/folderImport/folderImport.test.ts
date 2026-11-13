@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { backupFromZip, backupToZip, importCampaign } from '../../db/backup';
 import { db } from '../../db/database';
-import { type Note, type TemplateType } from '../../db/schema';
+import { MAIN_IMAGE_FIELD_KEY, type Note, type TemplateType } from '../../db/schema';
+import { noteTags } from '../tags';
 import {
   childPinPositions,
   importVault,
@@ -214,8 +215,9 @@ describe('importVault: fields', () => {
       location: { kind: 'note', id: note(backup.notes, 'Waterdeep').id },
       faction: { kind: 'note', id: note(backup.notes, 'Zhentarim').id },
       status: 'alive',
+      tags: '["npc","rogue"]',
     });
-    expect(mira.body).toBe('**age:** 34\n**tags:** #npc #rogue\n\nBody.');
+    expect(mira.body).toBe('**age:** 34\n\nBody.');
   });
 
   it('reads Dataview, bold, table, and plain field lines', () => {
@@ -525,5 +527,67 @@ describe('importVault: maps', () => {
     const waterdeep = backup.maps.find((map) => map.title === 'waterdeep')!;
     const links = await db.linkIndex.where('[targetKind+targetId]').equals(['map', waterdeep.id]).toArray();
     expect(links.map((link) => link.via).sort()).toEqual(['field', 'pin', 'wikilink']);
+  });
+});
+
+describe('importVault: text files, other notes apps, tags, main images', () => {
+  it('reads .txt files as notes and ignores other files', () => {
+    expect(shouldReadVaultFile('Notes/Mira.txt')).toBe(true);
+    expect(shouldReadVaultFile('Notes/Mira.markdown')).toBe(true);
+    expect(shouldReadVaultFile('Notes/Mira.pdf')).toBe(false);
+    const { backup } = run({
+      'NPCs/Mira.txt': 'status: alive\nSees [[Waterdeep]].',
+      'Waterdeep.text': 'A city.',
+    });
+    expect(backup.notes.map((n) => n.title).sort()).toEqual(['Mira', 'Waterdeep']);
+    const mira = note(backup.notes, 'Mira');
+    expect(mira.template).toBe('npc');
+    expect(mira.fields.status).toBe('alive');
+    expect(mira.body).toContain(`[[id:${note(backup.notes, 'Waterdeep').id}]]`);
+  });
+
+  it('drops a Notion suffix from titles and still resolves links that use it', () => {
+    const hex = '0123456789abcdef0123456789abcdef';
+    const { backup } = run({
+      [`Waterdeep ${hex}.md`]: 'A city.',
+      'Mira.md': `Lives in [Waterdeep](Waterdeep%20${hex}.md) and [[Waterdeep ${hex}]].`,
+    });
+    const waterdeep = note(backup.notes, 'Waterdeep');
+    const body = note(backup.notes, 'Mira').body;
+    expect(body).toBe(`Lives in [[id:${waterdeep.id}]] and [[id:${waterdeep.id}]].`);
+  });
+
+  it('reads Logseq-style tags and alias lines', () => {
+    const { backup } = run({ 'Mira.md': 'tags:: rogue, Harpers\nalias:: The Red\ntitle:: Mira the Red\nBody.' });
+    const mira = note(backup.notes, 'Mira');
+    expect(noteTags(mira)).toEqual(['rogue', 'Harpers']);
+    expect(mira.aliases).toEqual(['The Red', 'Mira the Red']);
+    expect(mira.body).toBe('Body.');
+  });
+
+  it('takes tags from frontmatter, tags lines, and inline hashtags, nested ones included', () => {
+    const { backup } = run({
+      'A.md': '---\ntags:\n  - weapons/slashing\n  - dark elves\n---\nText #Plot and #a/b, not `#code`.\n# Heading',
+      'B.md': 'Tags: #one #two\n',
+    });
+    expect(noteTags(note(backup.notes, 'A'))).toEqual(['weapons/slashing', 'dark elves', 'Plot', 'a/b']);
+    expect(noteTags(note(backup.notes, 'B'))).toEqual(['one', 'two']);
+    expect(note(backup.notes, 'A').body).toContain('#Plot');
+  });
+
+  it('writes no **tags:** line', () => {
+    const { backup } = run({ 'A.md': '---\ntags: [x]\n---\nBody' });
+    expect(note(backup.notes, 'A').body).toBe('Body');
+  });
+
+  it('makes a frontmatter image the note main image', () => {
+    const { backup } = importVault([{ path: 'NPCs/Mira.md', text: '---\nimage: "[[images/mira.png]]"\n---\nBody' }], {
+      campaignName: 'Vault',
+      images: [{ path: 'images/mira.png', blob: new Blob(['x']) }],
+    });
+    const mira = note(backup.notes, 'Mira');
+    expect(mira.fields[MAIN_IMAGE_FIELD_KEY]).toBe(backup.images[0]?.id);
+    expect(backup.maps).toHaveLength(0);
+    expect(mira.body).toBe('Body');
   });
 });

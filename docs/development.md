@@ -40,7 +40,7 @@ The importer behind **Campaigns & backups → Import Obsidian folder…** also r
 what it did with every note:
 
 ```sh
-npm run import-obsidian -- <vault folder> [--name "Campaign name"] [--out file.zip]
+npm run import-folder -- <vault folder> [--name "Campaign name"] [--out file.zip]
 ```
 
 That writes a campaign backup .zip; import it in the app with **Import from .zip…**. Templates come from a note's
@@ -56,7 +56,7 @@ map images by default; the same every time), which the importer turns into a bac
 
 ```sh
 node scripts/generate-large-vault.ts /tmp/large-vault [--notes 3000] [--maps 200]
-npm run import-obsidian -- /tmp/large-vault --name Large --out /tmp/large.zip
+npm run import-folder -- /tmp/large-vault --name Large --out /tmp/large.zip
 ```
 
 ## The online backup server

@@ -14,6 +14,7 @@
 import { isLinkRef, type CampaignMap, type FieldValue, type Note, type Pin, type StoredImage } from '../../db/schema';
 import type { PreparedNote } from './convertNote';
 import { linkTargets } from './links';
+import { IMAGE_KEYS } from './names';
 import type { ImportedMapReport, MapChoices, VaultImage } from './types';
 import { imageType, skipReason, trimSlashes } from './vaultFiles';
 import { joinPath, type VaultNote } from './vaultNotes';
@@ -82,12 +83,15 @@ export function pickImages(
     .sort((a, b) => a.note.title.localeCompare(b.note.title) || a.note.path.localeCompare(b.note.path));
   for (const { note, candidates } of locations) {
     // Field values may be links or plain file names ("Map: waterdeep.png").
-    const fieldTargets = candidates.flatMap((candidate) =>
-      candidate.values.flatMap((value) => {
-        const targets = linkTargets(value);
-        return targets.length > 0 ? targets : [value];
-      }),
-    );
+    // An image/portrait field is a picture of the place, not its map.
+    const fieldTargets = candidates
+      .filter((candidate) => !IMAGE_KEYS.includes(candidate.key))
+      .flatMap((candidate) =>
+        candidate.values.flatMap((value) => {
+          const targets = linkTargets(value);
+          return targets.length > 0 ? targets : [value];
+        }),
+      );
     for (const target of [...fieldTargets, ...linkTargets(note.body)]) {
       const image = resolveImage(lookup, target, note);
       if (image && !linkedFrom.has(image.path)) linkedFrom.set(image.path, note.title);

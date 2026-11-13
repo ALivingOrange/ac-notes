@@ -12,7 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "import-obsidian": "node scripts/import-obsidian.ts",
+    "import-folder": "node scripts/import-folder.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { TEMPLATE_LABELS, TEMPLATE_TYPES, type TemplateType } from '../../db/schema';
 import { plural } from '../../lib/format';
-import type { ImportedNoteReport, MapChoices, VaultImportResult } from '../../lib/obsidianImport';
+import type { ImportedNoteReport, MapChoices, VaultImportResult } from '../../lib/folderImport';
 import { VaultMapTree } from './VaultMapTree';
 
 /** Changes made by hand in the dialog. */
@@ -59,7 +59,7 @@ function countMapChoices(choices: MapChoices): number {
 }
 
 /**
- * Shows what importing an Obsidian vault will make, in two pages. Notes: one
+ * Shows what importing a folder will make, in two pages. Notes: one
  * column per template; notes (or a folder of them) can be dragged to another
  * column, or moved with 1–7 while focused, and their fields are then read for
  * that template. Maps (only when the vault has images): the tree of maps, see

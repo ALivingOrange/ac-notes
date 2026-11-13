@@ -1012,7 +1012,7 @@
   cursor: pointer;
 }
 
-/* Obsidian import: one column of note cards per template */
+/* Folder import: one column of note cards per template */
 
 .vault-import-dialog {
   width: min(84rem, 96vw);

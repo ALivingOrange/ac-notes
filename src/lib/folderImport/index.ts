@@ -1,7 +1,7 @@
-// Importing an Obsidian vault (a folder of markdown notes) as a new campaign.
+// Importing a folder of text notes (a vault from Obsidian or another notes app, or just files) as a new campaign.
 //
 // The result is a CampaignBackup, the same thing a backup .zip holds, so it is
-// saved with importCampaign or written to a .zip (scripts/import-obsidian.ts).
+// saved with importCampaign or written to a .zip (scripts/import-folder.ts).
 // Images can become maps (see maps.ts), and images embedded in a note are
 // shown in it; other attachments are not imported.
 //
@@ -32,7 +32,7 @@ import { isPictureType } from '../imageUrl';
 import { convertNote, prepareNote } from './convertNote';
 import { buildImageLookup, buildMapTree, listImages, pickImages, resolveImage, typedBlob } from './maps';
 import type { VaultFile, VaultImportOptions, VaultImportReport, VaultImportResult } from './types';
-import { configuredTemplateFolders, isMarkdown, skipReason, trimSlashes } from './vaultFiles';
+import { configuredTemplateFolders, isNoteFile, skipReason, trimSlashes } from './vaultFiles';
 import { buildLookup, readNote, type VaultNote } from './vaultNotes';
 
 export type {
@@ -68,7 +68,7 @@ export function importVault(files: readonly VaultFile[], options: VaultImportOpt
   const templateFolders = configuredTemplateFolders(files);
   const sorted = files
     .map((file) => ({ ...file, path: trimSlashes(file.path.replace(/\\/g, '/')) }))
-    .filter((file) => isMarkdown(file.path) || /\.excalidraw\.md$/i.test(file.path))
+    .filter((file) => isNoteFile(file.path) || /\.excalidraw\.md$/i.test(file.path))
     .sort((a, b) => a.path.localeCompare(b.path));
 
   const campaign: Campaign = { id: newId(), name: options.campaignName, favoriteNoteIds: [], recentNoteIds: [] };

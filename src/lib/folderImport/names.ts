@@ -269,3 +269,6 @@ export function normalizeKey(key: string): string {
     .replace(/[\s_-]+/g, ' ')
     .trim();
 }
+
+/** Properties and fields that name a picture for the note: it becomes the note's main image. */
+export const IMAGE_KEYS = ['image', 'portrait', 'picture', 'main image'];

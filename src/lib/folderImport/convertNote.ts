@@ -1,11 +1,12 @@
 // Turning one vault note into a Note.
 
-import { TEMPLATES, type FieldValue, type Note, type TemplateType } from '../../db/schema';
+import { MAIN_IMAGE_FIELD_KEY, TEMPLATES, type FieldValue, type Note, type TemplateType } from '../../db/schema';
 import { outsideCode } from './codeBlocks';
 import { detectTemplate, type Detection } from './detectTemplate';
 import { bodyFieldCandidates, cleanText, inlineTags, isEmptiedTableHeader, type FieldCandidate } from './fields';
+import { withTags, normalizeTag } from '../tags';
 import { linkConverter, linkTargets, type MapFinder, type NoteImageFinder } from './links';
-import { ALIAS_KEYS, DISPLAY_KEYS, FIELD_NAMES, normalizeKey, TAG_KEYS, TYPE_KEYS } from './names';
+import { ALIAS_KEYS, DISPLAY_KEYS, FIELD_NAMES, IMAGE_KEYS, normalizeKey, TAG_KEYS, TYPE_KEYS } from './names';
 import type { VaultImportReport } from './types';
 import { frontmatterValues, type Lookup, type VaultNote } from './vaultNotes';
 
@@ -24,6 +25,16 @@ export interface PreparedNote {
   note: VaultNote;
   candidates: FieldCandidate[];
   detection: Detection;
+  /** Normalized, from frontmatter, `tags::` lines, and inline `#tags`. */
+  tags: string[];
+}
+
+/** `a, b`, `#a #b`, or `[[a]], [[b]]` → ["a", "b"]. Commas split; words only where `#` marks each tag. */
+function splitTags(value: string): string[] {
+  return value
+    .split(',')
+    .flatMap((piece) => (/(?:^|\s)#/.test(piece) ? piece.trim().split(/\s+/) : [piece]))
+    .map((piece) => normalizeTag(piece.replace(/^\[\[|\]\]$/g, '')));
 }
 
 /** Reads a note's fields and picks its template. The maps step needs the templates before notes are converted. */
@@ -37,19 +48,20 @@ export function prepareNote(note: VaultNote, chosenTemplate: TemplateType | unde
     ...bodyFieldCandidates(note.body.split('\n')),
   ];
   const tags = [
-    ...frontmatterValues(note.frontmatter, TAG_KEYS).flatMap((value) => value.split(/[\s,]+/)),
-    ...inlineTags(note.body),
+    ...frontmatterValues(note.frontmatter, TAG_KEYS),
+    ...candidates.filter((c) => c.lineIndex !== undefined && TAG_KEYS.includes(c.key)).flatMap((c) => c.values),
   ]
-    .map((tag) => tag.replace(/^#/, ''))
+    .flatMap(splitTags)
+    .concat(inlineTags(note.body).map(normalizeTag))
     .filter((tag) => tag !== '');
   const detection: Detection = chosenTemplate
     ? { template: chosenTemplate, reason: 'chosen on import' }
     : detectTemplate(note, tags, candidates);
-  return { note, candidates, detection };
+  return { note, candidates, detection, tags };
 }
 
 export function convertNote(
-  { note, candidates, detection }: PreparedNote,
+  { note, candidates, detection, tags }: PreparedNote,
   lookup: Lookup,
   campaignId: string,
   now: number,
@@ -88,6 +100,23 @@ export function convertNote(
       break;
     }
   }
+  // A property naming a picture is the note's main image.
+  for (const candidate of candidates) {
+    if (!IMAGE_KEYS.includes(candidate.key) || fields[MAIN_IMAGE_FIELD_KEY] !== undefined || !findNoteImage) continue;
+    for (const value of candidate.values) {
+      const imageId = findNoteImage(linkTargets(value)[0] ?? value.replace(/[*_]/g, '').trim(), note);
+      if (imageId === undefined) continue;
+      fields[MAIN_IMAGE_FIELD_KEY] = imageId;
+      consumed.add(candidate);
+      break;
+    }
+  }
+  // Lines that name tags or aliases (`tags:: a, b`, `alias:: x`, `title:: X`) became tags and aliases.
+  for (const candidate of candidates) {
+    const isTitleLine = candidate.key === 'title' && (lines[candidate.lineIndex ?? 0] ?? '').includes('::');
+    const isTagOrAlias = TAG_KEYS.includes(candidate.key) || ALIAS_KEYS.includes(candidate.key);
+    if (candidate.lineIndex !== undefined && (isTagOrAlias || isTitleLine)) consumed.add(candidate);
+  }
   const dateInName = /\d{4}-\d{2}-\d{2}/.exec(note.title);
   if (template === 'session' && fields.date === undefined && dateInName) fields.date = dateInName[0];
   // Without a map field, a location's region map is the first map its text links to or embeds.
@@ -108,18 +137,13 @@ export function convertNote(
         entry.values.length > 0 &&
         !(candidate && consumed.has(candidate)) &&
         !ALIAS_KEYS.includes(key) &&
+        !TAG_KEYS.includes(key) &&
         key !== 'title' &&
         !DISPLAY_KEYS.includes(key) &&
         !(typeUsed && TYPE_KEYS.includes(key))
       );
     })
-    .map((entry) => {
-      const isTags = TAG_KEYS.includes(normalizeKey(entry.key));
-      const values = isTags
-        ? entry.values.map((tag) => `#${tag.replace(/^#/, '')}`).join(' ')
-        : entry.values.join(', ');
-      return `**${entry.key}:** ${values}`;
-    });
+    .map((entry) => `**${entry.key}:** ${entry.values.join(', ')}`);
 
   const consumedLines = new Set([...consumed].map((candidate) => candidate.lineIndex));
   const bodyText = lines
@@ -146,7 +170,7 @@ export function convertNote(
     title: note.title,
     aliases: note.aliases,
     template,
-    fields,
+    fields: withTags(fields, tags),
     body,
     createdAt: time,
     updatedAt: time,
