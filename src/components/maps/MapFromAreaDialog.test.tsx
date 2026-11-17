@@ -60,7 +60,9 @@ describe('MapFromAreaDialog', () => {
     const { campaign, map, inside } = await setUpDrawnMap();
     const { user } = renderApp(campaign.id, `#/map/${map.id}`);
 
-    await user.click(await screen.findByRole('button', { name: 'New map from area' }));
+    // The first render in this file loads the map page for the first time, which can take over findBy's
+    // default 1 s while the whole suite runs.
+    await user.click(await screen.findByRole('button', { name: 'New map from area' }, { timeout: 5000 }));
     // Screen (25,25)-(175,175) is drawing (50,50)-(350,350).
     drag(screen.getByLabelText('Drag a box over the part to zoom in on'), [25, 25], [175, 175]);
     expect(await screen.findByRole('checkbox', { name: 'Copy the pin in this area to the new map' })).toBeTruthy();
