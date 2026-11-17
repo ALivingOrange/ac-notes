@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, TemplateType } from '../db/schema';
-import { buildTagIndex, childTags, noteTags, normalizeTag, parentTag, tagName, tagPage, withTags } from './tags';
+import {
+  buildTagIndex,
+  childTags,
+  noteTags,
+  normalizeTag,
+  parentTag,
+  tagName,
+  tagPage,
+  withTags,
+  type TagGroup,
+} from './tags';
 
 function note(id: string, title: string, template: TemplateType, tags: string[], createdAt = 1): Note {
   return {
@@ -37,6 +47,10 @@ describe('noteTags and withTags', () => {
   });
 });
 
+function titles(groups: TagGroup[]): string[] {
+  return groups.flatMap((g) => g.entries.map((e) => e.note.title));
+}
+
 describe('hierarchy', () => {
   it('names and parents', () => {
     expect(tagName('weapons/slashing/longswords')).toBe('longswords');
@@ -51,8 +65,8 @@ describe('hierarchy', () => {
     ];
     const index = buildTagIndex(notes);
     expect([...index.keys()]).toEqual(['weapons', 'weapons/slashing', 'weapons/slashing/longswords']);
-    expect(tagPage(index, notes, 'weapons').groups[0]?.notes.map((n) => n.title)).toEqual(['Anduril', 'Dagger']);
-    expect(tagPage(index, notes, 'weapons/slashing').groups[0]?.notes.map((n) => n.title)).toEqual(['Anduril']);
+    expect(titles(tagPage(index, notes, 'weapons').withSubtags)).toEqual(['Anduril', 'Dagger']);
+    expect(titles(tagPage(index, notes, 'weapons/slashing').withSubtags)).toEqual(['Anduril']);
     expect(childTags(index, 'weapons').map((t) => t.path)).toEqual(['weapons/slashing']);
   });
 
@@ -71,8 +85,9 @@ describe('tagPage', () => {
       note('4', 'Other', 'location', ['y']),
     ];
     const page = tagPage(buildTagIndex(notes), notes, 'x');
-    expect(page.groups.map((g) => g.template)).toEqual(['npc', 'item']);
-    expect(page.groups[0]?.notes.map((n) => n.title)).toEqual(['Amy', 'Zed']);
+    expect(page.direct.map((g) => g.template)).toEqual(['npc', 'item']);
+    expect(page.direct[0]?.entries.map((e) => e.note.title)).toEqual(['Amy', 'Zed']);
+    expect(page.withSubtags).toEqual([]);
     expect(page.parent).toBeUndefined();
   });
 
@@ -82,5 +97,39 @@ describe('tagPage', () => {
     expect(page.name).toBe('s');
     expect(page.parent).toBe('w');
     expect(page.children.map((c) => c.path)).toEqual(['w/s/l']);
+  });
+});
+
+describe('tagPage with child tags', () => {
+  it('has a direct section and a lower one that labels each note with its tags', () => {
+    const notes = [
+      note('1', 'Anduril', 'item', ['weapons/slashing/longswords']),
+      note('2', 'Dagger', 'item', ['weapons']),
+    ];
+    const page = tagPage(buildTagIndex(notes), notes, 'weapons');
+    expect(titles(page.direct)).toEqual(['Dagger']);
+    expect(page.direct[0]?.entries[0]?.tags).toEqual([]);
+    expect(page.withSubtags[0]?.entries.map((e) => [e.note.title, e.tags])).toEqual([
+      ['Anduril', ['weapons/slashing/longswords']],
+      ['Dagger', ['weapons']],
+    ]);
+  });
+
+  it('leaves the direct section empty when only subtags are used, even a grandchild', () => {
+    const notes = [note('1', 'A', 'npc', ['w/s/l'])];
+    const page = tagPage(buildTagIndex(notes), notes, 'w');
+    expect(page.direct).toEqual([]);
+    expect(page.withSubtags).toHaveLength(1);
+    expect(page.withSubtags[0]?.entries[0]?.tags).toEqual(['w/s/l']);
+  });
+
+  it('lists several matching tags in order, skipping unrelated ones, in the index spelling', () => {
+    const notes = [
+      note('1', 'Both', 'item', ['weapons/slashing', 'Weapons/Piercing', 'armor'], 5),
+      note('2', 'Old', 'item', ['weapons/piercing'], 1),
+    ];
+    const page = tagPage(buildTagIndex(notes), notes, 'weapons');
+    const both = page.withSubtags[0]?.entries.find((e) => e.note.title === 'Both');
+    expect(both?.tags).toEqual(['weapons/piercing', 'weapons/slashing']);
   });
 });

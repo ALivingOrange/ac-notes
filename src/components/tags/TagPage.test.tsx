@@ -17,11 +17,23 @@ describe('tag pages', () => {
     await tagged(campaign.id, 'Volo', 'npc', ['weapons/slashing']);
     renderApp(campaign.id, `#/tag/${encodeURIComponent('weapons/slashing')}`);
 
-    expect(await screen.findByRole('heading', { name: 'Items in slashing' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Items in slashing and subtags' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'NPCs in slashing' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'NPCs in slashing and subtags' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Items in slashing' })).toBeNull();
+    expect(screen.getByText('(weapons/slashing/longswords)')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Locations/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'weapons' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'longswords' })).toBeTruthy();
+  });
+
+  it('shows only the subtags section when the tag is used only through children', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    await tagged(campaign.id, 'Anduril', 'item', ['weapons/slashing']);
+    renderApp(campaign.id, '#/tag/weapons');
+
+    expect(await screen.findByRole('heading', { name: 'Items in weapons and subtags' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Items in weapons' })).toBeNull();
   });
 
   it('says so for a tag nothing uses', async () => {

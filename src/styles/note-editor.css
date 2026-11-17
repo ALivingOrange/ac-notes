@@ -459,6 +459,12 @@ button.wikilink {
   padding-left: 1.2rem;
 }
 
+.tag-used {
+  color: var(--text-muted);
+  margin-left: 0.35em;
+  font-size: 0.9em;
+}
+
 .tag-links ul {
   margin: 0.25rem 0 1rem;
 }

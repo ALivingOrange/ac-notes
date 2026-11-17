@@ -109,8 +109,11 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   parent directly. `buildTagIndex` derives everything from the notes (no tag table); `tagPage` makes a page's content.
 - Routes: `#/tags` (top-level tags with counts; "Tags" link in the sidebar) and `#/tag/<encoded path>` (`TagPage`),
   titled by the last segment. A tag page shows, top to bottom: a link to its parent ("All tags" for a top-level tag),
-  links to its children, then one heading per template ("NPCs in Longswords", `TEMPLATE_PLURALS`; blank is "Other notes")
-  with its notes sorted by title; templates with none are left out. The hierarchy is mentioned nowhere else.
+  links to its children, then its notes with one heading per template ("NPCs in longswords", `TEMPLATE_PLURALS`; blank
+  is "Other notes"), sorted by title; templates with none are left out. A tag with child tags has two such sections:
+  first the notes tagged with exactly it (left out if none), then "NPCs in weapons and subtags": every note with it or
+  any tag below it, each followed by the exact tags it uses there as full paths, "(weapons, weapons/slashing)". A tag
+  with no children has only the first. The hierarchy is mentioned nowhere else.
 
 ## Big images
 - When an image chosen in "New map" is big (longest side over 4096 px or file over 2 MB; not SVG, GIF, or APNG),

@@ -115,29 +115,57 @@ export function notesInTag(index: TagIndex, notes: readonly Note[], key: string)
   return notes.filter((note) => ids.has(note.id));
 }
 
+/** A note on a tag page. `tags` are the exact tags it uses at or below the page's tag (empty in the top section). */
+export interface TagEntry {
+  note: Note;
+  tags: string[];
+}
+
+export interface TagGroup {
+  template: TemplateType;
+  entries: TagEntry[];
+}
+
 export interface TagPage {
   name: string;
   /** The parent tag's path, if this is not a top-level tag. */
   parent?: string;
   children: TagInfo[];
-  /** Entries by template, in template order; templates with none are left out. Each is sorted by title. */
-  groups: { template: TemplateType; notes: Note[] }[];
+  /** Notes with exactly this tag, by template; empty when none. A tag with no children shows only this. */
+  direct: TagGroup[];
+  /** Notes with this tag or any below it, by template; empty unless the tag has children. */
+  withSubtags: TagGroup[];
+}
+
+/** Entries by template, in template order, each sorted by title; templates with none are left out. */
+function groupByTemplate(entries: readonly TagEntry[]): TagGroup[] {
+  return TEMPLATE_TYPES.map((template) => ({
+    template,
+    entries: entries.filter((entry) => entry.note.template === template).sort((a, b) => compareByTitle(a.note, b.note)),
+  })).filter((group) => group.entries.length > 0);
 }
 
 /** What a tag's page shows. `path` is as the link gave it; the index's spelling wins when it has one. */
 export function tagPage(index: TagIndex, notes: readonly Note[], path: string): TagPage {
   const key = tagKey(path);
   const shown = index.get(key)?.path ?? path;
-  const entries = notesInTag(index, notes, key);
-  const groups = TEMPLATE_TYPES.map((template) => ({
-    template,
-    notes: entries.filter((note) => note.template === template).sort(compareByTitle),
-  })).filter((group) => group.notes.length > 0);
+  const children = childTags(index, key);
+  const directIds = new Set(index.get(key)?.directNoteIds ?? []);
+  const direct = groupByTemplate(notes.filter((note) => directIds.has(note.id)).map((note) => ({ note, tags: [] })));
   const parent = parentTag(shown);
-  return {
+  const page = {
     name: tagName(shown),
     parent: parent === undefined ? undefined : (index.get(tagKey(parent))?.path ?? parent),
-    children: childTags(index, key),
-    groups,
+    children,
   };
+  if (children.length === 0) return { ...page, direct, withSubtags: [] };
+
+  const entries = notesInTag(index, notes, key).map((note) => ({
+    note,
+    tags: noteTags(note)
+      .filter((tag) => tagKey(tag) === key || tagKey(tag).startsWith(`${key}/`))
+      .map((tag) => index.get(tagKey(tag))?.path ?? tag)
+      .sort((a, b) => compareByTitle({ title: a, id: a }, { title: b, id: b })),
+  }));
+  return { ...page, direct, withSubtags: groupByTemplate(entries) };
 }
