@@ -3,10 +3,12 @@
 
 import Dexie from 'dexie';
 import { compareByTitle } from '../lib/compare';
+import { appendLogLine, mapCreatedLine } from '../lib/sessionLog';
 import { makeParentLookup, mapAncestors, pinPointingTo } from '../lib/mapNavigation';
 import { db } from './database';
 import { isImageUsed } from './images';
 import { deleteLinksForSource, refreshPinLinks } from './linkIndex';
+import { logToActiveSession } from './notes';
 import { assertPercentage } from './pins';
 import { newId, type CampaignMap, type LinkIndexEntry, type Pin } from './schema';
 
@@ -39,9 +41,10 @@ export async function createMap(input: NewMap): Promise<CampaignMap> {
     map.primaryParentMapId = input.primaryParentMapId;
   }
 
-  await db.transaction('rw', db.maps, db.images, async () => {
+  await db.transaction('rw', db.maps, db.images, db.campaigns, db.notes, db.linkIndex, async () => {
     await db.images.add(imageRow);
     await db.maps.add(map);
+    await logToActiveSession(map.campaignId, (body) => appendLogLine(body, mapCreatedLine(map.id)));
   });
   return map;
 }
@@ -73,13 +76,14 @@ export async function createChildMap(input: NewChildMap): Promise<CampaignMap> {
     assertPercentage('y', pin.y);
   }
 
-  return db.transaction('rw', db.maps, db.images, db.pins, db.linkIndex, async () => {
+  return db.transaction('rw', [db.maps, db.images, db.pins, db.campaigns, db.notes, db.linkIndex], async () => {
     const parent = await db.maps.get(input.parentMapId);
     if (!parent) throw new Error(`Map not found: ${input.parentMapId}`);
 
     const { map, imageRow } = buildMap(parent.campaignId, input.title, input.image, Date.now());
     await db.images.add(imageRow);
     await db.maps.add(map);
+    await logToActiveSession(map.campaignId, (body) => appendLogLine(body, mapCreatedLine(map.id)));
 
     await db.pins.add({
       id: newId(),

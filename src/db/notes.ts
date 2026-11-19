@@ -4,6 +4,7 @@
 
 import { fieldsForPinnedNote, isEmptyNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
 import { compareByTitle } from '../lib/compare';
+import { appendLogLine, hasLogLine, relevantLine, removeLogLine } from '../lib/sessionLog';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote, setActiveSession } from './campaigns';
 import { db } from './database';
@@ -83,6 +84,36 @@ export async function startNewSession(campaignId: string, title: string): Promis
     const note = await createNote({ campaignId, title, template: 'session' });
     await setActiveSession(campaignId, note.id);
     return note;
+  });
+}
+
+/**
+ * Rewrites the body of the campaign's active session note with `update`, if
+ * there is one (undefined otherwise) and the body changes. Must run inside a
+ * transaction over campaigns, notes, and linkIndex.
+ */
+export async function logToActiveSession(
+  campaignId: string,
+  update: (body: string) => string,
+): Promise<Note | undefined> {
+  const campaign = await db.campaigns.get(campaignId);
+  const session = campaign?.activeSessionId === undefined ? undefined : await db.notes.get(campaign.activeSessionId);
+  if (!isSessionNote(session)) return undefined;
+  const body = update(session.body);
+  if (body === session.body) return session;
+  const updated: Note = { ...session, body, updatedAt: Date.now() };
+  await writeNote(updated);
+  return updated;
+}
+
+/** Marks a note or map as relevant (or not) in the active session's log. Throws if no session is running. */
+export async function setSessionRelevant(campaignId: string, target: LinkRef, relevant: boolean): Promise<void> {
+  await db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
+    const line = relevantLine(target);
+    const session = await logToActiveSession(campaignId, (body) =>
+      relevant ? (hasLogLine(body, line) ? body : appendLogLine(body, line)) : removeLogLine(body, line),
+    );
+    if (!session) throw new Error('No session is running.');
   });
 }
 

@@ -13,6 +13,9 @@
 //    user says yes.
 // 4. Leaving a note with nothing in it deletes it, unless something refers
 //    to it (see isEmptyNote and deleteNoteIfEmpty in src/db/notes.ts).
+// 5. A map created during a session is logged in the session note
+//    ("- [[Map]] created"), and marking a note or map as relevant adds
+//    "- [[Title]] deemed relevant" to it (see src/lib/sessionLog.ts).
 
 import {
   isLinkRef,

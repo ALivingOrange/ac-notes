@@ -12,6 +12,7 @@ import {
   deleteNoteIfEmpty,
   getNote,
   listNotes,
+  setSessionRelevant,
   restoreNote,
   startNewSession,
   updateNote,
@@ -410,6 +411,48 @@ describe('notes repository', () => {
 
       await deleteNote(session.id);
       expect((await getCampaign(campaign.id))?.activeSessionId).toBeUndefined();
+    });
+  });
+  describe('session log', () => {
+    async function setup() {
+      const campaign = await createCampaign('Waterdeep');
+      const session = await startNewSession(campaign.id, 'Session 0');
+      const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc' });
+      return { campaign, session, durnan };
+    }
+
+    it('adds one bullet when marked relevant, even twice, and removes it again', async () => {
+      const { campaign, session, durnan } = await setup();
+      const line = `- [[id:${durnan.id}]] deemed relevant`;
+      const before = (await getNote(session.id))!.body;
+
+      await setSessionRelevant(campaign.id, { kind: 'note', id: durnan.id }, true);
+      await setSessionRelevant(campaign.id, { kind: 'note', id: durnan.id }, true);
+      const marked = (await getNote(session.id))!;
+      expect(marked.body.split('\n').filter((l) => l === line)).toHaveLength(1);
+      expect(await getBacklinks('note', durnan.id)).toHaveLength(1);
+
+      await setSessionRelevant(campaign.id, { kind: 'note', id: durnan.id }, false);
+      expect((await getNote(session.id))!.body).toBe(before);
+      expect(await getBacklinks('note', durnan.id)).toEqual([]);
+    });
+
+    it('keeps the link index equal to a rebuild', async () => {
+      const { campaign, durnan } = await setup();
+      const world = await createMap({ campaignId: campaign.id, title: 'World', image: new Blob(['w']) });
+      await setSessionRelevant(campaign.id, { kind: 'note', id: durnan.id }, true);
+      await setSessionRelevant(campaign.id, { kind: 'map', id: world.id }, true);
+      const incremental = await getAllLinks();
+      await rebuildLinkIndex();
+      expect(await getAllLinks()).toEqual(incremental);
+    });
+
+    it('rejects when no session is running', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const durnan = await createNote({ campaignId: campaign.id, title: 'Durnan', template: 'npc' });
+      await expect(setSessionRelevant(campaign.id, { kind: 'note', id: durnan.id }, true)).rejects.toThrow(
+        'No session is running.',
+      );
     });
   });
 });

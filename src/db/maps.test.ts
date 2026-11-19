@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from './campaigns';
 import { db } from './database';
-import { getOutgoingLinks, rebuildLinkIndex } from './linkIndex';
+import { getAllLinks, getOutgoingLinks, rebuildLinkIndex } from './linkIndex';
 import {
   createChildMap,
   createMap,
@@ -13,7 +13,7 @@ import {
   replaceMapImage,
   updateMap,
 } from './maps';
-import { createNote } from './notes';
+import { createNote, getNote, startNewSession } from './notes';
 import { createPin, deletePin, listPinsForMap } from './pins';
 
 describe('maps repository', () => {
@@ -209,6 +209,38 @@ describe('maps repository', () => {
         }),
       ).rejects.toThrow(RangeError);
       expect([await db.maps.count(), await db.images.count(), await db.pins.count()]).toEqual(before);
+    });
+  });
+  describe('session log', () => {
+    it('logs a created map in the active session only', async () => {
+      const campaign = await createCampaign('Faerûn');
+      const idle = await createNote({ campaignId: campaign.id, title: 'Idle', template: 'blank' });
+      await createMap({ campaignId: campaign.id, title: 'Before', image: new Blob(['b']) });
+      expect((await getNote(idle.id))!.body).toBe('');
+
+      const session = await startNewSession(campaign.id, 'Session 0');
+      const world = await createMap({ campaignId: campaign.id, title: 'World', image: new Blob(['w']) });
+      expect((await getNote(session.id))!.body).toBe(`- [[map:${world.id}]] created`);
+      expect((await getNote(idle.id))!.body).toBe('');
+    });
+
+    it('logs a child map too and keeps the link index in step', async () => {
+      const campaign = await createCampaign('Faerûn');
+      const session = await startNewSession(campaign.id, 'Session 0');
+      const parent = await createMap({ campaignId: campaign.id, title: 'World', image: new Blob(['w']) });
+      const child = await createChildMap({
+        parentMapId: parent.id,
+        title: 'Coast',
+        image: new Blob(['c']),
+        pin: { x: 30, y: 40 },
+        pins: [],
+      });
+      const body = (await getNote(session.id))!.body;
+      expect(body).toBe(`- [[map:${parent.id}]] created\n- [[map:${child.id}]] created`);
+
+      const incremental = await getAllLinks();
+      await rebuildLinkIndex();
+      expect(await getAllLinks()).toEqual(incremental);
     });
   });
 });
