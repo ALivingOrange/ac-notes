@@ -87,6 +87,13 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   (`nextSessionTitle`: "Session <n>", one past the highest numbered session note, else their count, so the first is "Session 0"; click
   it to rename) with Start, which creates that session note and makes it active (`startNewSession`) without
   leaving the page. Start and End are the same size.
+- While a session is active, that box and an "In this session" list under it are pinned (sticky) at the top of the
+  sidebar, above Favorites. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
+  the session note links to, plus notes whose body links to it, by title. A map created during a session appends
+  "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`).
+- The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
+  "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
+  that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
 - Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (NPCs only).
 - Stubs with template `blank` appear in a "Needs a template" list.

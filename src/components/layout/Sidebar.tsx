@@ -7,6 +7,7 @@ import { nextSessionTitle } from '../../lib/automation';
 import { plural } from '../../lib/format';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
 import { describeLastBackup } from '../../lib/backupReminder';
+import type { SessionItem } from '../../lib/sessionLog';
 import { syncServerUrl } from '../../lib/cloudSettings';
 import {
   GROUP_BY_EMPTY,
@@ -46,6 +47,8 @@ interface SidebarProps {
   maps: CampaignMap[];
   /** The session being played, if one was started. */
   activeSession: Note | undefined;
+  /** What the active session touched (empty with no session). */
+  sessionItems: SessionItem[];
   storage: StorageStatus;
   activeNoteId: string | undefined;
   activeMapId: string | undefined;
@@ -72,6 +75,7 @@ export function Sidebar({
   recentNoteIds,
   maps,
   activeSession,
+  sessionItems,
   storage,
   activeNoteId,
   activeMapId,
@@ -142,12 +146,24 @@ export function Sidebar({
         </a>
       </div>
 
-      <SessionNotice
-        activeSession={activeSession}
-        notes={notes}
-        onStartSession={onStartSession}
-        onEndSession={onEndSession}
-      />
+      {activeSession ? (
+        <div className="sidebar-session">
+          <SessionNotice
+            activeSession={activeSession}
+            notes={notes}
+            onStartSession={onStartSession}
+            onEndSession={onEndSession}
+          />
+          <SessionItemList items={sessionItems} activeNoteId={activeNoteId} activeMapId={activeMapId} />
+        </div>
+      ) : (
+        <SessionNotice
+          activeSession={activeSession}
+          notes={notes}
+          onStartSession={onStartSession}
+          onEndSession={onEndSession}
+        />
+      )}
 
       {favorites.length > 0 && <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} />}
       {recents.length > 0 && <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} />}
@@ -223,6 +239,48 @@ function NoteList({ heading, notes, activeNoteId, showCount, tourTarget }: NoteL
         {heading} {showCount && <span className="count">{notes.length}</span>}
       </h2>
       <NoteItems notes={notes} activeNoteId={activeNoteId} />
+    </nav>
+  );
+}
+
+interface SessionItemListProps {
+  items: SessionItem[];
+  activeNoteId: string | undefined;
+  activeMapId: string | undefined;
+}
+
+/** The notes and maps the active session touched, below its notice. */
+function SessionItemList({ items, activeNoteId, activeMapId }: SessionItemListProps) {
+  const headingId = useId();
+  return (
+    <nav className="note-list session-items" aria-labelledby={headingId}>
+      <h2 id={headingId}>
+        In this session <span className="count">{items.length}</span>
+      </h2>
+      {items.length === 0 ? (
+        <p className="muted">Notes made now, and ones you bookmark, show here.</p>
+      ) : (
+        <ul>
+          {items.map((item) => {
+            const isNote = item.kind === 'note';
+            const record = isNote ? item.note : item.map;
+            const target: LinkRef = { kind: item.kind, id: record.id };
+            const current = record.id === (isNote ? activeNoteId : activeMapId);
+            return (
+              <li key={`${item.kind}:${record.id}`}>
+                <a
+                  href={isNote ? noteHref(record.id) : mapHref(record.id)}
+                  aria-current={current ? 'page' : undefined}
+                  onDragStart={dragLink(target)}
+                >
+                  <span className="note-list-title">{record.title || 'Untitled'}</span>
+                  {!isNote && <span className="template-tag">Map</span>}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </nav>
   );
 }

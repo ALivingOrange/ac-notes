@@ -25,7 +25,7 @@ import { useActionError } from './hooks/useActionError';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { TagPage } from './components/tags/TagPage';
 import { TagsPage } from './components/tags/TagsPage';
-import { useCampaign, useLiveCampaign, useMaps, useNoteLookup } from './hooks/useCampaignData';
+import { useCampaign, useLiveCampaign, useMaps, useNoteLookup, useSessionItems } from './hooks/useCampaignData';
 import { usePanelOpen } from './hooks/usePreference';
 import { useRoute } from './hooks/useRoute';
 import { useSettings } from './hooks/useSettings';
@@ -102,6 +102,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
 
   const notesById = lookup?.notesById;
   const session = activeSession(campaign, notesById ?? NO_NOTES_BY_ID);
+  const sessionItemList = useSessionItems(session, notesById ?? NO_NOTES_BY_ID, maps);
   // The tab is named after the open note or map; it follows renames once they are saved.
   useDocumentTitle(documentTitle(route, lookup));
 
@@ -156,6 +157,7 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
               recentNoteIds={campaign.recentNoteIds}
               maps={maps}
               activeSession={session}
+              sessionItems={sessionItemList}
               storage={storage}
               activeNoteId={route.page === 'note' ? route.noteId : undefined}
               activeMapId={route.page === 'map' ? route.mapId : undefined}
@@ -186,6 +188,8 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
                   lookup={lookup}
                   favoriteNoteIds={campaign.favoriteNoteIds}
                   activeSessionId={session?.id}
+                  session={session}
+                  sessionItems={sessionItemList}
                 />
               ) : route.page === 'map' ? (
                 <MapPage
@@ -194,6 +198,8 @@ function CampaignView({ campaign: initialCampaign, storage, onSwitchCampaign }: 
                   campaignId={campaign.id}
                   onSwitchCampaign={onSwitchCampaign}
                   lookup={lookup}
+                  session={session}
+                  sessionItems={sessionItemList}
                   onNewMap={(initialTitle, onCreated) => setMapDialog({ initialTitle, onCreated })}
                 />
               ) : route.page === 'tag' ? (

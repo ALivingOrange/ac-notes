@@ -2,11 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { getCampaign, getCampaignToOpen } from '../db/campaigns';
 import { listLinksToMaps, listMaps } from '../db/maps';
+import { getBacklinks, getOutgoingLinks } from '../db/linkIndex';
 import { listNotes } from '../db/notes';
 import type { Campaign, CampaignMap, LinkIndexEntry, Note } from '../db/schema';
 import { mapOption, noteOption, type LinkOption } from '../lib/linkOptions';
 import { makeParentLookup } from '../lib/mapNavigation';
 import { buildMapTree, type MapTree } from '../lib/mapTree';
+import { sessionItems, type SessionItem } from '../lib/sessionLog';
 import { makeTitleLookup, type TitleLookup } from '../lib/noteSummary';
 import { buildNameIndex, type NameIndex } from '../lib/wikilinks';
 
@@ -91,4 +93,31 @@ const NO_LINKS: LinkIndexEntry[] = [];
 export function useMapTree(maps: CampaignMap[]): MapTree {
   const linksToMaps = useLiveQuery(listLinksToMaps, [], NO_LINKS);
   return useMemo(() => buildMapTree(maps, makeParentLookup(maps, linksToMaps)), [maps, linksToMaps]);
+}
+
+const NO_SESSION_ITEMS: SessionItem[] = [];
+
+/** What the active session note links to and what links to it (see `sessionItems`), live. */
+export function useSessionItems(
+  session: Note | undefined,
+  notesById: ReadonlyMap<string, Note>,
+  maps: CampaignMap[],
+): SessionItem[] {
+  const sessionId = session?.id;
+  const links = useLiveQuery(async () => {
+    if (!sessionId) return undefined;
+    const [outgoing, incoming] = await Promise.all([
+      getOutgoingLinks('note', sessionId),
+      getBacklinks('note', sessionId),
+    ]);
+    return { outgoing, incoming };
+  }, [sessionId]);
+  const mapsById = useMemo(() => new Map(maps.map((map) => [map.id, map])), [maps]);
+  return useMemo(
+    () =>
+      sessionId && links
+        ? sessionItems(sessionId, links.outgoing, links.incoming, notesById, mapsById)
+        : NO_SESSION_ITEMS,
+    [sessionId, links, notesById, mapsById],
+  );
 }

@@ -42,6 +42,11 @@ export function removeLogLine(body: string, line: string): string {
 /** A note or map that took part in a session. */
 export type SessionItem = { kind: 'note'; note: Note } | { kind: 'map'; map: CampaignMap };
 
+/** Whether the note or map is one of the session's items. */
+export function isInSession(items: readonly SessionItem[], target: LinkRef): boolean {
+  return items.some((item) => item.kind === target.kind && itemRecord(item).id === target.id);
+}
+
 function itemRecord(item: SessionItem): { title: string; id: string } {
   return item.kind === 'note' ? item.note : item.map;
 }

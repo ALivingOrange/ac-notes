@@ -4,7 +4,7 @@ import { countLinkingRecords } from '../../db/linkIndex';
 import { deleteMap, getMap, getMapContext, updateMap } from '../../db/maps';
 import { createNote } from '../../db/notes';
 import { listPinsForMap } from '../../db/pins';
-import { isLinkRef, type CampaignMap, type LinkRef, type Pin, type TemplateType } from '../../db/schema';
+import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
 import { useAutosave } from '../../hooks/useAutosave';
 import { useMapDrawing } from '../../hooks/useMapDrawing';
@@ -26,6 +26,8 @@ import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { BacklinksPanel } from '../notes/BacklinksPanel';
 import { LocationPanel } from '../notes/LocationPanel';
 import { EditDrawingDialog } from './EditDrawingDialog';
+import { isInSession, type SessionItem } from '../../lib/sessionLog';
+import { SessionBookmarkButton } from '../common/SessionBookmarkButton';
 import { MapFromAreaDialog } from './MapFromAreaDialog';
 import { MapBackdrop } from './MapBackdrop';
 import { MapGhost } from './MapGhost';
@@ -43,11 +45,22 @@ interface MapPageProps {
   campaignId: string;
   onSwitchCampaign: (campaignId: string) => void;
   lookup: NoteLookup;
+  /** The active session note, for the bookmark. */
+  session: Note | undefined;
+  sessionItems: SessionItem[];
   /** Opens the new-map dialog; `onCreated` runs with the new map if one is made. */
   onNewMap: (title: string, onCreated: (map: CampaignMap) => void) => void;
 }
 
-export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, onNewMap }: MapPageProps) {
+export function MapPage({
+  mapId,
+  campaignId,
+  onSwitchCampaign,
+  lookup,
+  session,
+  sessionItems,
+  onNewMap,
+}: MapPageProps) {
   const map = useLiveQuery(async () => (await getMap(mapId)) ?? null, [mapId]);
 
   if (map === undefined) return <MapLoading mapId={mapId} />;
@@ -63,7 +76,16 @@ export function MapPage({ mapId, campaignId, onSwitchCampaign, lookup, onNewMap 
     const otherCampaignId = map.campaignId;
     return <OtherCampaignMessage kind="map" onOpenCampaign={() => onSwitchCampaign(otherCampaignId)} />;
   }
-  return <MapEditor key={map.id} map={map} lookup={lookup} onNewMap={onNewMap} />;
+  return (
+    <MapEditor
+      key={map.id}
+      map={map}
+      lookup={lookup}
+      session={session}
+      sessionItems={sessionItems}
+      onNewMap={onNewMap}
+    />
+  );
 }
 
 interface MapEditorProps extends Omit<MapPageProps, 'mapId' | 'campaignId' | 'onSwitchCampaign'> {
@@ -71,7 +93,7 @@ interface MapEditorProps extends Omit<MapPageProps, 'mapId' | 'campaignId' | 'on
 }
 
 /** One map: breadcrumbs, title, the viewer, and a side panel with the map's location note, settings, and backlinks. */
-function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
+function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorProps) {
   const context = useLiveQuery(() => getMapContext(map.id), [map.id]);
   const pins = useLiveQuery(() => listPinsForMap(map.id), [map.id]);
   const image = useMapImage(map.id);
@@ -219,6 +241,12 @@ function MapEditor({ map, lookup, onNewMap }: MapEditorProps) {
             New map from area
           </button>
         )}
+        <SessionBookmarkButton
+          campaignId={map.campaignId}
+          target={{ kind: 'map', id: map.id }}
+          session={session}
+          inSession={isInSession(sessionItems, { kind: 'map', id: map.id })}
+        />
         <button type="button" className="danger-button" onClick={() => action.run(handleDelete)}>
           Delete
         </button>

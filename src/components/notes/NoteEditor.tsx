@@ -29,6 +29,7 @@ import { imageMarkdown, mainImageId } from '../../lib/noteImages';
 import { isNoteOpen, openMap, openNote } from '../../lib/routes';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
+import { SessionBookmarkButton } from '../common/SessionBookmarkButton';
 import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { useRecordNoteDelete } from './NoteUndo';
@@ -50,6 +51,10 @@ interface NoteEditorProps {
   favorite: boolean;
   /** Whether this note is the campaign's active session. */
   sessionActive: boolean;
+  /** The active session note, if any, for the bookmark. */
+  session: Note | undefined;
+  /** Whether this note is in the session's list. */
+  inSession: boolean;
   /** Leaves the page once the note is deleted. */
   onDeleted: () => void;
 }
@@ -73,7 +78,7 @@ async function discardIfEmpty(noteId: string, flushEdits: () => Promise<void>) {
  * Edits one note. Every change updates a local draft and is autosaved after
  * a short pause; there is no save button. Mount with `key={note.id}`.
  */
-export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }: NoteEditorProps) {
+export function NoteEditor({ note, lookup, favorite, sessionActive, session, inSession, onDeleted }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => draftFromNote(note, lookup.notesById, lookup.nameIndex, lookup.mapsById));
   const draftRef = useRef(draft);
   const campaignTags = useMemo(
@@ -290,6 +295,12 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, onDeleted }:
             {sessionActive ? 'End session' : 'Start session'}
           </button>
         )}
+        <SessionBookmarkButton
+          campaignId={note.campaignId}
+          target={{ kind: 'note', id: note.id }}
+          session={session}
+          inSession={inSession}
+        />
         <button
           type="button"
           className="favorite-button"

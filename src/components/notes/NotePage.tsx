@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { recordRecentNote } from '../../db/campaigns';
 import { getNote } from '../../db/notes';
 import type { Note, Pin } from '../../db/schema';
+import { isInSession, type SessionItem } from '../../lib/sessionLog';
 import type { NoteLookup } from '../../hooks/useCampaignData';
 import { OVERSCROLL_PX, WHEEL_GESTURE_GAP_MS, wheelPixels } from '../../hooks/useMapGestures';
 import { useCloseShortcut } from '../../hooks/useCloseShortcut';
@@ -34,6 +35,9 @@ interface NotePageProps {
   lookup: NoteLookup;
   favoriteNoteIds: readonly string[];
   activeSessionId: string | undefined;
+  /** The active session note, for the bookmark. */
+  session: Note | undefined;
+  sessionItems: SessionItem[];
 }
 
 /** True if scrolling down at `target` would still scroll it or something around it, up to and including `scroller`. */
@@ -56,6 +60,8 @@ export function NotePage({
   lookup,
   favoriteNoteIds,
   activeSessionId,
+  session,
+  sessionItems,
 }: NotePageProps) {
   // Opened by clicking a pin: remember the pin (and how its map was drawn), so the note shows over its map.
   const [fromPin] = useState(() => {
@@ -103,6 +109,8 @@ export function NotePage({
       lookup={lookup}
       favorite={favoriteNoteIds.includes(note.id)}
       sessionActive={activeSessionId === note.id}
+      session={session}
+      inSession={isInSession(sessionItems, { kind: 'note', id: note.id })}
       // Like closing: back to the map of the pin it was opened from, else to the page before it.
       onDeleted={fromPin ? () => openMap(fromPin.pin.mapId) : () => leaveDeletedNote(note.id)}
     />
