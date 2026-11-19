@@ -208,7 +208,14 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
   {
     id: 'midnight',
     label: 'Midnight',
-    appearance: { ...DEFAULT_APPEARANCE, colorMode: 'dark', accentHue: 300, tintHue: 285, tintStrength: 10 },
+    appearance: {
+      ...DEFAULT_APPEARANCE,
+      colorMode: 'dark',
+      accentHue: 300,
+      tintHue: 285,
+      tintColor: '#07050f',
+      tintStrength: 30,
+    },
   },
   {
     id: 'typewriter',
@@ -269,6 +276,8 @@ const SECOND_NOTCH_NAMES: Record<number, string> = {
   240: 'Sky 2',
   270: 'Blue 2',
   300: 'Purple 2',
+  315: 'Purple 3',
+  345: 'Rose 2',
 };
 
 /** A plain name for a hue (0–360), shown beside the color sliders in place of the number. */
