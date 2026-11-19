@@ -215,6 +215,22 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
     label: 'Typewriter',
     appearance: { ...DEFAULT_APPEARANCE, font: 'mono', radius: 0, tintStrength: 0 },
   },
+  {
+    id: 'darknessDementia',
+    label: "(Ill Advised) Dark'ness Dement...",
+    appearance: {
+      colorMode: 'dark',
+      accentHue: 290,
+      accentColor: '#7300ff',
+      tintHue: 0,
+      tintColor: '#000000',
+      tintStrength: 100,
+      font: 'humanist',
+      textSize: 110,
+      lineSpacing: 0.75,
+      radius: 0,
+    },
+  },
 ];
 
 /** The preset the style equals exactly, if any. */
