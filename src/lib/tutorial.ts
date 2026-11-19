@@ -10,6 +10,8 @@ export interface TutorialStep {
   target: string;
   title: string;
   text: (shortcuts: ShortcutSettings) => string;
+  /** Circle the whole element even when it is big (else a big one is circled in the middle, e.g. the map). */
+  circleWhole?: boolean;
 }
 
 /** Adds the shortcut, if there is one (they can be removed in Settings). */
@@ -59,6 +61,7 @@ export const TIPS: TutorialStep[] = [
     id: 'body',
     target: 'body',
     title: 'Links',
+    circleWhole: true,
     text: (shortcuts) =>
       withKeys(
         'You can link a note or map by title in a note\'s text or fields. Try typing "[["',
@@ -207,7 +210,7 @@ const CARD_SLANT = 0.45;
 const ARROW_LENGTH = 150;
 const GAP = 8;
 const EDGE = 12;
-/** A target bigger than this (both ways) is circled in the middle, e.g. the map. */
+/** A target bigger than this (both ways) is circled in the middle, e.g. the map, unless `circleWhole`. */
 const BIG_TARGET = 300;
 const BIG_TARGET_FOCUS = 120;
 
@@ -217,15 +220,18 @@ type Side = 'right' | 'below' | 'left' | 'above';
 
 /**
  * Lays out a callout for `target` in a `viewport`-sized window: an ellipse around the target, and the card
- * just off it on the side with the most room, kept inside the window.
+ * just off it on the side with the most room, kept inside the window. With `circleWhole`, a big target is
+ * circled whole, corners included.
  */
 export function calloutLayout(
   target: Box,
   viewport: { width: number; height: number },
   card: { width: number; height: number },
+  circleWhole = false,
 ): CalloutLayout {
+  const big = target.width > BIG_TARGET && target.height > BIG_TARGET;
   const focus =
-    target.width > BIG_TARGET && target.height > BIG_TARGET
+    big && !circleWhole
       ? {
           left: target.left + (target.width - BIG_TARGET_FOCUS) / 2,
           top: target.top + (target.height - BIG_TARGET_FOCUS) / 2,
@@ -236,8 +242,10 @@ export function calloutLayout(
 
   const cx = focus.left + focus.width / 2;
   const cy = focus.top + focus.height / 2;
-  const rx = (focus.width / 2) * 1.2 + 10;
-  const ry = (focus.height / 2) * 1.3 + 10;
+  // A small target's ellipse may cut its corners a little; a big one circled whole uses √2, the smallest
+  // ellipse of the box's shape that goes through its corners.
+  const rx = (focus.width / 2) * (big ? Math.SQRT2 : 1.2) + 10;
+  const ry = (focus.height / 2) * (big ? Math.SQRT2 : 1.3) + 10;
 
   // Ties go to the earlier side.
   const room: [Side, number][] = [

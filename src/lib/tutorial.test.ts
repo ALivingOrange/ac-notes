@@ -100,6 +100,15 @@ describe('calloutLayout', () => {
     expect(circle.cy).toBe(400);
     expect(circle.rx).toBeLessThan(200);
   });
+
+  it('circles a big target whole, corners included, when asked', () => {
+    const target = { left: 250, top: 100, width: 700, height: 400 };
+    const { circle } = calloutLayout(target, viewport, card, true);
+    expect(circle.cx).toBe(600);
+    expect(circle.cy).toBe(300);
+    const corner = ((target.left - circle.cx) / circle.rx) ** 2 + ((target.top - circle.cy) / circle.ry) ** 2;
+    expect(corner).toBeLessThan(1);
+  });
 });
 
 describe('arrowShape', () => {

@@ -43,7 +43,14 @@ export function Tutorial({ state, onChange, shortcuts }: TutorialProps) {
     onChange({ ...state, introDone: true });
   }
 
-  let content: { id: string; title: string; text: string; buttons: ReactNode; target: string };
+  let content: {
+    id: string;
+    title: string;
+    text: string;
+    buttons: ReactNode;
+    target: string;
+    circleWhole?: boolean;
+  };
   if (!state.introDone) {
     const step = INTRO_STEPS[introPage] ?? INTRO_STEPS[0]!;
     const last = introPage === INTRO_STEPS.length - 1;
@@ -103,6 +110,7 @@ export function Tutorial({ state, onChange, shortcuts }: TutorialProps) {
       key={content.id}
       target={screen.targets.get(content.target)}
       viewport={screen.viewport}
+      circleWhole={content.circleWhole ?? false}
       title={content.title}
       text={content.text}
       buttons={content.buttons}
@@ -115,6 +123,8 @@ interface CalloutProps {
   /** Where the element pointed at is; without one, the card is centered with no arrow. */
   target: Box | undefined;
   viewport: { width: number; height: number };
+  /** Circle the whole target even when it is big. */
+  circleWhole: boolean;
   title: string;
   text: string;
   buttons: ReactNode;
@@ -127,7 +137,7 @@ const DEFAULT_CARD_SIZE = { width: 300, height: 160 };
  * A big red circle around the target and the card next to it. The circle is drawn in like a marker, and more
  * circles and arrows keep being drawn around the target, each after a longer wait.
  */
-function Callout({ target, viewport, title, text, buttons }: CalloutProps) {
+function Callout({ target, viewport, circleWhole, title, text, buttons }: CalloutProps) {
   const titleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardSize, setCardSize] = useState(DEFAULT_CARD_SIZE);
@@ -143,7 +153,7 @@ function Callout({ target, viewport, title, text, buttons }: CalloutProps) {
     if (width !== cardSize.width || height !== cardSize.height) setCardSize({ width, height });
   });
 
-  const layout = target ? calloutLayout(target, viewport, cardSize) : undefined;
+  const layout = target ? calloutLayout(target, viewport, cardSize, circleWhole) : undefined;
   const cardStyle = layout
     ? { left: layout.card.left, top: layout.card.top }
     : { left: (viewport.width - cardSize.width) / 2, top: (viewport.height - cardSize.height) / 2 };
