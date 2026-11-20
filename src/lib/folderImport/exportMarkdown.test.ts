@@ -73,12 +73,12 @@ describe('campaignToMarkdown', () => {
       ]),
     );
     expect(files.map((file) => file.path).sort()).toEqual([
+      'Characters/Volo (2).md',
       'Locations/volo.md',
-      'NPCs/Volo (2).md',
       'Other notes/Stub.md',
     ]);
     // The renamed note keeps its title as an alias when imported again.
-    expect(text(files, 'NPCs/Volo (2).md')).toContain('title: "Volo"');
+    expect(text(files, 'Characters/Volo (2).md')).toContain('title: "Volo"');
   });
 
   it('rewrites links, and says "Deleted note" for ones that point nowhere', () => {
@@ -102,7 +102,7 @@ describe('campaignToMarkdown', () => {
       fields: withTags({ status: 'alive: "mostly"', location: { kind: 'note', id: 'm' } }, ['a/b', 'dark elves']),
     });
     const files = campaignToMarkdown(backupOf([mira]));
-    expect(text(files, 'NPCs/Mira.md')).toBe(
+    expect(text(files, 'Characters/Mira.md')).toBe(
       [
         '---',
         'type: "npc"',

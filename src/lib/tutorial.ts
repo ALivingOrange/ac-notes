@@ -27,7 +27,7 @@ export const INTRO_STEPS: TutorialStep[] = [
     title: 'New note',
     text: (shortcuts) =>
       withKeys(
-        'Make a note for an NPC, a place, a faction, an item, a session, or anything else. Pick a template and its fields are ready to fill in.',
+        'Make a note for a character, a place, a faction, an item, a session, or anything else. Pick a template and its fields are ready to fill in.',
         shortcuts.newNote,
       ),
   },
@@ -116,7 +116,7 @@ export const TIPS: TutorialStep[] = [
     id: 'groupBy',
     target: 'groupBy',
     title: 'Grouping',
-    text: () => 'Sort the notes by template, by location, or (for NPCs) by faction.',
+    text: () => 'Sort the notes by template, by location, or (for characters) by faction.',
   },
   {
     id: 'campaigns',

@@ -43,7 +43,7 @@ export function locationOfMap(mapId: string, notes: readonly Note[]): Note | und
 }
 
 /**
- * The note named in the note's location field (LOCATION_FIELD_KEYS): an NPC's
+ * The note named in the note's location field (LOCATION_FIELD_KEYS): a character's
  * or item's location, a location's parent location, a faction's headquarters.
  * Undefined if the template has no location field or it isn't filled in.
  */

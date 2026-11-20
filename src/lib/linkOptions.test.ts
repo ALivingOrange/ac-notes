@@ -30,7 +30,7 @@ describe('link options', () => {
       ref: { kind: 'note', id: 'n1' },
       title: 'Volo',
       aliases: ['Volothamp'],
-      detail: 'NPC',
+      detail: 'Character',
     });
     expect(mapOption(city)).toEqual({
       id: 'map:m1',
@@ -43,7 +43,7 @@ describe('link options', () => {
 
   it('say which alias matched', () => {
     const options = [noteOption(volo), mapOption(city)];
-    expect(searchByName(options, 'volothamp').map(suggestionDetail)).toEqual(['NPC · alias “Volothamp”']);
+    expect(searchByName(options, 'volothamp').map(suggestionDetail)).toEqual(['Character · alias “Volothamp”']);
     expect(searchByName(options, 'water').map(suggestionDetail)).toEqual(['Map']);
   });
 });

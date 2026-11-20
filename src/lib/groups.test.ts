@@ -59,7 +59,7 @@ function summarize(groupBy: Parameters<typeof groupNotes>[2]) {
 describe('grouped views', () => {
   it('groups by template in template-picker order, skipping empty templates', () => {
     expect(summarize('template')).toEqual([
-      ['NPC', ['Durnan', 'Ghost', 'Volo']],
+      ['Character', ['Durnan', 'Ghost', 'Volo']],
       ['Location', ['Waterdeep', 'Yawning Portal']],
       ['Faction', ['Harpers']],
       ['Item', ['Sword']],
@@ -80,7 +80,7 @@ describe('grouped views', () => {
     expect(first?.noteId).toBe('waterdeep');
   });
 
-  it('groups NPCs by faction', () => {
+  it('groups characters by faction', () => {
     expect(summarize('faction')).toEqual([
       ['Harpers', ['Volo']],
       ['Deleted note', ['Ghost']],

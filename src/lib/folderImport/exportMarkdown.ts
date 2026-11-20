@@ -2,7 +2,7 @@
 // back (see index.ts): one file per note in a folder per template, the maps as
 // image files in Maps/, and the pictures notes use in Note images/.
 //
-//   NPCs/Volo.md        frontmatter (type, aliases, tags, fields, image), then the body
+//   Characters/Volo.md  frontmatter (type, aliases, tags, fields, image), then the body
 //   Maps/Port Vell.svg  read as a map because of its folder
 //   Note images/<id>.png
 //

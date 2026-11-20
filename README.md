@@ -11,13 +11,13 @@ works offline.
 
 ### Notes
 
-- Create a note with **New note** (Ctrl+N or Alt+N) and pick a template: NPC, location, faction, item, session,
+- Create a note with **New note** (Ctrl+N or Alt+N) and pick a template: character, location, faction, item, session,
   lore, or blank (number keys pick one).
-- Fill in the template's fields. Link fields (an NPC's location and faction, a location's parent location and
+- Fill in the template's fields. Link fields (a character's location and faction, a location's parent location and
   region map, a faction's headquarters and leader, an item's owner and location) use a search picker, which can
   also create the note you typed.
 - Write the body in Markdown, and switch between **Write** and **Preview** (Ctrl+E, even while typing).
-- Put pictures in a note, such as an NPC's portrait: paste or drop them into the text, or press **Add image**.
+- Put pictures in a note, such as a character's portrait: paste or drop them into the text, or press **Add image**.
 - Link to a note or map by typing `[[`, which suggests matches, or by writing `[[Title]]` or
   `[[Title|other text]]`. Links match titles and aliases, ignoring case.
 - Give a note **aliases** (other names) so links and search find it under those too.
@@ -37,7 +37,7 @@ works offline.
   Remember a phrase but not where you wrote it? Type it, and each matching note shows the line it's in, with your
   words highlighted. Press Enter on a new title to create that note.
 - The sidebar lists favorites, recently opened notes, and all notes, grouped by template, by location, or (for
-  NPCs) by faction, or not grouped at all.
+  characters) by faction, or not grouped at all.
 - Notes still waiting for a template are collected under **Needs a template**.
 - Hide or show the sidebar and side panels.
 - The browser tab shows the open note's or map's title, so tabs and the back button's history say where they lead.

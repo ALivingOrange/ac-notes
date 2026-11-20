@@ -62,7 +62,7 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - Unknown `[[Thing]]` → clicking creates a `blank` stub note titled "Thing" (unless it now matches a map or note).
 
 ## Templates (fixed for MVP)
-- npc: location (link), faction (link), status (text)
+- npc (shown as "Character"; the id stays `npc`): location (link), faction (link), status (text)
 - location: parent location (link), region map (link)
 - faction: headquarters (link), leader (link)
 - item: owner (link), location (link)
@@ -79,7 +79,7 @@ line naming them and the templates that show them (`hiddenFieldsHint`, `src/lib/
 Rules live in `src/lib/automation.ts` and are applied by `createNote` in the repository.
 - Note created from a map pin → its location field defaults to that map's linked location (if any).
   The map's location is the location note whose Region map is that map (first by title). The location field is
-  `LOCATION_FIELD_KEYS` in schema.ts: NPC/item location, location's parent location, faction's headquarters.
+  `LOCATION_FIELD_KEYS` in schema.ts: character/item location, location's parent location, faction's headquarters.
   Creating a note from a pin asks for its template so this can apply.
 - Note created while a session note is "active" → the session gets a backlink automatically: the new note's body
   ends with "Introduced during [[the session]]." (a wikilink). A session is active from Start session until End session.
@@ -94,8 +94,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
   "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
-- Grouped views ("NPCs in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
-  groups by template, location (`LOCATION_FIELD_KEYS`), or faction (NPCs only).
+- Grouped views ("Characters in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
+  groups by template, location (`LOCATION_FIELD_KEYS`), or faction (characters only).
 - Stubs with template `blank` appear in a "Needs a template" list.
 - Leaving a note with nothing in it (no title, aliases, field values, or body beyond the session line) deletes it
   (`deleteNoteIfEmpty`), unless a link or pin points at it or it is a favorite or the active session.
@@ -116,9 +116,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   parent directly. `buildTagIndex` derives everything from the notes (no tag table); `tagPage` makes a page's content.
 - Routes: `#/tags` (top-level tags with counts; "Tags" link in the sidebar) and `#/tag/<encoded path>` (`TagPage`),
   titled by the last segment. A tag page shows, top to bottom: a link to its parent ("All tags" for a top-level tag),
-  links to its children, then its notes with one heading per template ("NPCs in longswords", `TEMPLATE_PLURALS`; blank
+  links to its children, then its notes with one heading per template ("Characters in longswords", `TEMPLATE_PLURALS`; blank
   is "Other notes"), sorted by title; templates with none are left out. A tag with child tags has two such sections:
-  first the notes tagged with exactly it (left out if none), then "NPCs in weapons and subtags": every note with it or
+  first the notes tagged with exactly it (left out if none), then "Characters in weapons and subtags": every note with it or
   any tag below it, each followed by the exact tags it uses there as full paths, "(weapons, weapons/slashing)". A tag
   with no children has only the first. The hierarchy is mentioned nowhere else.
 

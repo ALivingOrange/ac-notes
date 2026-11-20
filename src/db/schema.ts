@@ -49,9 +49,9 @@ export type TemplateType = 'npc' | 'location' | 'faction' | 'item' | 'session' |
 /** Every template, in the order the template picker shows them. */
 export const TEMPLATE_TYPES: TemplateType[] = ['npc', 'location', 'faction', 'item', 'session', 'lore', 'blank'];
 
-/** Plural names for headings such as "NPCs in Waterdeep"; blank notes are "Other notes". */
+/** Plural names for headings such as "Characters in Waterdeep"; blank notes are "Other notes". */
 export const TEMPLATE_PLURALS: Record<TemplateType, string> = {
-  npc: 'NPCs',
+  npc: 'Characters',
   location: 'Locations',
   faction: 'Factions',
   item: 'Items',
@@ -61,7 +61,7 @@ export const TEMPLATE_PLURALS: Record<TemplateType, string> = {
 };
 
 export const TEMPLATE_LABELS: Record<TemplateType, string> = {
-  npc: 'NPC',
+  npc: 'Character',
   location: 'Location',
   faction: 'Faction',
   item: 'Item',
@@ -150,7 +150,7 @@ export const LOCATION_FIELD_KEYS: Partial<Record<TemplateType, string>> = {
   faction: 'headquarters',
 };
 
-/** The link field that says which faction a note belongs to. Only NPCs have one. */
+/** The link field that says which faction a note belongs to. Only characters have one. */
 export const FACTION_FIELD_KEYS: Partial<Record<TemplateType, string>> = {
   npc: 'faction',
 };

@@ -18,8 +18,8 @@ describe('tag pages', () => {
     renderApp(campaign.id, `#/tag/${encodeURIComponent('weapons/slashing')}`);
 
     expect(await screen.findByRole('heading', { name: 'Items in slashing and subtags' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'NPCs in slashing' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'NPCs in slashing and subtags' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Characters in slashing' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Characters in slashing and subtags' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Items in slashing' })).toBeNull();
     expect(screen.getByText('(weapons/slashing/longswords)')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Locations/ })).toBeNull();

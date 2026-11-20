@@ -1,4 +1,4 @@
-// Grouped views for the sidebar ("NPCs in Waterdeep"). Groups are computed
+// Grouped views for the sidebar ("Characters in Waterdeep"). Groups are computed
 // from the notes' templates and link fields every time; they are never stored.
 
 import {
@@ -114,9 +114,9 @@ function groupByField(
  * The sidebar's notes, grouped. `notes` should already be sorted (by title);
  * each group keeps that order.
  * - template: every note, under its template.
- * - location: NPCs, items, locations, and factions, under the note in their
+ * - location: characters, items, locations, and factions, under the note in their
  *   location field (see LOCATION_FIELD_KEYS).
- * - faction: NPCs, under their faction.
+ * - faction: characters, under their faction.
  */
 export function groupNotes(
   notes: readonly Note[],

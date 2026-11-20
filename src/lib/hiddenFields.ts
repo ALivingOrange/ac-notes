@@ -67,14 +67,14 @@ export function hiddenFields(template: TemplateType, fields: Record<string, Fiel
   };
 }
 
-/** "NPC", "NPC or Item", "NPC, Faction and Item" */
+/** "Character", "Character or Item", "Character, Faction and Item" */
 function joinNames(names: string[], word: 'or' | 'and'): string {
   if (names.length <= 1) return names.join('');
   return `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`;
 }
 
 /**
- * A line for the note editor, such as "2 hidden fields from NPC (location,
+ * A line for the note editor, such as "2 hidden fields from Character (location,
  * faction) — switch back to show them", or undefined if nothing is hidden.
  */
 export function hiddenFieldsHint(template: TemplateType, fields: Record<string, FieldValue>): string | undefined {

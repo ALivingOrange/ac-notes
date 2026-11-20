@@ -65,13 +65,13 @@ describe('hiddenFields', () => {
 describe('hiddenFieldsHint', () => {
   it('says which fields and where to find them', () => {
     expect(hiddenFieldsHint('blank', { location: link, faction: link })).toBe(
-      '2 hidden fields from NPC (location, faction) — switch back to show them',
+      '2 hidden fields from Character (location, faction) — switch back to show them',
     );
     expect(hiddenFieldsHint('lore', { location: link })).toBe(
-      '1 hidden field from NPC or Item (location) — switch back to show it',
+      '1 hidden field from Character or Item (location) — switch back to show it',
     );
     expect(hiddenFieldsHint('blank', { owner: link, status: 'Dead' })).toBe(
-      '2 hidden fields from NPC and Item (status, owner) — switch templates to show them',
+      '2 hidden fields from Character and Item (status, owner) — switch templates to show them',
     );
   });
 
