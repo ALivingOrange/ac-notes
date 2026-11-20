@@ -5,7 +5,10 @@ export function BugReportPage() {
   return (
     <div className="settings-page">
       <h1>Report a bug</h1>
-      <p className="muted">Tell us what went wrong. You’ll send the report yourself, so you can read it first.</p>
+      <p className="muted">
+        Tell us what went wrong. This isn't one of those automatic telemetric things, you will have to type it out
+        yourself.
+      </p>
       <BugReportForm />
     </div>
   );

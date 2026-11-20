@@ -93,7 +93,7 @@ const TOOLS: { id: Tool; label: string; code: string; key: string; hint: string 
     label: 'Label',
     code: 'KeyT',
     key: 'T',
-    hint: 'Click a spot, type the words, hit enter, and bask in the glory of words.',
+    hint: 'Click a spot, type the words, hit enter, and bask in the glory of your fire writing.',
   },
 ];
 

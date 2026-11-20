@@ -307,10 +307,7 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
             {mapLocation ? (
               <LocationPanel location={mapLocation} lookup={lookup} currentMapId={map.id} />
             ) : (
-              <p className="field-hint">
-                None. Set this map as a location’s Region map to show that location here; notes created from pins here
-                will start out there.
-              </p>
+              <p className="field-hint">None. Set this map as a location’s Region map to show that location here.</p>
             )}
             <div className="field map-parent-field">
               <label htmlFor="map-parent">Zoom out to</label>

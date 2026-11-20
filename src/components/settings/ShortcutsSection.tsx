@@ -51,7 +51,7 @@ export function ShortcutsSection({ shortcuts, onChange }: ShortcutsSectionProps)
       <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
       <p className="muted">
         Shortcuts without Ctrl or Alt don’t work while typing in a field. Some combinations, like Ctrl+W or Ctrl+N, are
-        usually used by the browser and can’t be used while this is a regular browser tab.
+        usually used by the browser and can’t be used (without installing this as a browser app).
       </p>
       <table className="shortcut-table">
         <tbody>

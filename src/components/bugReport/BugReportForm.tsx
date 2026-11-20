@@ -40,9 +40,7 @@ export function BugReportForm() {
       <div className="field">
         <label htmlFor={reportId}>Your report</label>
         <textarea id={reportId} ref={reportRef} className="bug-report-text" rows={8} readOnly value={report} />
-        <p className="field-hint">
-          This is all that gets sent. Your notes aren’t in it, unless you write about them above.
-        </p>
+        <p className="field-hint">This is all that gets sent. Your notes won't be.</p>
       </div>
       <div className="bug-report-actions">
         {address && (

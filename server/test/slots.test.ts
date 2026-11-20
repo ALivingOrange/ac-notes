@@ -22,7 +22,7 @@ const { pool, clock, sent, makeApp, newAccount, requestWith, postJson, linkToken
 type App = ReturnType<typeof makeApp>;
 
 const WAITING =
-  'Free online backup is full right now, so this account is waiting for a spot. ' +
+  'Free online backup is full right now, but your account is queued in case a slot opens. ' +
   'You can still export your campaign to a file.';
 
 const sampleId = backupFromZip(encryptedSampleZip()).campaign.id;

@@ -169,7 +169,7 @@ describe('campaign backups', () => {
     await db.notes.put({ ...firstNote, campaignId: thief.id });
     const before = await snapshot(campaign.id);
 
-    await expect(importCampaign(backup)).rejects.toThrow('already belong to another campaign');
+    await expect(importCampaign(backup)).rejects.toThrow('are used by another campaign');
 
     expect(await snapshot(campaign.id)).toEqual(before);
     expect((await db.notes.get(firstNote.id))?.campaignId).toBe(thief.id);

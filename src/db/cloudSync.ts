@@ -643,8 +643,8 @@ export async function resetPasswordWithCode(
   if (recoveryWrapped.oldKey) {
     // It opens only the old key, so a new password with it would lose the newest key's backups.
     throw new CloudSyncError(
-      'That’s your old recovery code, from before your password was last reset without one. Use your newest ' +
-        'recovery code here. The old one can still keep your older backups: log in, then enter it under Online backup.',
+      'That’s an old recovery code. Use your newest ' +
+        'recovery code here. The old one can still decrypt your older backups: log in, then enter it under Online backup.',
     );
   }
   const { secrets, settings } = await newPasswordSecrets(newPassword);

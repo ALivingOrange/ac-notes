@@ -284,8 +284,8 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       <section className="settings-section" aria-labelledby="backup-heading">
         <h2 id="backup-heading">Backup</h2>
         <p>
-          Export saves this campaign as a .zip file: every note, map, pin, and map image. Import restores a campaign
-          from such a file. If the campaign is already here, the backup replaces it.
+          Export saves this campaign as a .zip file. Import restores a campaign from such a file. This is for backups in
+          AC-Notes, other software probably won't accept them. If the campaign is already here, the backup replaces it.
         </p>
         <div className="button-row">
           <button type="button" className="primary-button" disabled={busy} onClick={exportZip}>
@@ -311,11 +311,10 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
       <section className="settings-section" aria-labelledby="folder-import-heading">
         <h2 id="folder-import-heading">Markdown files</h2>
         <p>
-          Makes a new campaign from a folder of notes: Markdown or plain text files, from any notes app (Obsidian,
-          Logseq, a Notion export…) or just a folder. Each note is given a template by fixed rules, and you can adjust
-          them before anything is made. Links between notes, #tags, and fields written as “Key: value” are kept. Images
-          in a Maps folder or linked from a location note become maps. If an import comes out wrong, it may be a format
-          that isn’t supported yet, so please let the dev know.
+          New campaign from a folder of plaintext notes, e.g. from an app like Obsidian. John Website (automated
+          assigner) will try his best to assign templates to each, but you can make corrections before the import. Links
+          between notes, #tags, and fields written as “Key: value” are kept. If an import comes out wrong, it may be a
+          format that isn’t supported yet, so please let the dev know.
         </p>
         <div className="button-row">
           <button
@@ -331,8 +330,8 @@ export function CampaignPage({ campaign, noteCount, mapCount, storage, section, 
           </button>
         </div>
         <p className="muted">
-          Markdown export keeps notes, fields, tags, links, and images, and the maps as picture files. Pins, favorites,
-          and recent notes don’t fit in Markdown, so “Export campaign” stays the full backup.
+          Markdown export keeps notes, fields, tags, links, and images, and the maps as picture files. Pins and
+          favorites can't be exported in this format.
         </p>
         <input
           ref={folderInputRef}
@@ -386,7 +385,7 @@ function PersistenceText({ storage }: { storage: StorageStatus }) {
       return (
         <p className="storage-warning">
           ⚠ The browser didn’t grant persistent storage, so it may delete these notes if the disk runs low. Export
-          backups please! Installing as an app or bookmarking it may cause the browser to say yes.{' '}
+          backups please! Installing as an app or bookmarking this page may cause the browser to approve storage.{' '}
           <button type="button" className="small-button" onClick={storage.askAgain}>
             Ask again
           </button>

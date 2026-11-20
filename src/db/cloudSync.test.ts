@@ -1342,7 +1342,7 @@ describe('a paid account’s two keys', () => {
     const { oldCode } = await resetPaidAccount();
     await anotherBrowser();
     await expect(resetPasswordWithCode(RESET_TOKEN, oldCode, 'yet another password')).rejects.toThrow(
-      'That’s your old recovery code',
+      'That’s an old recovery code',
     );
     expect(loadSession()).toBeUndefined();
     expect(server.account?.oldBackupsDeleteAt).toBe(DELETE_AT);

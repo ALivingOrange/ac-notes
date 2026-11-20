@@ -263,7 +263,7 @@ export function VaultImportDialog({ vault, onImport, onClose }: VaultImportDialo
                 )}
                 <li>
                   {hasImages
-                    ? `${plural(report.maps.length, 'image')} can become maps on the next page. Pictures embedded in notes are shown in them; other attachments won’t be imported.`
+                    ? `${plural(report.maps.length, 'image')} can become maps on the next page. Pictures embedded in notes are shown in them, but other attachments won’t be imported.`
                     : 'The vault has no images, so you’re mapless. Other attachments aren’t imported.'}
                 </li>
               </ul>

@@ -48,10 +48,7 @@ export function CrashScreen({ fullWindow = false }: { fullWindow?: boolean }) {
     <div className={fullWindow ? 'crash-screen crash-screen-window' : 'crash-screen'}>
       <div role="alert">
         <h1>Something broke</h1>
-        <p>
-          This is a bug in AC Notes, not something you did. It didn’t delete anything: your notes are saved in this
-          browser as you type, so at most the last moment of typing may be missing.
-        </p>
+        <p>Some bug occurred. Notes are saved as you type, so casualties should be minimal.</p>
       </div>
       <div className="crash-screen-actions">
         <button type="button" className="primary-button" onClick={() => window.location.reload()}>

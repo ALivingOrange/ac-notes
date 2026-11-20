@@ -26,15 +26,16 @@ export function LockedBackupsPanel(props: {
     <div className="account-notice" role="status">
       {props.old ? (
         <p>
-          <strong>Your older online backups are locked, and will be deleted{on}.</strong> They were made before your
-          password was reset without the recovery code, so only your old recovery code opens them. Until then, they
-          can’t be restored, replaced, or deleted. New backups use your new recovery code, so you can go on backing up.
+          <strong>Your older online backups are locked and will be deleted{on}.</strong> Only your old recovery code can
+          open these. Without it, they can’t be restored, replaced, or deleted. If you don't restore them, they will be
+          deleted{on}. You can make new backups, though.
         </p>
       ) : (
         <p>
           <strong>Your online backups are locked, and will be deleted{on}.</strong> Your password was reset without the
-          recovery code, so they can’t be opened. Until then, they can’t be restored, replaced, or deleted, and you
-          can’t back up online. Campaigns in this browser aren’t affected, and you can still export them to a file.
+          recovery code, so your backups can’t be opened. Until then, they can’t be restored, replaced, or deleted, and
+          you can’t back up online. Campaigns in browser storage aren’t affected. Given the precarious situation, you
+          may want to make sure you have an up-to-date local backup.
         </p>
       )}
       <p>

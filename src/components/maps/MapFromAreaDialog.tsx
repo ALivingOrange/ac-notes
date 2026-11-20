@@ -122,7 +122,7 @@ export function MapFromAreaDialog({ map, drawing, pins, pinLabel, onClose }: Map
     } catch (caught) {
       console.error('Creating the map from an area failed', caught);
       recordError(caught, 'creating a map from an area');
-      setError('Couldn’t save the map. The browser may be out of storage space.');
+      setError('Couldn’t save the map. Is the browser out of storage space?');
       setBusy(false);
     }
   }
@@ -152,8 +152,8 @@ export function MapFromAreaDialog({ map, drawing, pins, pinLabel, onClose }: Map
           />
         </div>
         <p className="field-hint">
-          Drag a box over the part to zoom in on. The new map starts as a scaled-up copy of the shapes inside, and this
-          map gets a pin to it. After that, each map is edited on its own.
+          Drag a box over a part of this map to create a "zoomed in" map focused on that area. Shapes may be a little
+          rougher.
         </p>
 
         <div className="drawing-stage">

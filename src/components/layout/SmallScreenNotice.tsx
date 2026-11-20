@@ -44,7 +44,7 @@ export function SmallScreenNotice() {
     <div className="small-screen-notice" role="dialog" aria-modal="true" aria-labelledby="small-screen-title">
       <div className="small-screen-card">
         <h1 id="small-screen-title">Built for desktop</h1>
-        <p>AC Notes is built for desktop browsers. On a small screen some things won’t fit or work.</p>
+        <p>At the moment, AC Notes is built for desktop browsers. On a small screen some things won’t fit or work.</p>
         <button type="button" className="primary-button" autoFocus onClick={continueAnyway}>
           Continue anyway
         </button>

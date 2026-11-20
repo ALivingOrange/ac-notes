@@ -30,8 +30,8 @@ export function AccountSetupSteps(props: AccountSetupStepsProps) {
       </Step>
       <Step number={2} state={codeSaved ? 'active' : 'later'} title="Confirm your email">
         <p>
-          Open the link we sent{props.email ? ` to ${props.email}` : ''}. Check your spam folder too. It can take a few
-          minutes to arrive.
+          Open the link we sent{props.email ? ` to ${props.email}` : ''}. Check your spam folder too (when I tested this
+          it went to *my* spam folder every time, so...). It can take a few minutes to arrive.
         </p>
         <div className="button-row">
           <button type="button" className="primary-button" disabled={props.disabled} onClick={props.onCheckConfirmed}>

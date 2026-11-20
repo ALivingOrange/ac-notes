@@ -236,7 +236,7 @@ class BadRequest extends Error {}
 const LOGGED_OUT = 'You’ve been logged out. Log in again.';
 const NO_BACKUP = 'There is no online backup of this campaign.';
 const ANOTHER_REQUEST = 'This account is still busy with another request. Wait for it to finish, then try again.';
-const SERVER_BUSY = 'The backup server is busy with someone else’s backup. Try again in a minute.';
+const SERVER_BUSY = 'The backup server is busy, sorry. Try again in a minute.';
 const WRONG_LOGIN = 'Wrong username or password.';
 const WRONG_PASSWORD = 'That password isn’t right.';
 const BAD_LINK = 'This link has expired or was already used. Ask for a new one.';
@@ -245,7 +245,7 @@ const TOO_MANY_SIGNUPS =
 const EMAIL_FAILED = 'The email couldn’t be sent. Try again later.';
 const UNREADABLE = 'The backup server couldn’t read that. Reload the app, then try again.';
 const WAITING_FOR_SLOT =
-  'Free online backup is full right now, so this account is waiting for a spot. ' +
+  'Free online backup is full right now, but your account is queued in case a slot opens. ' +
   'You can still export your campaign to a file.';
 
 /**
@@ -725,7 +725,7 @@ export function createApp({
           `Hi ${candidate.username},\n\nSomeone (hopefully you) asked to reset your AC Notes password. ` +
           `Choose a new one here:\n${link}\n\n` +
           'Have your recovery code ready: it’s what keeps your online backups. ' +
-          'The link works for an hour. If it wasn’t you, ignore this email: your password hasn’t changed.',
+          'The link works for an hour. If it wasn’t you, ignore this email.',
       }));
     }
     // The same answer whether or not there is an account, so this doesn't tell who has one.
@@ -797,12 +797,7 @@ export function createApp({
     limitTransfers,
     bodyLimit({
       maxSize: MAX_UPLOAD_BYTES,
-      onError: (c) =>
-        errorResponse(
-          c,
-          413,
-          'This campaign is too large to back up (the limit is 50 MB for now. it will probably increase).',
-        ),
+      onError: (c) => errorResponse(c, 413, 'This campaign is too large to back up (the limit is 50 MB for now).'),
     }),
     async (c) => {
       const bytes = new Uint8Array(await c.req.arrayBuffer());

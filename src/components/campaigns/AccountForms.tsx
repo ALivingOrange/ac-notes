@@ -105,7 +105,7 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
           kind: 'info',
           text: emailSent
             ? `Welcome, ${account.username}! Your account is ready. Follow the steps above to back up.`
-            : `Welcome, ${account.username}! Your account is made, but the confirmation email couldn’t be sent right now. Press “Send the email again” in a while.`,
+            : `Welcome, ${account.username}! Your account is made, but the confirmation email couldn’t be sent right now. Press “Send the email again” in a while. This is a "24 hours" while not a "5 minutes" while.`,
         };
       });
     } else {
@@ -126,13 +126,14 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
         {mode === 'signUp'
           ? 'Make an account to keep copies of your campaigns online and get them back on any computer.'
           : mode === 'forgot'
-            ? 'Enter your account’s email, and we’ll send you a link to choose a new password. To keep your online backups, you’ll also need your recovery code.'
+            ? 'Enter your account’s email, and we’ll send you a link to choose a new password. To keep your online backups, you’ll need your recovery code.'
             : 'Log in to back up your campaigns online, or to restore them on this computer.'}
       </p>
       {mode === 'signUp' && (
         <p className="field-hint">
           To make room for everyone, a free account with no online backups is removed after 30 days. If an account isn’t
-          used for 6 months, we email you, and its backups are deleted a month later unless you log in.
+          used for 6 months, we'll email you a warning, and its backups will be deleted a month after that unless you
+          log in.
         </p>
       )}
       {mode === 'signUp' && status && <SpotsNotice status={status} />}
@@ -168,7 +169,7 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
             onChange={setPassword}
             hint={
               mode === 'signUp' &&
-              `At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one. It also locks your backups, so nobody else can read them, including the server.`
+              `At least ${MIN_PASSWORD_LENGTH} characters. A few words make a good one. If you lose it, you'll need the recovery code to regain access to your online backups, since it's used to encrypt them. Or to encrypt the key that decrypts them if you wanna be pedantic.`
             }
           />
         )}

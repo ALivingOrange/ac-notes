@@ -385,7 +385,7 @@ export async function importCampaign(backup: CampaignBackup): Promise<Campaign> 
     ].some((record) => record !== undefined);
     if (taken) {
       throw new BackupError(
-        'Some records in this backup already belong to another campaign here, so importing it would overwrite them. ' +
+        'Some records in this backup are used by another campaign here, so importing it would overwrite them. ' +
           'Campaign-shared records may be implemented in the future. Emphasis on may.',
       );
     }

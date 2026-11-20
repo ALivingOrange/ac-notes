@@ -7,7 +7,7 @@ interface MapsSectionProps {
 }
 
 const ZOOM_SCROLLING_HINT =
-  'Scroll past the zoom limits to move between maps. Out goes to the map above, in to a pin under the mouse. ' +
+  'Scroll past the zoom limits to move between maps. Out goes to the map above, in to a pin by the mouse. ' +
   'Off: scrolling only zooms.';
 
 const SCROLL_MODES: { mode: ScrollMode; label: string; hint: string }[] = [

@@ -109,7 +109,7 @@ export function ReplacePinsDialog({ request, onReplace, onClose }: ReplacePinsDi
           </>
         )}
         <p className="dialog-hint">
-          A pin to the map opens it, with this note beside it. Pins keep their place and label.
+          The map will show this note on the right side while open anyway. Pins keep their place and label.
         </p>
         {error && (
           <p className="form-error" role="alert">

@@ -316,13 +316,16 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
   return (
     <section id={ONLINE_BACKUP_SECTION_ID} className="settings-section" aria-labelledby="online-backup-heading">
       <h2 id="online-backup-heading">Online backup</h2>
-      <p>Whoa wao we have cloud sync. The web server won’t even look at your data unless you press buttons here.</p>
+      <p>
+        Free online backups! Very limited slots at the moment. The web server won’t even look at your data unless you
+        press buttons here.
+      </p>
       <details className="server-sees">
         <summary>What the server can see</summary>
         <p>
-          Backups are locked with your password in this browser before they’re sent. The server never gets your password
-          or recovery code, and can’t read campaign names, note titles, aliases, text, or fields, map titles, pin labels
-          or web links, or images.
+          Backups are locked with your password before being sent. The server never gets your password or recovery code.
+          Text and images are unreadable on the server end, but some things like the number of notes you have and their
+          size can be seen.
         </p>
         <p>It can see:</p>
         <ul>
@@ -391,9 +394,9 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
           {room && !room.fits && campaignSize && <p className="storage-warning">{wontFitText(campaignSize, room)}</p>}
           {copyLockedUntil && (
             <p className="storage-warning">
-              The online backup of “{campaignName}” is locked until {formatDate(copyLockedUntil)}: it was made before
-              your password was reset without the recovery code. It can’t be replaced until then, unless you enter your
-              old recovery code above. You can still export the campaign to a file.
+              The online backup of “{campaignName}” is locked until {formatDate(copyLockedUntil)}: Made before your
+              password was reset without the recovery code. It can’t be replaced until then, unless you enter your old
+              recovery code above. You can still do local backups.
             </p>
           )}
           <div className="button-row">
@@ -498,7 +501,7 @@ export function OnlineBackupSection(props: OnlineBackupSectionProps) {
                 autoFocus
               />
               {accountForm === 'recoveryCode' && (
-                <p className="field-hint">The code you have now stops working, and the new one is shown once.</p>
+                <p className="field-hint">The code you have now will stop working. The new one is only shown once.</p>
               )}
               {accountForm === 'password' && (
                 <Field
@@ -580,8 +583,8 @@ function WaitingForSpot(props: { disabled: boolean; onCheckSpot: () => void }) {
   return (
     <div className="account-notice" role="status">
       <p>
-        <strong>Free online backup is full right now.</strong> Your account is in line, and gets a spot when one opens.
-        Until then, <strong>Export campaign</strong> on this page saves a backup file.
+        <strong>Free online backup is full right now.</strong> Your account is in line to get a spot when one opens.
+        Until then, <strong>Export campaign</strong> on this page saves a local backup file.
       </p>
       <div className="button-row">
         <button type="button" className="primary-button" disabled={props.disabled} onClick={props.onCheckSpot}>
@@ -600,7 +603,7 @@ function WaitingForSpot(props: { disabled: boolean; onCheckSpot: () => void }) {
 function wontFitText(size: BackupSize, room: BackupRoom): string {
   if (room.tooMuchText && room.freeRecordBytes !== undefined) {
     return (
-      `This campaign has too much text to back up: its notes need about ${formatBytes(size.recordBytes)}, not ` +
+      `This campaign has too much text to back up: its notes are about ${formatBytes(size.recordBytes)} large, not ` +
       `counting map images, and your online storage has ${formatBytes(room.freeRecordBytes)} left for text. ` +
       'Delete other online backups or some notes to make room.'
     );

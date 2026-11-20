@@ -188,7 +188,7 @@ describe('a paid account’s reset without the recovery code', () => {
     const { oldBackupsDeleteAt } = await me(token);
     const lockedUntil = async (response: Response) => {
       expect(response.status).toBe(423);
-      expect(await errorOf(response)).toContain(`locked until ${oldBackupsDeleteAt?.slice(0, 10)}`);
+      expect(await errorOf(response)).toContain(`${oldBackupsDeleteAt?.slice(0, 10)}`);
     };
 
     await lockedUntil(await put(token));

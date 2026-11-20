@@ -3,7 +3,7 @@ import { CopyResult } from './CopyResult';
 
 const WHY =
   'If you forget your password, this is the only way to keep your online backups. Nobody else can open them, ' +
-  'including whoever runs the server. It’s shown only this once.';
+  'including the owner of the server. It’s shown only this once.';
 
 /**
  * Shows a new recovery code. This is the only time it can be seen: nothing

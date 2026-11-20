@@ -45,7 +45,7 @@ export const INTRO_STEPS: TutorialStep[] = [
     id: 'newMap',
     target: 'newMap',
     title: 'New map',
-    text: () => 'Drop in a map image, or draft one right here.',
+    text: () => 'Drop in a map image, or draft a quick and dirty one right here.',
   },
 ];
 

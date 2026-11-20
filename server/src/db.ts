@@ -110,9 +110,8 @@ export class OldBackupsLockedError extends Error {
         ? `This campaign’s online backup is locked until ${date}, then deleted: it was made before your password ` +
             'was reset without the recovery code. Until then it can’t be replaced or deleted. Enter your old ' +
             'recovery code to keep it and back it up again.'
-        : `Some of your online backups are locked until ${date}, then deleted: they were made before your password ` +
-            'was reset without the recovery code. Until then they can’t be deleted. Enter your old recovery code ' +
-            'to keep them.',
+        : `Some of your online backups are locked and will be deleted on ${date}. Until then, they can't be deleted ` +
+            'manually. Enter your old recovery code to keep them.',
     );
   }
 }

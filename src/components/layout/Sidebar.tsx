@@ -258,7 +258,7 @@ function SessionItemList({ items, activeNoteId, activeMapId }: SessionItemListPr
         In this session <span className="count">{items.length}</span>
       </h2>
       {items.length === 0 ? (
-        <p className="muted">Notes made now, and ones you bookmark, show here.</p>
+        <p className="muted">Notes made or bookmarked during this session show here.</p>
       ) : (
         <ul>
           {items.map((item) => {
@@ -568,7 +568,7 @@ function SessionNotice({
         type="button"
         className="small-button session-notice-button"
         onClick={start}
-        title="Create this session note; notes created from now on link to it"
+        title="Create this session note. New notes until it ends link to it."
       >
         Start
       </button>

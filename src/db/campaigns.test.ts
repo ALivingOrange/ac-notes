@@ -80,7 +80,7 @@ describe('campaigns repository', () => {
 
   it('opens the preferred campaign if it exists, else the first by name, else a new one', async () => {
     const first = await getCampaignToOpen(undefined);
-    expect(first.name).toBe('My Campaign');
+    expect(first.name).toBe('Untitled campaign');
     expect(await getCampaignToOpen('deleted')).toEqual(first);
 
     const zeta = await createCampaign('Zeta');
