@@ -131,7 +131,7 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
       </p>
       {mode === 'signUp' && (
         <p className="field-hint">
-          To make room for everyone, a free account with no online backups is removed after 30 days. If an account isn’t
+          To make room for everyone, an account with no online backups is removed after 30 days. If an account isn’t
           used for 6 months, we'll email you a warning, and its backups will be deleted a month after that unless you
           log in.
         </p>
@@ -200,10 +200,10 @@ export function LoggedOutForms({ disabled, run, onLoggedIn }: LoggedOutFormsProp
   );
 }
 
-/** Before signing up: how much a free account holds, or that new accounts wait for a spot. */
+/** Before signing up: how much an account holds, or that new accounts wait for a spot. */
 function SpotsNotice({ status }: { status: ServerStatus }) {
   if (status.slotsLeft > 0) {
-    return <p className="field-hint">A free account holds {formatBytes(status.quotaBytes)} of online backups.</p>;
+    return <p className="field-hint">An account holds {formatBytes(status.quotaBytes)} of online backups.</p>;
   }
   return (
     <div className="account-notice" role="status">

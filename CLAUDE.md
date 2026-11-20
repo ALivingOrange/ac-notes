@@ -455,7 +455,8 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   field is a string too; a main image's id is one); map titles; pin labels and web links; image bytes.
   **Visible to the server** (and listed in the UI under "What the server can see"): username, email, ids, timestamps, templates,
   field names, pin positions and the notes/maps they point to, favorite/recent/active-session ids, image types,
-  sizes, counts, which key (a number) made each backup, and whether the account is paid.
+  sizes, counts, which key (a number) made each backup, and whether the account is paid (left out of the UI list, and the
+  UI mentions paid accounts nowhere, until payments exist).
 - **The server refuses plain text**: PUT runs `checkEncrypted` (`server/src/backupFormat.ts`), so every encrypted
   text must be `e1:` + base64, else 400. Image bytes can't be checked.
 - **Limits, by design**: if the database leaks, each password can be attacked offline at PBKDF2 speed; whoever controls the

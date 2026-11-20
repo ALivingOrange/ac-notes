@@ -88,13 +88,12 @@ works offline.
   back up.
 - Before backing up, see about how much room the campaign takes and how much of your online storage is used. If it
   won't fit, or has more text than your online storage allows for text, the app says so before uploading anything.
-- A free account holds 40 MB of online backups. When all the free spots are taken, new accounts wait in line until
-  one opens up. To keep spots for people who use them, a free account with no online backups is removed after 30 days,
+- An account holds 40 MB of online backups. When all the free spots are taken, new accounts wait in line until
+  one opens up. To keep spots for people who use them, an account with no online backups is removed after 30 days,
   and if an account goes unused for 6 months, you're emailed and its backups are deleted a month later unless you log in.
 - Save your **recovery code** when you sign up: if you forget your password, it's the only way to keep your online
   backups. Without it, you can still get back into your account, but your online backups are locked and deleted after
-  30 days, in case the code turns up. A paid account can back up again right away, with a new recovery code, while
-  those older backups wait. You can make a new code at any time while you're logged in.
+  30 days, in case the code turns up. You can make a new code at any time while you're logged in.
 - Change your password, delete your online backups one by one, or delete your account with all of them.
 - Import a folder of Markdown or plain-text notes (from Obsidian, Logseq, Notion, or just files) as a new campaign.
   Before importing, drag notes (or whole folders) to other templates, and arrange the imported maps into a tree.
