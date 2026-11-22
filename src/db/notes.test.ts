@@ -14,6 +14,7 @@ import {
   listNotes,
   setSessionRelevant,
   restoreNote,
+  setRegionMap,
   startNewSession,
   updateNote,
 } from './notes';
@@ -310,6 +311,28 @@ describe('notes repository', () => {
 
     it('does nothing for a note that is already gone', async () => {
       expect(await deleteNoteIfEmpty('no-such-note')).toBe(false);
+    });
+  });
+
+  describe('setRegionMap', () => {
+    it('sets the Region map, keeps the other fields, and links the map', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const map = await createMap({ campaignId: campaign.id, title: 'City', image: new Blob(['c']) });
+      const city = await createNote({
+        campaignId: campaign.id,
+        title: 'Waterdeep',
+        template: 'location',
+        fields: { region: 'Sword Coast' },
+      });
+
+      const updated = await setRegionMap(city.id, map.id);
+
+      expect(updated.fields).toEqual({ region: 'Sword Coast', regionMap: { kind: 'map', id: map.id } });
+      expect((await getNote(city.id))?.fields.regionMap).toEqual({ kind: 'map', id: map.id });
+      const links = await getOutgoingLinks('note', city.id);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toMatchObject({ targetKind: 'map', targetId: map.id, via: 'field' });
+      await expect(setRegionMap('missing', map.id)).rejects.toThrow('Note not found');
     });
   });
 

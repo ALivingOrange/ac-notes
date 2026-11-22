@@ -123,6 +123,21 @@ export async function setSessionRelevant(campaignId: string, target: LinkRef, re
   });
 }
 
+/** Makes a map the note's Region map (a location's map field), keeping its other fields. */
+export async function setRegionMap(noteId: string, mapId: string): Promise<Note> {
+  return db.transaction('rw', db.notes, db.linkIndex, async () => {
+    const note = await db.notes.get(noteId);
+    if (!note) throw new Error('Note not found');
+    const updated: Note = {
+      ...note,
+      fields: { ...note.fields, regionMap: { kind: 'map', id: mapId } },
+      updatedAt: Date.now(),
+    };
+    await writeNote(updated);
+    return updated;
+  });
+}
+
 export function getNote(id: string): Promise<Note | undefined> {
   return db.notes.get(id);
 }

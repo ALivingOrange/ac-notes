@@ -124,6 +124,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - A location with no Region map gets one while it is pinned (as a note) on other maps → the editor asks whether
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.
+- A map with no location gets a search box in its side panel (`MapPage`) that lists **only** location notes (unlike
+  link fields, an exact title of another template is never offered); picking one sets its Region map to this map
+  (`setRegionMap`), asking first if it has another, and "New note" creates a location with it. The same pin question
+  follows when the location had no map before.
 
 ## Tags
 - Every template has a tags section under its fields (`TagInput`, `src/components/notes/`): chips that link to the tag's

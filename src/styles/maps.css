@@ -83,6 +83,11 @@
   color: var(--text-muted);
 }
 
+label.field-hint {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
 /* A location note shown read-only in a side panel. */
 .location-panel-title {
   display: flex;
