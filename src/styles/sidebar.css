@@ -50,6 +50,19 @@
   margin: 0.35rem 0.25rem;
 }
 
+/*
+ * Expanded, the heading sits exactly where it does collapsed, so it doesn't jump
+ * when toggled: 0.5rem padding + 1px border + 0.35rem there, the 0.75rem gap
+ * + (1px - 0.25rem) + 0.35rem here.
+ */
+.sidebar-session .session-items {
+  margin-top: calc(1px - 0.25rem);
+}
+
+.sidebar-session .session-items h2 {
+  margin-top: 0.35rem;
+}
+
 /* The session list scrolls on its own; until resized it fits its items, up to 40% of the window. */
 .session-items-scroll {
   max-height: 40vh;
