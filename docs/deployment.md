@@ -84,6 +84,9 @@ Content Security Policy is a `<meta>` tag in the built `index.html` (no header f
 
 1. In the Cloudflare dashboard, open **Workers & Pages → Create → Pages → Connect to Git** and pick the repository.
 2. Framework preset **None** (or Vite), build command `npm run build`, output directory `dist`, root directory `/`.
+   If the project was made as a Worker instead (Workers Builds), `wrangler.jsonc` at the root serves `dist` as static
+   files; its `name` must match the Worker's name, and its empty `previews` block is what `wrangler preview` (run for
+   branches other than `main`) requires.
 3. Under **Environment variables**, add `NODE_VERSION` = `22` (as in CI), `VITE_SYNC_URL` (the Render URL), and
    `VITE_BUG_REPORT_EMAIL` if bug reports should be emailed. Deploy, and note the URL (e.g. `https://ac-notes.pages.dev`).
 4. In Render, change `CLIENT_ORIGIN` to the new URL (no trailing slash), or list both, comma-separated, while switching;
