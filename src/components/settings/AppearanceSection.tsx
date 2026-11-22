@@ -381,23 +381,25 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
             </option>
           ))}
         </select>
-        {PIN_COLORS.map(({ key, label }) => (
-          <Fragment key={key}>
-            <label htmlFor={`appearance-${key}`}>{label}</label>
-            <div className="appearance-control">
-              <input
-                id={`appearance-${key}`}
-                type="color"
-                className="appearance-swatch"
-                title="Pick any color"
-                style={{ background: appearance[key] }}
-                value={appearance[key]}
-                // A color picked by hand is the style's own again, so the palette is let go.
-                onChange={(event) => onChange({ ...appearance, [key]: event.target.value, pinPalette: 'none' })}
-              />
-            </div>
-          </Fragment>
-        ))}
+        <div className="appearance-pin-colors">
+          {PIN_COLORS.map(({ key, label }) => (
+            <Fragment key={key}>
+              <label htmlFor={`appearance-${key}`}>{label}</label>
+              <div className="appearance-control">
+                <input
+                  id={`appearance-${key}`}
+                  type="color"
+                  className="appearance-swatch"
+                  title="Pick any color"
+                  style={{ background: appearance[key] }}
+                  value={appearance[key]}
+                  // A color picked by hand is the style's own again, so the palette is let go.
+                  onChange={(event) => onChange({ ...appearance, [key]: event.target.value, pinPalette: 'none' })}
+                />
+              </div>
+            </Fragment>
+          ))}
+        </div>
       </div>
     </section>
   );
