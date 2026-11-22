@@ -33,9 +33,39 @@
   box-shadow: 0 -1rem 0 var(--bg-sidebar);
 }
 
-.session-items ul {
+/* The session list scrolls on its own; until resized it fits its items, up to 40% of the window. */
+.session-items-scroll {
   max-height: 40vh;
   overflow-y: auto;
+}
+
+/* Resized by the handle: a fixed height (inline), held to MAX_SESSION_LIST_SHARE in Sidebar.tsx. */
+.session-items-scroll.session-items-sized {
+  max-height: 70vh;
+}
+
+/* The bar under the session list that drags its height. */
+.session-items-resize {
+  height: 0.5rem;
+  margin: 0.15rem 0.25rem -0.4rem;
+  border-radius: 999px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.session-items-resize::after {
+  content: '';
+  display: block;
+  width: 3rem;
+  height: 0.25rem;
+  margin: 0.125rem auto 0;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+
+.session-items-resize:hover::after,
+.session-items-resize:focus-visible::after {
+  background: var(--text);
 }
 
 .sidebar-header {

@@ -1,4 +1,14 @@
-import { useEffect, useId, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { TEMPLATE_LABELS, type CampaignMap, type LinkRef, type Note } from '../../db/schema';
 import { useLastBackup } from '../../hooks/useLastBackup';
 import { useMapTree } from '../../hooks/useCampaignData';
@@ -251,38 +261,127 @@ interface SessionItemListProps {
   activeMapId: string | undefined;
 }
 
-/** The notes and maps the active session touched, below its notice. */
+/** Preference key for the height (px) the user dragged the session list to; unset = fit the items. */
+const SESSION_LIST_HEIGHT_KEY = 'sessionListHeight';
+const MIN_SESSION_LIST_HEIGHT = 48;
+/** The tallest the list may be, as a share of the window (CSS holds it to the same, `.session-items-sized`). */
+const MAX_SESSION_LIST_SHARE = 0.7;
+/** How far one arrow key press moves the resize handle. */
+const SESSION_LIST_KEY_STEP = 24;
+
+function clampSessionListHeight(height: number): number {
+  const max = Math.max(MIN_SESSION_LIST_HEIGHT, Math.round(window.innerHeight * MAX_SESSION_LIST_SHARE));
+  return Math.min(max, Math.max(MIN_SESSION_LIST_HEIGHT, Math.round(height)));
+}
+
+function loadSessionListHeight(): number | undefined {
+  const stored = Number(loadPreference(SESSION_LIST_HEIGHT_KEY));
+  return Number.isInteger(stored) && stored >= MIN_SESSION_LIST_HEIGHT ? stored : undefined;
+}
+
+/**
+ * The session list's own height, set by dragging (or arrow keys on) the handle
+ * under it and remembered per browser. Double-clicking the handle forgets it,
+ * so the list fits its items again (up to 40% of the window).
+ */
+function useSessionListHeight() {
+  const [height, setHeight] = useState(loadSessionListHeight);
+  const listRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ startY: number; startHeight: number } | null>(null);
+
+  function apply(next: number) {
+    const clamped = clampSessionListHeight(next);
+    setHeight(clamped);
+    return clamped;
+  }
+  function currentHeight() {
+    return height ?? listRef.current?.getBoundingClientRect().height ?? MIN_SESSION_LIST_HEIGHT;
+  }
+
+  const handleProps = {
+    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+      if (event.button !== 0) return;
+      event.preventDefault(); // no text selection while dragging
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = { startY: event.clientY, startHeight: currentHeight() };
+    },
+    onPointerMove(event: PointerEvent<HTMLDivElement>) {
+      if (!drag.current) return;
+      apply(drag.current.startHeight + event.clientY - drag.current.startY);
+    },
+    onPointerUp(event: PointerEvent<HTMLDivElement>) {
+      if (!drag.current) return;
+      const next = apply(drag.current.startHeight + event.clientY - drag.current.startY);
+      drag.current = null;
+      savePreference(SESSION_LIST_HEIGHT_KEY, String(next));
+    },
+    onPointerCancel() {
+      drag.current = null;
+    },
+    onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+      const step =
+        event.key === 'ArrowDown' ? SESSION_LIST_KEY_STEP : event.key === 'ArrowUp' ? -SESSION_LIST_KEY_STEP : 0;
+      if (step === 0) return;
+      event.preventDefault();
+      savePreference(SESSION_LIST_HEIGHT_KEY, String(apply(currentHeight() + step)));
+    },
+    onDoubleClick() {
+      setHeight(undefined);
+      savePreference(SESSION_LIST_HEIGHT_KEY, undefined);
+    },
+  };
+
+  return { height, listRef, handleProps };
+}
+
+/** The notes and maps the active session touched, below its notice, in a list of its own adjustable height. */
 function SessionItemList({ items, activeNoteId, activeMapId }: SessionItemListProps) {
   const headingId = useId();
+  const { height, listRef, handleProps } = useSessionListHeight();
   return (
     <nav className="note-list session-items" aria-labelledby={headingId}>
       <h2 id={headingId}>
         In this session <span className="count">{items.length}</span>
       </h2>
-      {items.length === 0 ? (
-        <p className="muted">Notes made or bookmarked during this session show here.</p>
-      ) : (
-        <ul>
-          {items.map((item) => {
-            const isNote = item.kind === 'note';
-            const record = isNote ? item.note : item.map;
-            const target: LinkRef = { kind: item.kind, id: record.id };
-            const current = record.id === (isNote ? activeNoteId : activeMapId);
-            return (
-              <li key={`${item.kind}:${record.id}`}>
-                <a
-                  href={isNote ? noteHref(record.id) : mapHref(record.id)}
-                  aria-current={current ? 'page' : undefined}
-                  onDragStart={dragLink(target)}
-                >
-                  <span className="note-list-title">{record.title || 'Untitled'}</span>
-                  {!isNote && <span className="template-tag">Map</span>}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div
+        ref={listRef}
+        className={height === undefined ? 'session-items-scroll' : 'session-items-scroll session-items-sized'}
+        style={height === undefined ? undefined : { height }}
+      >
+        {items.length === 0 ? (
+          <p className="muted">Notes made or bookmarked during this session show here.</p>
+        ) : (
+          <ul>
+            {items.map((item) => {
+              const isNote = item.kind === 'note';
+              const record = isNote ? item.note : item.map;
+              const target: LinkRef = { kind: item.kind, id: record.id };
+              const current = record.id === (isNote ? activeNoteId : activeMapId);
+              return (
+                <li key={`${item.kind}:${record.id}`}>
+                  <a
+                    href={isNote ? noteHref(record.id) : mapHref(record.id)}
+                    aria-current={current ? 'page' : undefined}
+                    onDragStart={dragLink(target)}
+                  >
+                    <span className="note-list-title">{record.title || 'Untitled'}</span>
+                    {!isNote && <span className="template-tag">Map</span>}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <div
+        className="session-items-resize"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the session list"
+        title="Drag to resize; double-click to fit the list"
+        tabIndex={0}
+        {...handleProps}
+      />
     </nav>
   );
 }

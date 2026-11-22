@@ -98,7 +98,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - While a session is active, that box and an "In this session" list under it are pinned (sticky) at the top of the
   sidebar, above Favorites. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
   the session note links to, plus notes whose body links to it, by title. A map created during a session appends
-  "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`).
+  "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`). The list scrolls on its
+  own, fitting its items up to 40% of the window; the handle under it (always shown, even with nothing listed yet)
+  drags (or arrow keys move) it to a fixed height, 48 px to 70% of the window, remembered per browser;
+  double-clicking the handle goes back to fitting.
 - The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
   "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
