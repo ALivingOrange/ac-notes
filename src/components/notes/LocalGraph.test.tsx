@@ -19,7 +19,7 @@ describe('LocalGraph', () => {
     await deleteNote(gone.id);
     renderApp(campaign.id, `#/note/${note.id}`);
 
-    const graph = await screen.findByRole('region', { name: /Connections/ });
+    const graph = await screen.findByRole('region', { name: /All Links/ });
     const link = within(graph).getByRole('link', { name: 'Waterdeep' });
     expect(link.getAttribute('href')).toBe(`#/note/${city.id}`);
     expect(within(graph).getAllByText('Deleted note').length).toBeGreaterThan(0);
@@ -32,6 +32,6 @@ describe('LocalGraph', () => {
     renderApp(campaign.id, `#/note/${note.id}`);
 
     await screen.findByText('Nothing links here yet.');
-    expect(screen.queryByRole('region', { name: /Connections/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /All Links/ })).toBeNull();
   });
 });

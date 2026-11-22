@@ -1,12 +1,14 @@
 /* ---------------------------------------------------------------------------
-   Local link graph (a note's Connections)
+   Local link graph (a note's "All Links")
    --------------------------------------------------------------------------- */
 
 .note-connections {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 0 2rem;
+  gap: 0 32px;
+  /* For the heading's side: see .local-graph h2 below. */
+  container-type: inline-size;
 }
 
 .note-connections > .backlinks {
@@ -24,6 +26,23 @@
 .local-graph h2 {
   font-size: 0.9rem;
   margin: 0 0 0.5rem;
+}
+
+/* Beside the backlinks (which wrap under it below 280 + 32 + 340 px), the heading sits on the graph's right edge. */
+@container (min-width: 652px) {
+  .local-graph h2 {
+    text-align: right;
+  }
+}
+
+/* Italic only where the font has one: a script font stays upright rather than slanted twice. */
+.local-graph-fancy {
+  font-family: var(--font-fancy);
+  font-style: italic;
+  font-synthesis-style: none;
+  font-weight: normal;
+  font-size: 1.25em;
+  line-height: 1;
 }
 
 .local-graph .count {

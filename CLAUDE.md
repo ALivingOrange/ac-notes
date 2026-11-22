@@ -111,8 +111,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
   "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
-- Each note page shows a local graph, "Connections" (`LocalGraph`, `src/lib/localGraph.ts`), beside Backlinks (under
-  it when narrow): the note and what it links to or is linked from, depth 1, nothing stored. Laid out on a ring by
+- Each note page shows a local graph, "All Links ( Fancy )" (`LocalGraph`, `src/lib/localGraph.ts`), beside
+  Backlinks (under it when narrow; beside them its heading is right-aligned, by a container query). "Fancy" is in the
+  font's decorative counterpart (`fancy` in `FONT_CHOICES`, `--font-fancy`). It shows the note and what it links to or is linked from, depth 1, nothing stored. Laid out on a ring by
   title (two rings past 12, labels then on hover), no simulation. Nodes take the note pin colors (map nodes the map
   pin color, deleted ones the broken style).
 - Grouped views ("Characters in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
@@ -246,7 +247,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   it is in light and dark; moving the hue slider clears it). `APPEARANCE_LIMITS` are the wider bounds a typed, stored,
   or imported number is held to (`limitNumber`), so none can make the page unusable. Color math (hex ↔ OKLCH, which
   text color reads on a color) is `src/lib/color.ts`.
-- `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets seven custom properties and
+- `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets eight custom properties (`--font-fancy` is the font's decorative counterpart) and
   `data-theme` on the root element, plus `--accent-color`, `--accent-contrast`, `--tint-color` and `data-accent` /
   `data-tint` while a custom color is set. `theme.css` builds its colors from them (`oklch` from the hue, `color-mix`
   for the tint) and holds the default values for the moment before the app starts. A test keeps those equal to

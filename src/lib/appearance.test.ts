@@ -102,6 +102,7 @@ describe('appearanceProperties', () => {
       '--tint-hue': '85',
       '--tint-strength': '14%',
       '--font-body': FONT_CHOICES[0]?.stack,
+      '--font-fancy': FONT_CHOICES[0]?.fancy,
       '--text-scale': '1.1',
       '--line-height': '1.5',
       '--radius': '6px',

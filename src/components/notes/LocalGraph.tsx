@@ -59,7 +59,8 @@ export function LocalGraph({ target, notesById, mapsById }: LocalGraphProps) {
   return (
     <section className="local-graph" aria-labelledby={headingId}>
       <h2 id={headingId}>
-        Connections <span className="count">{graph.neighbors.length}</span>
+        All Links ( <span className="local-graph-fancy">Fancy</span> ){' '}
+        <span className="count">{graph.neighbors.length}</span>
       </h2>
       <svg
         className={crowded ? 'local-graph-svg local-graph-crowded' : 'local-graph-svg'}

@@ -102,29 +102,43 @@ export const TINT_SHADE = { l: 0.62, c: 0.13 };
 
 const DEFAULT_STACK = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-export const FONT_CHOICES: { id: FontChoice; label: string; stack: string }[] = [
-  { id: 'system', label: 'System', stack: DEFAULT_STACK },
+/** A formal script, the "fancy" counterpart of the sans and handwritten fonts. */
+const SCRIPT_STACK = "'Segoe Script', 'Snell Roundhand', 'URW Chancery L', Z003, cursive";
+const CHANCERY_STACK = "'Apple Chancery', 'Monotype Corsiva', 'URW Chancery L', Z003, cursive";
+
+/** `fancy` is the decorative counterpart of each font, for the odd flourish (`--font-fancy`); shown in italic where the font has one. */
+export const FONT_CHOICES: { id: FontChoice; label: string; stack: string; fancy: string }[] = [
+  { id: 'system', label: 'System', stack: DEFAULT_STACK, fancy: SCRIPT_STACK },
 
   {
     id: 'humanist',
     label: 'Humanist',
     stack: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif",
+    fancy: SCRIPT_STACK,
   },
-  { id: 'serif', label: 'Serif', stack: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif" },
+  {
+    id: 'serif',
+    label: 'Serif',
+    stack: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif",
+    fancy: CHANCERY_STACK,
+  },
   {
     id: 'oldStyle',
     label: 'Old style',
     stack: "'Iowan Old Style', 'Palatino Linotype', 'URW Palladio L', P052, serif",
+    fancy: "'Old English Text MT', 'Goudy Text', UnifrakturMaguntia, " + CHANCERY_STACK,
   },
   {
     id: 'mono',
     label: 'Monospace',
     stack: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+    fancy: "'Victor Mono', 'Operator Mono', 'Cascadia Code', ui-monospace, monospace",
   },
   {
     id: 'handwritten',
     label: 'Handwritten',
     stack: "'Segoe Print', 'Bradley Hand', Chilanka, TSCu_Comic, casual, cursive",
+    fancy: "'Brush Script MT', " + SCRIPT_STACK,
   },
 ];
 
@@ -198,12 +212,13 @@ const CUSTOM_COLOR_PROPERTIES = ['--accent-color', '--accent-contrast', '--tint-
 
 /** The custom properties theme.css reads. Every value is built from numbers, hex colors, and the fixed font stacks. */
 export function appearanceProperties(appearance: Appearance): Record<string, string> {
-  const stack = FONT_CHOICES.find((choice) => choice.id === appearance.font)?.stack ?? DEFAULT_STACK;
+  const font = FONT_CHOICES.find((choice) => choice.id === appearance.font);
   const properties: Record<string, string> = {
     '--accent-hue': String(appearance.accentHue),
     '--tint-hue': String(appearance.tintHue),
     '--tint-strength': `${appearance.tintStrength}%`,
-    '--font-body': stack,
+    '--font-body': font?.stack ?? DEFAULT_STACK,
+    '--font-fancy': font?.fancy ?? SCRIPT_STACK,
     '--text-scale': String(appearance.textSize / 100),
     '--line-height': String(appearance.lineSpacing),
     '--radius': `${appearance.radius}px`,

@@ -2,7 +2,7 @@
    Theme
 
    applyAppearance (src/lib/appearance.ts) sets these on the root element at
-   startup: --accent-hue, --tint-hue, --tint-strength, --font-body,
+   startup: --accent-hue, --tint-hue, --tint-strength, --font-body, --font-fancy,
    --text-scale, --line-height, --radius, and data-theme when light or dark is
    forced from Settings.
    --------------------------------------------------------------------------- */
@@ -16,6 +16,7 @@
   --tint-hue: 85;
   --tint-strength: 0%;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-fancy: 'Segoe Script', 'Snell Roundhand', 'URW Chancery L', Z003, cursive;
   --text-scale: 1;
   --line-height: 1.5;
   --radius: 6px;
