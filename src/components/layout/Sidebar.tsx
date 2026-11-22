@@ -324,7 +324,8 @@ interface GroupedNotesProps {
 /** Every note, either as one list or grouped by template, location, or faction. */
 function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
   const headingId = useId();
-  const [groupBy, setGroupBy] = usePreference<GroupBy>('groupBy', 'none', isGroupBy);
+  const [groupBy, setGroupBy] = usePreference<GroupBy>('groupBy', 'template', isGroupBy);
+  const [collapsed, toggleCollapsed] = useCollapsedTemplates();
   const groups = useMemo(() => groupNotes(notes, notesById, groupBy), [notes, notesById, groupBy]);
   const hint = GROUP_BY_HINTS[groupBy];
 
@@ -339,21 +340,44 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
   } else if (groups.length === 0) {
     content = <p className="muted">{GROUP_BY_EMPTY[groupBy]}</p>;
   } else {
-    content = groups.map((group) => (
-      <section key={group.key} className="note-group">
-        <h3>
-          {group.noteId ? (
-            <a href={noteHref(group.noteId)} onDragStart={dragLink({ kind: 'note', id: group.noteId })}>
-              {group.heading}
-            </a>
-          ) : (
-            <span className={group.broken ? 'note-group-broken' : undefined}>{group.heading}</span>
-          )}{' '}
-          <span className="count">{group.notes.length}</span>
-        </h3>
-        <NoteItems notes={group.notes} activeNoteId={activeNoteId} showTemplate={groupBy !== 'template'} />
-      </section>
-    ));
+    content = groups.map((group) => {
+      if (groupBy === 'template') {
+        const open = !collapsed.has(group.key);
+        return (
+          <section key={group.key} className="note-group">
+            <h3>
+              <button
+                type="button"
+                className="note-group-toggle"
+                aria-expanded={open}
+                onClick={() => toggleCollapsed(group.key)}
+              >
+                <span className="map-tree-toggle" aria-hidden="true">
+                  {open ? '▾' : '▸'}
+                </span>
+                {group.heading} <span className="count">{group.notes.length}</span>
+              </button>
+            </h3>
+            {open && <NoteItems notes={group.notes} activeNoteId={activeNoteId} showTemplate={false} />}
+          </section>
+        );
+      }
+      return (
+        <section key={group.key} className="note-group">
+          <h3>
+            {group.noteId ? (
+              <a href={noteHref(group.noteId)} onDragStart={dragLink({ kind: 'note', id: group.noteId })}>
+                {group.heading}
+              </a>
+            ) : (
+              <span className={group.broken ? 'note-group-broken' : undefined}>{group.heading}</span>
+            )}{' '}
+            <span className="count">{group.notes.length}</span>
+          </h3>
+          <NoteItems notes={group.notes} activeNoteId={activeNoteId} showTemplate />
+        </section>
+      );
+    });
   }
 
   return (
@@ -382,6 +406,24 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
       {content}
     </nav>
   );
+}
+
+const COLLAPSED_TEMPLATES_KEY = 'collapsedTemplates';
+
+/** Which templates are collapsed in the sidebar's By template view, remembered per browser. */
+function useCollapsedTemplates(): [ReadonlySet<string>, (template: string) => void] {
+  const [collapsed, setCollapsed] = useState(
+    () => new Set((loadPreference(COLLAPSED_TEMPLATES_KEY) ?? '').split(' ').filter(Boolean)),
+  );
+  useEffect(() => savePreference(COLLAPSED_TEMPLATES_KEY, [...collapsed].sort().join(' ')), [collapsed]);
+  function toggle(template: string) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(template)) next.add(template);
+      return next;
+    });
+  }
+  return [collapsed, toggle];
 }
 
 const EXPANDED_MAPS_KEY = 'expandedMaps';

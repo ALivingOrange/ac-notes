@@ -104,6 +104,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
 - Grouped views ("Characters in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (characters only).
+  By template is the default; clicking a template's heading collapses it (which ones is one preference per browser).
 - Stubs with template `blank` appear in a "Needs a template" list.
 - Leaving a note with nothing in it (no title, aliases, field values, or body beyond the session line) deletes it
   (`deleteNoteIfEmpty`), unless a link or pin points at it or it is a favorite or the active session.
