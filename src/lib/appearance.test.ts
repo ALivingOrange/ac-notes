@@ -80,6 +80,13 @@ describe('readAppearance', () => {
     }
   });
 
+  it('reads pin colors, giving the default for anything but six hex digits', () => {
+    const read = readAppearance({ pinLocationColor: '#ABCDEF', pinCharacterColor: 'red', pinOtherColor: 5 });
+    expect(read.pinLocationColor).toBe('#abcdef');
+    expect(read.pinCharacterColor).toBe(DEFAULT_APPEARANCE.pinCharacterColor);
+    expect(read.pinOtherColor).toBe(DEFAULT_APPEARANCE.pinOtherColor);
+  });
+
   it('keeps every preset unchanged', () => {
     for (const preset of STYLE_PRESETS) expect(readAppearance(preset.appearance)).toEqual(preset.appearance);
   });
@@ -95,6 +102,9 @@ describe('appearanceProperties', () => {
       '--text-scale': '1.1',
       '--line-height': '1.5',
       '--radius': '6px',
+      '--pin-location': '#2e8b57',
+      '--pin-character': '#d33f3f',
+      '--pin-note': '#2f6fdf',
     });
   });
 });

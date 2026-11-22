@@ -228,7 +228,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Appearance (`src/lib/appearance.ts`, `AppearanceSection`): a style is only numbers, named choices, and `#rrggbb`
   colors, never CSS text: color mode (match device / light / dark), accent hue, background tint hue and strength
   (0 = the plain backgrounds, exactly), font (fixed system font stacks, no web fonts), text size, line spacing, corner
-  roundness. Sliders move in steps, shown as notches (a `<datalist>`; `APPEARANCE_RANGES`). Two ways past them: clicking
+  roundness, and the three note pin colors (below). Sliders move in steps, shown as notches (a `<datalist>`; `APPEARANCE_RANGES`). Two ways past them: clicking
   a number value turns it into a field to type in (`EditableNumber`; Enter or leaving it applies, Esc cancels), and
   clicking a color circle opens the browser's color picker for an exact color (`accentColor` / `tintColor`, used as
   it is in light and dark; moving the hue slider clears it). `APPEARANCE_LIMITS` are the wider bounds a typed, stored,
@@ -239,7 +239,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   `data-tint` while a custom color is set. `theme.css` builds its colors from them (`oklch` from the hue, `color-mix`
   for the tint) and holds the default values for the moment before the app starts. A test keeps those equal to
   `DEFAULT_APPEARANCE`, and the two dark blocks (dark device, dark forced) identical. Pin colors don't follow the
-  accent: pins sit on the image.
+  accent: pins sit on the image. Three are settings (`pinLocationColor`, `pinCharacterColor`, `pinOtherColor`, always
+  `#rrggbb`; `--pin-location`, `--pin-character`, `--pin-note`): note pins are colored by their note's template
+  (location green like map pins, character red, any other blue; `map-pin-note-<template>` in `MapViewer`). Map,
+  web-link, and broken pins keep fixed colors.
 - Presets: `STYLE_PRESETS` (Default, Parchment, Midnight, Typewriter); the dropdown shows "Custom" when none matches.
   Export saves `{ format: 'ac-notes-style', version: 1, style }` as a JSON file; Import reads one through
   `parseStylePreset` → `readAppearance` and applies it. No list of the user's own presets is kept.

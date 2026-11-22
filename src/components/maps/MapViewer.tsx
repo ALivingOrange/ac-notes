@@ -730,6 +730,10 @@ export function MapViewer({
                   const hasBubble = childMapId !== undefined || noteImageId !== undefined;
                   const bubbleOpen = hasBubble && bubblePinId === pin.id && !dragged && !popover;
                   let className = `map-pin map-pin-${kind}`;
+                  // Location and character pins have their own colors (Settings → Appearance).
+                  const template =
+                    kind === 'note' && isLinkRef(pin.target) ? notesById.get(pin.target.id)?.template : undefined;
+                  if (template === 'location' || template === 'npc') className += ` map-pin-note-${template}`;
                   if (dragged?.pinId === pin.id) className += ' map-pin-dragging';
                   if (bubbleOpen) className += ' map-pin-open';
                   if (overscroll?.target?.pinId === pin.id) className += ' map-pin-zoom-target';

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ACCENT_SHADE,
   APPEARANCE_LIMITS,
@@ -22,6 +22,13 @@ interface AppearanceSectionProps {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
 }
+
+/** The three pin colors that can be chosen; map and web-link pins keep theirs. */
+const PIN_COLORS: { key: 'pinLocationColor' | 'pinCharacterColor' | 'pinOtherColor'; label: string }[] = [
+  { key: 'pinLocationColor', label: 'Location pins' },
+  { key: 'pinCharacterColor', label: 'Character pins' },
+  { key: 'pinOtherColor', label: 'Other note pins' },
+];
 
 const COLOR_MODES: { mode: ColorMode; label: string }[] = [
   { mode: 'system', label: 'Match my device' },
@@ -356,6 +363,23 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           after={numberValue('radius', 'Corner roundness', `${appearance.radius}px`)}
           onChange={(radius) => onChange({ ...appearance, radius })}
         />
+
+        {PIN_COLORS.map(({ key, label }) => (
+          <Fragment key={key}>
+            <label htmlFor={`appearance-${key}`}>{label}</label>
+            <div className="appearance-control">
+              <input
+                id={`appearance-${key}`}
+                type="color"
+                className="appearance-swatch"
+                title="Pick any color"
+                style={{ background: appearance[key] }}
+                value={appearance[key]}
+                onChange={(event) => onChange({ ...appearance, [key]: event.target.value })}
+              />
+            </div>
+          </Fragment>
+        ))}
       </div>
     </section>
   );

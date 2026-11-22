@@ -43,7 +43,10 @@
   --tutorial-red: #e3241b;
 
   /* Map pins sit on the map's image, which looks the same in dark mode, so
-     these aren't redefined below. They match the light --accent and --danger. */
+     these aren't redefined below. The three note pin colors are settings
+     (applyAppearance); --pin-note is for notes that aren't locations or characters. */
+  --pin-location: #2e8b57;
+  --pin-character: #d33f3f;
   --pin-note: #2f6fdf;
   --pin-map: #2e8b57;
   --pin-url: #7b4fc9;

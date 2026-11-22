@@ -26,6 +26,10 @@ export interface Appearance {
   lineSpacing: number;
   /** Corner roundness in px. */
   radius: number;
+  /** Map pins (#rrggbb) for location notes, character notes, and every other note. */
+  pinLocationColor: string;
+  pinCharacterColor: string;
+  pinOtherColor: string;
 }
 
 type NumberKey = 'accentHue' | 'tintHue' | 'tintStrength' | 'textSize' | 'lineSpacing' | 'radius';
@@ -102,6 +106,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textSize: 100,
   lineSpacing: 1.5,
   radius: 6,
+  // Location pins share the map pins' green.
+  pinLocationColor: '#2e8b57',
+  pinCharacterColor: '#d33f3f',
+  pinOtherColor: '#2f6fdf',
 };
 
 /** A number held to the limits: clamped, then rounded to the limit's step. */
@@ -139,6 +147,9 @@ export function readAppearance(value: unknown): Appearance {
     textSize: readNumber(stored.textSize, 'textSize'),
     lineSpacing: readNumber(stored.lineSpacing, 'lineSpacing'),
     radius: readNumber(stored.radius, 'radius'),
+    pinLocationColor: readColor(stored.pinLocationColor) ?? DEFAULT_APPEARANCE.pinLocationColor,
+    pinCharacterColor: readColor(stored.pinCharacterColor) ?? DEFAULT_APPEARANCE.pinCharacterColor,
+    pinOtherColor: readColor(stored.pinOtherColor) ?? DEFAULT_APPEARANCE.pinOtherColor,
   };
 }
 
@@ -156,6 +167,9 @@ export function appearanceProperties(appearance: Appearance): Record<string, str
     '--text-scale': String(appearance.textSize / 100),
     '--line-height': String(appearance.lineSpacing),
     '--radius': `${appearance.radius}px`,
+    '--pin-location': appearance.pinLocationColor,
+    '--pin-character': appearance.pinCharacterColor,
+    '--pin-note': appearance.pinOtherColor,
   };
   if (appearance.accentColor) {
     properties['--accent-color'] = appearance.accentColor;
@@ -236,6 +250,9 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
       textSize: 110,
       lineSpacing: 0.75,
       radius: 0,
+      pinLocationColor: DEFAULT_APPEARANCE.pinLocationColor,
+      pinCharacterColor: DEFAULT_APPEARANCE.pinCharacterColor,
+      pinOtherColor: DEFAULT_APPEARANCE.pinOtherColor,
     },
   },
 ];

@@ -72,6 +72,15 @@ describe('AppearanceSection', () => {
     expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
+  it('sets the three pin colors', () => {
+    const onChange = vi.fn();
+    render(<AppearanceSection appearance={DEFAULT_APPEARANCE} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Character pins'), { target: { value: '#00ff00' } });
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_APPEARANCE, pinCharacterColor: '#00ff00' });
+    expect(screen.getByLabelText('Location pins')).toBeTruthy();
+    expect(screen.getByLabelText('Other note pins')).toBeTruthy();
+  });
+
   it('sets an exact accent color and moves the hue to match', () => {
     const onChange = vi.fn();
     render(<AppearanceSection appearance={DEFAULT_APPEARANCE} onChange={onChange} />);
