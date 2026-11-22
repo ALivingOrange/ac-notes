@@ -33,6 +33,23 @@
   box-shadow: 0 -1rem 0 var(--bg-sidebar);
 }
 
+/*
+ * With the list collapsed, its heading sits below the pinned block on its own.
+ * The sidebar's 0.75rem gap on both sides is cancelled and the heading's margins
+ * trimmed, so it stays close to the session box above and Favorites below.
+ */
+.sidebar-session-collapsed {
+  padding-bottom: 0.5rem;
+}
+
+.session-items-collapsed {
+  margin: -0.75rem 0;
+}
+
+.session-items-collapsed h2 {
+  margin: 0.35rem 0.25rem;
+}
+
 /* The session list scrolls on its own; until resized it fits its items, up to 40% of the window. */
 .session-items-scroll {
   max-height: 40vh;

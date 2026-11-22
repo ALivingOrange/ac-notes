@@ -171,7 +171,11 @@ export function Sidebar({
       {activeSession ? (
         <>
           {/* Collapsed, the list scrolls with the rest of the sidebar; only the notice stays pinned. */}
-          <div className="sidebar-session">
+          <div
+            className={
+              sessionItemsCollapsed === 'yes' ? 'sidebar-session sidebar-session-collapsed' : 'sidebar-session'
+            }
+          >
             <SessionNotice
               activeSession={activeSession}
               notes={notes}
@@ -370,7 +374,7 @@ function SessionItemList({ items, activeNoteId, activeMapId, collapsed, onToggle
   );
   if (collapsed) {
     return (
-      <nav className="note-list session-items" aria-labelledby={headingId}>
+      <nav className="note-list session-items session-items-collapsed" aria-labelledby={headingId}>
         {heading}
       </nav>
     );
