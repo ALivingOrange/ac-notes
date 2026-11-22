@@ -129,8 +129,8 @@ export interface TagGroup {
 
 export interface TagPage {
   name: string;
-  /** The parent tag's path, if this is not a top-level tag. */
-  parent?: string;
+  /** The paths of the tag's ancestors, top-level first (empty for a top-level tag), each spelled as the index has it. */
+  ancestors: string[];
   children: TagInfo[];
   /** Notes with exactly this tag, by template; empty when none. A tag with no children shows only this. */
   direct: TagGroup[];
@@ -155,12 +155,11 @@ export function tagPage(index: TagIndex, notes: readonly Note[], path: string): 
   const children = childTags(index, key);
   const directIds = new Set(index.get(key)?.directNoteIds ?? []);
   const direct = groupByTemplate(notes.filter((note) => directIds.has(note.id)).map((note) => ({ note, tags: [] })));
-  const parent = parentTag(shown);
-  const page = {
-    name: tagName(shown),
-    parent: parent === undefined ? undefined : (index.get(tagKey(parent))?.path ?? parent),
-    children,
-  };
+  const ancestors: string[] = [];
+  for (let parent = parentTag(shown); parent !== undefined; parent = parentTag(parent)) {
+    ancestors.unshift(index.get(tagKey(parent))?.path ?? parent);
+  }
+  const page = { name: tagName(shown), ancestors, children };
   if (children.length === 0) return { ...page, direct, withSubtags: [] };
 
   const entries = notesInTag(index, notes, key).map((note) => ({

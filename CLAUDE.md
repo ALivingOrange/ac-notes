@@ -141,9 +141,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Nesting by `/` ("weapons/slashing/longswords"): a tag counts toward its whole ancestor chain, and notes may tag a
   parent directly. `buildTagIndex` derives everything from the notes (no tag table); `tagPage` makes a page's content.
 - Routes: `#/tags` (top-level tags with counts; "Tags" link in the sidebar) and `#/tag/<encoded path>` (`TagPage`),
-  titled by the last segment. A tag page shows, top to bottom: a link to its parent ("All tags" for a top-level tag),
-  links to its children, then its notes with one heading per template ("Characters in longswords", `TEMPLATE_PLURALS`; blank
-  is "Other notes"), sorted by title; templates with none are left out. A tag with child tags has two such sections:
+  titled by its full path ("weapons/slashing/longswords", each ancestor a link). A tag page shows, top to bottom: that
+  title, "(All tags)", links to its children, then its notes with one heading per template ("Characters in longswords", `TEMPLATE_PLURALS`; blank
+  is "Other notes"), sorted by title, in two columns when the page is wide enough; templates with none are left out. A tag with child tags has two such sections:
   first the notes tagged with exactly it (left out if none), then "Characters in weapons and subtags": every note with it or
   any tag below it, each followed by the exact tags it uses there as full paths, "(weapons, weapons/slashing)". A tag
   with no children has only the first. The hierarchy is mentioned nowhere else.
