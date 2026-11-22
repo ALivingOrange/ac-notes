@@ -46,7 +46,8 @@
   margin: -0.75rem 0;
 }
 
-.session-items-collapsed h2 {
+/* .note-list too, to outrank the plain .note-list h2 rule further down. */
+.note-list.session-items-collapsed h2 {
   margin: 0.35rem 0.25rem;
 }
 
@@ -59,7 +60,7 @@
   margin-top: calc(1px - 0.25rem);
 }
 
-.sidebar-session .session-items h2 {
+.sidebar-session .note-list.session-items h2 {
   margin-top: 0.35rem;
 }
 
