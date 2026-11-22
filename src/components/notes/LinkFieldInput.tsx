@@ -1,9 +1,9 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { LinkKind, LinkRef } from '../../db/schema';
+import { TEMPLATE_LABELS, type LinkKind, type LinkRef, type TemplateType } from '../../db/schema';
 import { DELETED_LABEL } from '../../lib/format';
-import { suggestionDetail, type LinkOption } from '../../lib/linkOptions';
+import { fieldSearchPlaceholder, searchFieldOptions, suggestionDetail, type LinkOption } from '../../lib/linkOptions';
 import { noteHref } from '../../lib/routes';
-import { hasExactName, searchByName } from '../../lib/search';
+import { hasExactName } from '../../lib/search';
 import { optionId, stepIndex, SuggestionList, type Suggestion } from '../common/SuggestionList';
 import { MapThumbnail } from '../maps/MapThumbnail';
 
@@ -16,14 +16,28 @@ interface LinkFieldInputProps {
   /** Left out of the dropdown (a note shouldn't link to itself). */
   excludeId?: string;
   onChange: (value: LinkRef | undefined) => void;
-  /** If given, the dropdown offers to create a note with the typed title. */
-  onCreate?: (title: string) => Promise<LinkRef>;
+  /**
+   * Notes only: the templates searched (an exact title or alias of any note
+   * still matches), and the first is the template of a created note.
+   */
+  templates?: readonly TemplateType[];
+  /** If given, the dropdown offers to create a note with the typed title, of `template`. */
+  onCreate?: (title: string, template: TemplateType) => Promise<LinkRef>;
 }
 
 const MAX_SUGGESTIONS = 8;
 
 /** A link-typed template field: shows the linked record, or a search box to pick one. */
-export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, onCreate }: LinkFieldInputProps) {
+export function LinkFieldInput({
+  id,
+  kind,
+  value,
+  options,
+  excludeId,
+  templates,
+  onChange,
+  onCreate,
+}: LinkFieldInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [searching, setSearching] = useState(false);
@@ -31,7 +45,8 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
   const [activeIndex, setActiveIndex] = useState(0);
 
   const candidates = options.filter((option) => option.ref.id !== excludeId);
-  const results = searchByName(candidates, query, MAX_SUGGESTIONS);
+  const results = searchFieldOptions(candidates, query, templates, MAX_SUGGESTIONS);
+  const createTemplate: TemplateType = templates?.[0] ?? 'blank';
   const offerCreate = onCreate !== undefined && query.trim() !== '' && !hasExactName(candidates, query);
   const suggestions: Suggestion[] = results.map((result) => ({
     key: result.item.id,
@@ -39,7 +54,11 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
     detail: suggestionDetail(result),
   }));
   if (offerCreate) {
-    suggestions.push({ key: 'new', label: `New note “${query.trim()}”`, detail: 'Creates a blank note' });
+    const detail =
+      createTemplate === 'blank'
+        ? 'Creates a blank note'
+        : `Creates a ${TEMPLATE_LABELS[createTemplate].toLowerCase()}`;
+    suggestions.push({ key: 'new', label: `New note “${query.trim()}”`, detail });
   }
 
   const showSearch = searching || value === undefined;
@@ -64,7 +83,7 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
     if (result) {
       onChange(result.item.ref);
     } else if (onCreate) {
-      onChange(await onCreate(query.trim()));
+      onChange(await onCreate(query.trim(), createTemplate));
     }
   }
 
@@ -130,7 +149,9 @@ export function LinkFieldInput({ id, kind, value, options, excludeId, onChange, 
         id={id}
         type="text"
         value={query}
-        placeholder={kind === 'map' && options.length === 0 ? 'No maps yet' : `Search ${kind}s…`}
+        placeholder={
+          kind === 'map' ? (options.length === 0 ? 'No maps yet' : 'Search maps…') : fieldSearchPlaceholder(templates)
+        }
         autoComplete="off"
         role="combobox"
         aria-autocomplete="list"

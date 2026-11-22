@@ -72,6 +72,10 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - blank: no fields
 Every template also has Tags and a main image (see Tags, Note images); neither is in `TEMPLATES`.
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
+Note link fields search only fitting templates (`noteTemplates` on the field: Location, Parent location, Headquarters →
+location; Faction → faction; Leader → character; Owner → character or faction), and "New note" from one creates the
+first of them. A note of another template whose title or alias is typed exactly is still offered, first, and linked as
+it is (`searchFieldOptions`, `src/lib/linkOptions.ts`).
 Changing the template keeps the other templates' field values, hidden and not indexed; the editor says so in one muted
 line naming them and the templates that show them (`hiddenFieldsHint`, `src/lib/hiddenFields.ts`).
 

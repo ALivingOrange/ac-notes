@@ -184,8 +184,8 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
     [lookup.noteOptions, lookup.mapOptions],
   );
 
-  async function createLinkedStub(title: string): Promise<LinkRef> {
-    const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
+  async function createLinkedStub(title: string, template: TemplateType): Promise<LinkRef> {
+    const stub = await createNote({ campaignId: note.campaignId, title, template });
     return { kind: 'note', id: stub.id };
   }
 
@@ -272,6 +272,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
             value={isLinkRef(value) ? value : undefined}
             options={field.linkKind === 'map' ? lookup.mapOptions : lookup.noteOptions}
             excludeId={note.id}
+            templates={field.noteTemplates}
             onChange={setValue}
             onCreate={field.linkKind === 'map' ? undefined : createLinkedStub}
           />
