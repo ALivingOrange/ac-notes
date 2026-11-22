@@ -374,7 +374,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           value={appearance.pinPalette}
           onChange={(event) => onChange(withPinPalette(appearance, event.target.value as PinPaletteId))}
         >
-          <option value="none">The style’s colors</option>
+          <option value="none">Style colors</option>
           {PIN_PALETTES.map((palette) => (
             <option key={palette.id} value={palette.id}>
               {palette.label}
