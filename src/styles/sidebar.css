@@ -14,8 +14,8 @@
 }
 
 /*
- * While a session runs, its notice and list stay pinned at the top of the
- * scrolling sidebar. The aside has 1rem of top padding, which scrolled content
+ * The campaign name, the session box, and (while a session runs) its list come
+ * first in the sidebar and stay pinned at the top of it as it scrolls. The aside has 1rem of top padding, which scrolled content
  * would show through above a sticky block, so the block sticks 1rem higher
  * (top: -1rem) and a box-shadow in the sidebar color paints that strip. Not
  * scrolled, it sits where it normally would, with no change in layout.
@@ -36,7 +36,7 @@
 /*
  * With the list collapsed, its heading sits below the pinned block on its own.
  * The sidebar's 0.75rem gap on both sides is cancelled and the heading's margins
- * trimmed, so it stays close to the session box above and Favorites below.
+ * trimmed, so it stays close to the session box above and the buttons below.
  */
 .sidebar-session-collapsed {
   padding-bottom: 0.5rem;
@@ -240,21 +240,21 @@
   align-items: center;
 }
 
+/* A little shorter than the buttons elsewhere, so the four fit snugly. */
+.sidebar-button.primary-button {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
 .sidebar-button.small-button {
-  padding: 0.35rem 0.75rem;
+  padding: 0.25rem 0.75rem;
   font-size: inherit;
 }
 
+/* A link drawn as one of the buttons above it. */
 .sidebar-tags-link {
-  font-size: 0.8rem;
-  font-weight: 600;
   color: var(--text);
   text-decoration: none;
-  padding: 0 0.25rem;
-}
-
-.sidebar-tags-link:hover {
-  text-decoration: underline;
 }
 
 .note-list h2 {

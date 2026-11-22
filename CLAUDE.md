@@ -83,9 +83,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   Creating a note from a pin asks for its template so this can apply.
 - Note created while a session note is "active" → the session gets a backlink automatically: the new note's body
   ends with "Introduced during [[the session]]." (a wikilink). A session is active from Start session until End session.
-  The sidebar box under the actions shows the active session with End, or with none, the next one's title
-  (`nextSessionTitle`: "Session <n>"; click it to rename) with Start, which creates that session note and makes it
-  active (`startNewSession`) without leaving the page. Start and End are the same size.
+  The box at the top of the sidebar (under the campaign name, both always pinned) shows the active session with End,
+  or with none, the next one's title (`nextSessionTitle`: "Session <n>"; click it to rename) with Start, which
+  creates that session note and makes it active (`startNewSession`) without leaving the page. Start and End are the
+  same size.
 - Session numbers survive renames: each session note stores its number in `fields.sessionNumber`
   (`SESSION_NUMBER_FIELD_KEY`, an editable template field), assigned by `createNote` or by switching a note to the
   session template as the highest number + 1 (the count of sessions if none has one, so the first is 0). Deleting the
@@ -96,7 +97,7 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   one by title (`compareSessions`), in the sidebar's By template view, on tag pages, and at the end of the sidebar's
   All notes view (after every other note). Helpers: `src/lib/sessionNumber.ts`.
 - While a session is active, that box and an "In this session" list under it are pinned (sticky) at the top of the
-  sidebar, above Favorites. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
+  sidebar. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
   the session note links to, plus notes whose body links to it, by title. A map created during a session appends
   "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`). The list scrolls on its
   own, fitting its items up to 40% of the window; the handle under it (always shown, even with nothing listed yet)

@@ -110,6 +110,8 @@ export function Sidebar({
   const persistenceDenied = storage.persistence === 'denied';
   const lastBackup = describeLastBackup(useLastBackup(campaignId), new Date());
   const [sessionItemsCollapsed, setSessionItemsCollapsed] = usePreference('sessionItemsCollapsed', 'no', isYes);
+  // Only a running session has a list to collapse.
+  const listCollapsed = activeSession !== undefined && sessionItemsCollapsed === 'yes';
   const sessionItemList = (
     <SessionItemList
       items={sessionItems}
@@ -122,12 +124,26 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <header className="sidebar-header">
-        <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
-          {campaignName || 'Untitled campaign'}
-        </a>
-        <PanelHideButton side="left" label="sidebar" onHide={onHide} />
-      </header>
+      {/*
+        The campaign name and the session box stay pinned at the top. Collapsed, the session list
+        scrolls with the rest of the sidebar.
+      */}
+      <div className={listCollapsed ? 'sidebar-session sidebar-session-collapsed' : 'sidebar-session'}>
+        <header className="sidebar-header">
+          <a className="campaign-name" href={CAMPAIGN_HREF} title="Switch campaigns, back up, or import">
+            {campaignName || 'Untitled campaign'}
+          </a>
+          <PanelHideButton side="left" label="sidebar" onHide={onHide} />
+        </header>
+        <SessionNotice
+          activeSession={activeSession}
+          notes={notes}
+          onStartSession={onStartSession}
+          onEndSession={onEndSession}
+        />
+        {activeSession && !listCollapsed && sessionItemList}
+      </div>
+      {listCollapsed && sessionItemList}
 
       {persistenceDenied && warningDismissed === 'no' && (
         <div className="sidebar-notice sidebar-warning" role="alert">
@@ -163,37 +179,10 @@ export function Sidebar({
         <button type="button" className="small-button sidebar-button" data-tour="newMap" onClick={onNewMap}>
           New map
         </button>
-        <a href={TAGS_HREF} className="sidebar-tags-link">
+        <a href={TAGS_HREF} className="small-button sidebar-button sidebar-tags-link">
           Tags
         </a>
       </div>
-
-      {activeSession ? (
-        <>
-          {/* Collapsed, the list scrolls with the rest of the sidebar; only the notice stays pinned. */}
-          <div
-            className={
-              sessionItemsCollapsed === 'yes' ? 'sidebar-session sidebar-session-collapsed' : 'sidebar-session'
-            }
-          >
-            <SessionNotice
-              activeSession={activeSession}
-              notes={notes}
-              onStartSession={onStartSession}
-              onEndSession={onEndSession}
-            />
-            {sessionItemsCollapsed === 'no' && sessionItemList}
-          </div>
-          {sessionItemsCollapsed === 'yes' && sessionItemList}
-        </>
-      ) : (
-        <SessionNotice
-          activeSession={activeSession}
-          notes={notes}
-          onStartSession={onStartSession}
-          onEndSession={onEndSession}
-        />
-      )}
 
       {favorites.length > 0 && (
         <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} collapseKey="favoritesCollapsed" />
