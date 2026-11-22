@@ -109,7 +109,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
 - Grouped views ("Characters in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (characters only).
-  By template is the default; clicking a template's heading collapses it (which ones is one preference per browser).
+  By template is the default; clicking a template's heading collapses it. By location and By faction headings link to
+  their note, and the rest of the row collapses the group. Which groups are collapsed is one preference per browser for
+  each grouping (`useCollapsedGroups`).
   Favorites, Recent, Maps, Needs template, and Notes each collapse to their heading when it is clicked (one
   preference per browser each; `CollapsibleHeading`, `useCollapsedSection` in `Sidebar.tsx`).
 - Stubs with template `blank` appear in a "Needs a template" list.

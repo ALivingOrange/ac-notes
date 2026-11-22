@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The sidebar's note list: grouped by template by default, and each template collapses.
+// The sidebar's note list: grouped by template by default, and each group collapses.
 
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -27,6 +27,33 @@ describe('grouped notes', () => {
 
     await user.click(heading);
     expect(await within(list).findByRole('link', { name: 'Volo' })).toBeTruthy();
+  });
+
+  it('collapses a location group by its toggle, keeping the heading a link', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    const waterdeep = await createNote({ campaignId: campaign.id, title: 'Waterdeep', template: 'location' });
+    await createNote({
+      campaignId: campaign.id,
+      title: 'Volo',
+      template: 'npc',
+      fields: { location: { kind: 'note', id: waterdeep.id } },
+    });
+    const { user } = renderApp(campaign.id);
+
+    const list = await screen.findByRole('navigation', { name: /^Notes/ });
+    await user.selectOptions(within(list).getByRole('combobox', { name: 'Group notes' }), 'location');
+    const toggle = await within(list).findByRole('button', { name: 'Collapse Waterdeep' });
+    expect(within(list).getByRole('link', { name: /^Volo/ })).toBeTruthy();
+
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Expand Waterdeep');
+    await waitFor(() => expect(within(list).queryByRole('link', { name: /^Volo/ })).toBeNull());
+    expect(within(list).getByRole('link', { name: 'Waterdeep' })).toBeTruthy();
+
+    // Each grouping remembers its own: the templates are still open.
+    await user.selectOptions(within(list).getByRole('combobox', { name: 'Group notes' }), 'template');
+    expect(await within(list).findByRole('link', { name: /^Volo/ })).toBeTruthy();
   });
 });
 

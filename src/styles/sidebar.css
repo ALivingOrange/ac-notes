@@ -321,6 +321,35 @@
   height: auto;
 }
 
+/* A location or faction heading: its link, then the toggle filling the rest of
+   the row, with the same background as a collapsible heading. */
+.note-group-row {
+  display: flex;
+  align-items: center;
+  padding-left: 0.35rem;
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+}
+
+.note-group-row:hover {
+  background: color-mix(in srgb, var(--bg-hover), var(--text) 8%);
+}
+
+.note-group-row a,
+.note-group-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-group-row .note-group-toggle {
+  flex: 1;
+  width: auto;
+  padding-left: 0.3em;
+  background: none;
+}
+
 .note-group-broken {
   color: var(--broken);
 }
