@@ -23,7 +23,6 @@ import type { SessionItem } from '../../lib/sessionLog';
 import { syncServerUrl } from '../../lib/cloudSettings';
 import {
   GROUP_BY_EMPTY,
-  GROUP_BY_HINTS,
   GROUP_BY_LABELS,
   GROUP_BY_OPTIONS,
   groupNotes,
@@ -485,7 +484,6 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
   const [collapsed, toggleCollapsed] = useCollapsedTemplates();
   const [listCollapsed, toggleList] = useCollapsedSection('notesCollapsed');
   const groups = useMemo(() => groupNotes(notes, notesById, groupBy), [notes, notesById, groupBy]);
-  const hint = GROUP_BY_HINTS[groupBy];
 
   let content: ReactNode;
   if (groupBy === 'none') {
@@ -562,7 +560,6 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
           ))}
         </select>
       )}
-      {!listCollapsed && hint && <p className="note-list-hint">{hint}</p>}
       {!listCollapsed && content}
     </nav>
   );

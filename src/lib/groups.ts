@@ -25,14 +25,6 @@ export const GROUP_BY_LABELS: Record<GroupBy, string> = {
   faction: 'By faction',
 };
 
-/** Which notes each view includes, shown under the switch. */
-export const GROUP_BY_HINTS: Record<GroupBy, string> = {
-  none: '',
-  template: '',
-  location: 'Current sort: location',
-  faction: 'Current sort: faction',
-};
-
 /** Shown when a view has no notes to group. */
 export const GROUP_BY_EMPTY: Record<GroupBy, string> = {
   none: 'No notes yet.',
