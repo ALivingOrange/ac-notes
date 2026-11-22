@@ -36,6 +36,7 @@ import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { useRecordNoteDelete } from './NoteUndo';
 import { BacklinksPanel } from './BacklinksPanel';
+import { LocalGraph } from './LocalGraph';
 import { BodyEditor, BodyModeTabs } from './BodyEditor';
 import { LinkFieldInput } from './LinkFieldInput';
 import { MainImageField } from './MainImageField';
@@ -415,7 +416,14 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
         )}
       </section>
 
-      <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
+      <div className="note-connections">
+        <BacklinksPanel
+          target={{ kind: 'note', id: note.id }}
+          notesById={lookup.notesById}
+          mapsById={lookup.mapsById}
+        />
+        <LocalGraph target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
+      </div>
       <ReplacePinsDialog request={replacePins} onReplace={replacePinsWithMap} onClose={() => setReplacePins(null)} />
     </article>
   );

@@ -111,6 +111,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
   "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
+- Each note page shows a local graph, "Connections" (`LocalGraph`, `src/lib/localGraph.ts`), beside Backlinks (under
+  it when narrow): the note and what it links to or is linked from, depth 1, nothing stored. Laid out on a ring by
+  title (two rings past 12, labels then on hover), no simulation. Nodes take the note pin colors (map nodes the map
+  pin color, deleted ones the broken style).
 - Grouped views ("Characters in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (characters only).
   By template is the default; clicking a template's heading collapses it. By location and By faction headings link to
