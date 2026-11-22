@@ -243,6 +243,10 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   `#rrggbb`; `--pin-location`, `--pin-character`, `--pin-note`): note pins are colored by their note's template
   (location green, character red, any other blue; `map-pin-note-<template>` in `MapViewer`). Map pins use the
   location color (`--pin-map` is `var(--pin-location)`); web-link and broken pins keep fixed colors.
+  Pin colors also have color-vision palettes (`PIN_PALETTES`: red–green, blue–yellow, light/dark; `pinPalette`,
+  'none' = the style's own). While one is chosen, choosing a preset or importing a style keeps its pin colors
+  (`applyStyle`), preset matching ignores pin colors, and the exported file leaves it out with the style's own pin
+  colors (`withPinPalette(…, 'none')`). Picking a pin color by hand lets the palette go.
 - Presets: `STYLE_PRESETS` (Default, Parchment, Midnight, Typewriter); the dropdown shows "Custom" when none matches.
   Export saves `{ format: 'ac-notes-style', version: 1, style }` as a JSON file; Import reads one through
   `parseStylePreset` → `readAppearance` and applies it. No list of the user's own presets is kept.

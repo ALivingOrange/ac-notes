@@ -30,7 +30,43 @@ export interface Appearance {
   pinLocationColor: string;
   pinCharacterColor: string;
   pinOtherColor: string;
+  /**
+   * A color-vision palette for the pins ('none' = the style's own colors).
+   * While one is chosen, the three pin colors are its colors, and choosing a
+   * preset or importing a style keeps them. It belongs to the viewer, so it
+   * is left out of exported style files.
+   */
+  pinPalette: PinPaletteId;
 }
+
+export type PinPaletteId = 'none' | 'redGreen' | 'blueYellow' | 'noColor';
+
+type PinColorKey = 'pinLocationColor' | 'pinCharacterColor' | 'pinOtherColor';
+type PinColors = Pick<Appearance, PinColorKey>;
+
+const PIN_COLOR_KEYS: PinColorKey[] = ['pinLocationColor', 'pinCharacterColor', 'pinOtherColor'];
+
+/**
+ * Pin colors that stay apart for common kinds of color blindness. The first
+ * two use the Okabe–Ito colors; the last tells pins apart by lightness alone.
+ */
+export const PIN_PALETTES: { id: Exclude<PinPaletteId, 'none'>; label: string; colors: PinColors }[] = [
+  {
+    id: 'redGreen',
+    label: 'Red–green safe (protanopia, deuteranopia)',
+    colors: { pinLocationColor: '#0072b2', pinCharacterColor: '#e69f00', pinOtherColor: '#cc79a7' },
+  },
+  {
+    id: 'blueYellow',
+    label: 'Blue–yellow safe (tritanopia)',
+    colors: { pinLocationColor: '#009e9e', pinCharacterColor: '#d62728', pinOtherColor: '#2b2b2b' },
+  },
+  {
+    id: 'noColor',
+    label: 'Light and dark (no color vision)',
+    colors: { pinLocationColor: '#111111', pinCharacterColor: '#7a7a7a', pinOtherColor: '#f2f2f2' },
+  },
+];
 
 type NumberKey = 'accentHue' | 'tintHue' | 'tintStrength' | 'textSize' | 'lineSpacing' | 'radius';
 
@@ -109,6 +145,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   pinLocationColor: '#2e8b57',
   pinCharacterColor: '#d33f3f',
   pinOtherColor: '#2f6fdf',
+  pinPalette: 'none',
 };
 
 /** A number held to the limits: clamped, then rounded to the limit's step. */
@@ -135,6 +172,7 @@ export function readAppearance(value: unknown): Appearance {
   const stored = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const colorMode = COLOR_MODES.find((mode) => mode === stored.colorMode) ?? DEFAULT_APPEARANCE.colorMode;
   const font = FONT_CHOICES.find((choice) => choice.id === stored.font)?.id ?? DEFAULT_APPEARANCE.font;
+  const palette = PIN_PALETTES.find((item) => item.id === stored.pinPalette);
   return {
     colorMode,
     accentHue: readNumber(stored.accentHue, 'accentHue'),
@@ -149,6 +187,9 @@ export function readAppearance(value: unknown): Appearance {
     pinLocationColor: readColor(stored.pinLocationColor) ?? DEFAULT_APPEARANCE.pinLocationColor,
     pinCharacterColor: readColor(stored.pinCharacterColor) ?? DEFAULT_APPEARANCE.pinCharacterColor,
     pinOtherColor: readColor(stored.pinOtherColor) ?? DEFAULT_APPEARANCE.pinOtherColor,
+    // A chosen palette always wins, so the stored colors can't drift from it.
+    ...palette?.colors,
+    pinPalette: palette?.id ?? 'none',
   };
 }
 
@@ -252,14 +293,46 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
       pinLocationColor: DEFAULT_APPEARANCE.pinLocationColor,
       pinCharacterColor: DEFAULT_APPEARANCE.pinCharacterColor,
       pinOtherColor: DEFAULT_APPEARANCE.pinOtherColor,
+      pinPalette: 'none',
     },
   },
 ];
 
-/** The preset the style equals exactly, if any. */
+/**
+ * The preset the style equals exactly, if any. The pin palette is the
+ * viewer's, not the style's, and while one is chosen the pin colors are its,
+ * so neither counts then.
+ */
 export function matchingPresetId(appearance: Appearance): string | undefined {
-  const keys = Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[];
+  const keys = (Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[]).filter(
+    (key) => key !== 'pinPalette' && (appearance.pinPalette === 'none' || !PIN_COLOR_KEYS.includes(key as PinColorKey)),
+  );
   return STYLE_PRESETS.find((preset) => keys.every((key) => preset.appearance[key] === appearance[key]))?.id;
+}
+
+/** A new style (a preset or an imported file) put in place of the current one, keeping the current pin palette. */
+export function applyStyle(current: Appearance, style: Appearance): Appearance {
+  return withPinPalette({ ...style, pinPalette: current.pinPalette }, current.pinPalette);
+}
+
+/**
+ * The style with a pin palette chosen. 'none' gives the pins back the colors
+ * of the preset the style matches, or the default colors if it matches none.
+ */
+export function withPinPalette(appearance: Appearance, id: PinPaletteId): Appearance {
+  const palette = PIN_PALETTES.find((item) => item.id === id);
+  if (palette) return { ...appearance, ...palette.colors, pinPalette: palette.id };
+  // Without a palette the pin colors are already the style's own.
+  if (appearance.pinPalette === 'none') return appearance;
+  const presetId = matchingPresetId(appearance);
+  const preset = STYLE_PRESETS.find((item) => item.id === presetId)?.appearance ?? DEFAULT_APPEARANCE;
+  return {
+    ...appearance,
+    pinLocationColor: preset.pinLocationColor,
+    pinCharacterColor: preset.pinCharacterColor,
+    pinOtherColor: preset.pinOtherColor,
+    pinPalette: 'none',
+  };
 }
 
 /** Where each color name starts on the hue slider, in order. Past the last one it is the first again. */
@@ -310,7 +383,9 @@ const STYLE_FILE_VERSION = 1;
 
 /** A style as the text of a small JSON file, for Export. */
 export function stylePresetJson(appearance: Appearance): string {
-  return JSON.stringify({ format: STYLE_FILE_FORMAT, version: STYLE_FILE_VERSION, style: appearance }, null, 2);
+  // The pin palette is the viewer's own choice, not part of the style: the file gets the style's own pin colors.
+  const { pinPalette: _pinPalette, ...style } = withPinPalette(appearance, 'none');
+  return JSON.stringify({ format: STYLE_FILE_FORMAT, version: STYLE_FILE_VERSION, style }, null, 2);
 }
 
 /** Reads a style file. Throws an Error a user can read; unknown keys are ignored and bad values get defaults. */
