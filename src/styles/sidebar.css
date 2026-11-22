@@ -140,13 +140,25 @@
   color: var(--text-muted);
 }
 
+/*
+ * The footer stays pinned at the bottom of the scrolling sidebar, the mirror
+ * of the session block at the top: it sticks 1rem lower than the aside's
+ * bottom padding (bottom: -1rem) and a box-shadow in the sidebar color paints
+ * that strip. With little in the sidebar, margin-top: auto keeps it at the
+ * bottom anyway.
+ */
 .sidebar-footer {
+  position: sticky;
+  bottom: -1rem;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   margin-top: auto;
   padding: 0.75rem 0.25rem 0;
+  background: var(--bg-sidebar);
   border-top: 1px solid var(--border);
+  box-shadow: 0 1rem 0 var(--bg-sidebar);
   font-size: 0.8rem;
   color: var(--text-muted);
 }
