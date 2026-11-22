@@ -47,6 +47,7 @@ describe('collapsible sidebar sections', () => {
     expect(within(needsTemplate).queryByRole('link', { name: 'Stub' })).toBeNull();
     const notes = screen.getByRole('navigation', { name: /^Notes/ });
     expect(within(notes).queryByRole('link', { name: 'Stub' })).toBeNull();
+    expect(within(notes).queryByRole('combobox', { name: 'Group notes' })).toBeNull();
     expect(screen.queryByText(/Utterly mapless/)).toBeNull();
   });
 });

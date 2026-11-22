@@ -542,10 +542,10 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
 
   return (
     <nav className="note-list" aria-labelledby={headingId}>
-      <div className="note-list-header">
-        <CollapsibleHeading id={headingId} collapsed={listCollapsed} onToggle={toggleList}>
-          Notes <span className="count">{notes.length}</span>
-        </CollapsibleHeading>
+      <CollapsibleHeading id={headingId} collapsed={listCollapsed} onToggle={toggleList}>
+        Notes <span className="count">{notes.length}</span>
+      </CollapsibleHeading>
+      {!listCollapsed && (
         <select
           className="group-select"
           data-tour="groupBy"
@@ -561,7 +561,7 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
             </option>
           ))}
         </select>
-      </div>
+      )}
       {!listCollapsed && hint && <p className="note-list-hint">{hint}</p>}
       {!listCollapsed && content}
     </nav>
