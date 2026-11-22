@@ -109,6 +109,16 @@ export function Sidebar({
   const needsTemplate = notes.filter((note) => note.template === 'blank');
   const persistenceDenied = storage.persistence === 'denied';
   const lastBackup = describeLastBackup(useLastBackup(campaignId), new Date());
+  const [sessionItemsCollapsed, setSessionItemsCollapsed] = usePreference('sessionItemsCollapsed', 'no', isYes);
+  const sessionItemList = (
+    <SessionItemList
+      items={sessionItems}
+      activeNoteId={activeNoteId}
+      activeMapId={activeMapId}
+      collapsed={sessionItemsCollapsed === 'yes'}
+      onToggle={() => setSessionItemsCollapsed(sessionItemsCollapsed === 'yes' ? 'no' : 'yes')}
+    />
+  );
 
   return (
     <aside className="sidebar">
@@ -159,15 +169,19 @@ export function Sidebar({
       </div>
 
       {activeSession ? (
-        <div className="sidebar-session">
-          <SessionNotice
-            activeSession={activeSession}
-            notes={notes}
-            onStartSession={onStartSession}
-            onEndSession={onEndSession}
-          />
-          <SessionItemList items={sessionItems} activeNoteId={activeNoteId} activeMapId={activeMapId} />
-        </div>
+        <>
+          {/* Collapsed, the list scrolls with the rest of the sidebar; only the notice stays pinned. */}
+          <div className="sidebar-session">
+            <SessionNotice
+              activeSession={activeSession}
+              notes={notes}
+              onStartSession={onStartSession}
+              onEndSession={onEndSession}
+            />
+            {sessionItemsCollapsed === 'no' && sessionItemList}
+          </div>
+          {sessionItemsCollapsed === 'yes' && sessionItemList}
+        </>
       ) : (
         <SessionNotice
           activeSession={activeSession}
@@ -259,6 +273,9 @@ interface SessionItemListProps {
   items: SessionItem[];
   activeNoteId: string | undefined;
   activeMapId: string | undefined;
+  /** Collapsed, only the heading shows. */
+  collapsed: boolean;
+  onToggle: () => void;
 }
 
 /** Preference key for the height (px) the user dragged the session list to; unset = fit the items. */
@@ -334,15 +351,33 @@ function useSessionListHeight() {
   return { height, listRef, handleProps };
 }
 
-/** The notes and maps the active session touched, below its notice, in a list of its own adjustable height. */
-function SessionItemList({ items, activeNoteId, activeMapId }: SessionItemListProps) {
+/**
+ * The notes and maps the active session touched, below its notice, in a list of its own adjustable height.
+ * Clicking the heading collapses it to just the heading.
+ */
+function SessionItemList({ items, activeNoteId, activeMapId, collapsed, onToggle }: SessionItemListProps) {
   const headingId = useId();
   const { height, listRef, handleProps } = useSessionListHeight();
+  const heading = (
+    <h2 id={headingId}>
+      <button type="button" className="note-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
+        <span className="map-tree-toggle" aria-hidden="true">
+          {collapsed ? '▸' : '▾'}
+        </span>
+        In this session <span className="count">{items.length}</span>
+      </button>
+    </h2>
+  );
+  if (collapsed) {
+    return (
+      <nav className="note-list session-items" aria-labelledby={headingId}>
+        {heading}
+      </nav>
+    );
+  }
   return (
     <nav className="note-list session-items" aria-labelledby={headingId}>
-      <h2 id={headingId}>
-        In this session <span className="count">{items.length}</span>
-      </h2>
+      {heading}
       <div
         ref={listRef}
         className={height === undefined ? 'session-items-scroll' : 'session-items-scroll session-items-sized'}

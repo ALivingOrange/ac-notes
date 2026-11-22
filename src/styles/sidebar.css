@@ -297,6 +297,11 @@
   background: var(--bg-hover);
 }
 
+/* The session list's heading keeps the muted list-heading color. */
+.note-list h2 .note-group-toggle {
+  color: inherit;
+}
+
 .note-group-toggle .map-tree-toggle {
   height: auto;
 }

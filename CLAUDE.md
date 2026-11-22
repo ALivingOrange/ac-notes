@@ -101,7 +101,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`). The list scrolls on its
   own, fitting its items up to 40% of the window; the handle under it (always shown, even with nothing listed yet)
   drags (or arrow keys move) it to a fixed height, 48 px to 70% of the window, remembered per browser;
-  double-clicking the handle goes back to fitting.
+  double-clicking the handle goes back to fitting. Clicking the list's heading collapses it to the heading alone
+  (remembered per browser); collapsed, it scrolls with the sidebar and only the session box stays pinned.
 - The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
   "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.

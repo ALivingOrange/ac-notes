@@ -9,6 +9,9 @@ import { loadPreference } from '../../lib/preferences';
 import { relevantLine } from '../../lib/sessionLog';
 import { renderApp, SAVE_TIMEOUT } from '../../test/renderApp';
 
+// jsdom has no pointer capture; the resize handle calls it when a double-click presses on it.
+Element.prototype.setPointerCapture ??= () => {};
+
 describe('session items', () => {
   it('lists a note made during the session', async () => {
     const campaign = await createCampaign('Sword Coast');
@@ -41,6 +44,31 @@ describe('session items', () => {
     await user.dblClick(handle);
     expect(list.style.height).toBe('');
     expect(loadPreference('sessionListHeight')).toBeUndefined();
+  });
+
+  it('collapses the list by its heading, out of the pinned block, and remembers it', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    await startNewSession(campaign.id, 'Session 0');
+    await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+    const { user } = renderApp(campaign.id);
+
+    const nav = await screen.findByRole('navigation', { name: /In this session/ });
+    await within(nav).findByRole('link', { name: 'Volo' });
+    expect(nav.closest('.sidebar-session')).not.toBeNull();
+
+    await user.click(within(nav).getByRole('button', { name: /In this session/ }));
+    const collapsed = await screen.findByRole('navigation', { name: /In this session/ });
+    expect(within(collapsed).queryByRole('link', { name: 'Volo' })).toBeNull();
+    expect(within(collapsed).queryByRole('separator')).toBeNull();
+    expect(collapsed.closest('.sidebar-session')).toBeNull();
+    // The session notice stays pinned.
+    expect(document.querySelector('.sidebar-session')).not.toBeNull();
+    expect(loadPreference('sessionItemsCollapsed')).toBe('yes');
+
+    await user.click(within(collapsed).getByRole('button', { name: /In this session/ }));
+    const expanded = await screen.findByRole('navigation', { name: /In this session/ });
+    expect(within(expanded).getByRole('link', { name: 'Volo' })).toBeTruthy();
+    expect(expanded.closest('.sidebar-session')).not.toBeNull();
   });
 
   it('shows the resize handle before anything is in the session', async () => {
