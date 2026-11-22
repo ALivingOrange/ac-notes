@@ -29,3 +29,24 @@ describe('grouped notes', () => {
     expect(await within(list).findByRole('link', { name: 'Volo' })).toBeTruthy();
   });
 });
+
+describe('collapsible sidebar sections', () => {
+  it('collapses Maps, Needs template, and Notes by their headings', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    await createNote({ campaignId: campaign.id, title: 'Stub', template: 'blank' });
+    const { user } = renderApp(campaign.id);
+
+    for (const name of [/^Maps/, /^Needs template/, /^Notes/]) {
+      const list = await screen.findByRole('navigation', { name });
+      const toggle = within(list).getByRole('button', { name });
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      await user.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    }
+    const needsTemplate = screen.getByRole('navigation', { name: /^Needs template/ });
+    expect(within(needsTemplate).queryByRole('link', { name: 'Stub' })).toBeNull();
+    const notes = screen.getByRole('navigation', { name: /^Notes/ });
+    expect(within(notes).queryByRole('link', { name: 'Stub' })).toBeNull();
+    expect(screen.queryByText(/Utterly mapless/)).toBeNull();
+  });
+});

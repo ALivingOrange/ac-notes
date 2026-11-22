@@ -195,8 +195,12 @@ export function Sidebar({
         />
       )}
 
-      {favorites.length > 0 && <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} />}
-      {recents.length > 0 && <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} />}
+      {favorites.length > 0 && (
+        <NoteList heading="Favorites" notes={favorites} activeNoteId={activeNoteId} collapseKey="favoritesCollapsed" />
+      )}
+      {recents.length > 0 && (
+        <NoteList heading="Recent" notes={recents} activeNoteId={activeNoteId} collapseKey="recentCollapsed" />
+      )}
       <MapList maps={maps} activeMapId={activeMapId} />
       {needsTemplate.length > 0 && (
         <NoteList
@@ -205,6 +209,7 @@ export function Sidebar({
           activeNoteId={activeNoteId}
           showCount
           tourTarget="needsTemplate"
+          collapseKey="needsTemplateCollapsed"
         />
       )}
       <GroupedNotes notes={notes} notesById={notesById} activeNoteId={activeNoteId} />
@@ -259,17 +264,47 @@ interface NoteListProps {
   showCount?: boolean;
   /** Marks the list for a tutorial tip. */
   tourTarget?: string;
+  /** Preference key that remembers whether the list is collapsed. */
+  collapseKey: string;
 }
 
-function NoteList({ heading, notes, activeNoteId, showCount, tourTarget }: NoteListProps) {
+function NoteList({ heading, notes, activeNoteId, showCount, tourTarget, collapseKey }: NoteListProps) {
   const headingId = useId();
+  const [collapsed, toggle] = useCollapsedSection(collapseKey);
   return (
     <nav className="note-list" aria-labelledby={headingId} data-tour={tourTarget}>
-      <h2 id={headingId}>
+      <CollapsibleHeading id={headingId} collapsed={collapsed} onToggle={toggle}>
         {heading} {showCount && <span className="count">{notes.length}</span>}
-      </h2>
-      <NoteItems notes={notes} activeNoteId={activeNoteId} />
+      </CollapsibleHeading>
+      {!collapsed && <NoteItems notes={notes} activeNoteId={activeNoteId} />}
     </nav>
+  );
+}
+
+/** Whether a sidebar section is collapsed to its heading, remembered per browser. */
+function useCollapsedSection(key: string): [boolean, () => void] {
+  const [value, setValue] = usePreference(key, 'no', isYes);
+  return [value === 'yes', () => setValue(value === 'yes' ? 'no' : 'yes')];
+}
+
+interface CollapsibleHeadingProps {
+  id: string;
+  collapsed: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}
+
+/** A sidebar section's heading; clicking it collapses or expands the section. */
+function CollapsibleHeading({ id, collapsed, onToggle, children }: CollapsibleHeadingProps) {
+  return (
+    <h2 id={id}>
+      <button type="button" className="note-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
+        <span className="map-tree-toggle" aria-hidden="true">
+          {collapsed ? '▸' : '▾'}
+        </span>
+        {children}
+      </button>
+    </h2>
   );
 }
 
@@ -363,14 +398,9 @@ function SessionItemList({ items, activeNoteId, activeMapId, collapsed, onToggle
   const headingId = useId();
   const { height, listRef, handleProps } = useSessionListHeight();
   const heading = (
-    <h2 id={headingId}>
-      <button type="button" className="note-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
-        <span className="map-tree-toggle" aria-hidden="true">
-          {collapsed ? '▸' : '▾'}
-        </span>
-        In this session <span className="count">{items.length}</span>
-      </button>
-    </h2>
+    <CollapsibleHeading id={headingId} collapsed={collapsed} onToggle={onToggle}>
+      In this session <span className="count">{items.length}</span>
+    </CollapsibleHeading>
   );
   if (collapsed) {
     return (
@@ -464,6 +494,7 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
   const headingId = useId();
   const [groupBy, setGroupBy] = usePreference<GroupBy>('groupBy', 'template', isGroupBy);
   const [collapsed, toggleCollapsed] = useCollapsedTemplates();
+  const [listCollapsed, toggleList] = useCollapsedSection('notesCollapsed');
   const groups = useMemo(() => groupNotes(notes, notesById, groupBy), [notes, notesById, groupBy]);
   const hint = GROUP_BY_HINTS[groupBy];
 
@@ -521,9 +552,9 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
   return (
     <nav className="note-list" aria-labelledby={headingId}>
       <div className="note-list-header">
-        <h2 id={headingId}>
+        <CollapsibleHeading id={headingId} collapsed={listCollapsed} onToggle={toggleList}>
           Notes <span className="count">{notes.length}</span>
-        </h2>
+        </CollapsibleHeading>
         <select
           className="group-select"
           data-tour="groupBy"
@@ -540,8 +571,8 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
           ))}
         </select>
       </div>
-      {hint && <p className="note-list-hint">{hint}</p>}
-      {content}
+      {!listCollapsed && hint && <p className="note-list-hint">{hint}</p>}
+      {!listCollapsed && content}
     </nav>
   );
 }
@@ -585,6 +616,7 @@ function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: stri
   const headingId = useId();
   const tree = useMapTree(maps);
   const [expanded, updateExpanded] = useExpandedMaps();
+  const [collapsed, toggleList] = useCollapsedSection('mapsCollapsed');
 
   // Expands the open map's ancestors once each time they change (another map is
   // opened, or its parent changes), so collapsing one afterwards still works.
@@ -603,12 +635,11 @@ function MapList({ maps, activeMapId }: { maps: CampaignMap[]; activeMapId: stri
 
   return (
     <nav className="note-list" aria-labelledby={headingId}>
-      <h2 id={headingId}>
+      <CollapsibleHeading id={headingId} collapsed={collapsed} onToggle={toggleList}>
         Maps <span className="count">{maps.length}</span>
-      </h2>
-      {maps.length === 0 ? (
-        <p className="muted">You got no maps. Utterly mapless. Embarrassing.</p>
-      ) : (
+      </CollapsibleHeading>
+      {!collapsed && maps.length === 0 && <p className="muted">You got no maps. Utterly mapless. Embarrassing.</p>}
+      {!collapsed && maps.length > 0 && (
         <MapTreeItems nodes={tree.roots} activeMapId={activeMapId} expanded={expanded} onToggle={toggle} />
       )}
     </nav>
