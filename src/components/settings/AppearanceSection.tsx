@@ -23,9 +23,9 @@ interface AppearanceSectionProps {
   onChange: (appearance: Appearance) => void;
 }
 
-/** The three pin colors that can be chosen; map and web-link pins keep theirs. */
+/** The three pin colors that can be chosen; map pins share the location color, web-link pins keep theirs. */
 const PIN_COLORS: { key: 'pinLocationColor' | 'pinCharacterColor' | 'pinOtherColor'; label: string }[] = [
-  { key: 'pinLocationColor', label: 'Location pins' },
+  { key: 'pinLocationColor', label: 'Location and map pins' },
   { key: 'pinCharacterColor', label: 'Character pins' },
   { key: 'pinOtherColor', label: 'Other note pins' },
 ];

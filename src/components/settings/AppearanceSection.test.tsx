@@ -77,7 +77,7 @@ describe('AppearanceSection', () => {
     render(<AppearanceSection appearance={DEFAULT_APPEARANCE} onChange={onChange} />);
     fireEvent.change(screen.getByLabelText('Character pins'), { target: { value: '#00ff00' } });
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_APPEARANCE, pinCharacterColor: '#00ff00' });
-    expect(screen.getByLabelText('Location pins')).toBeTruthy();
+    expect(screen.getByLabelText('Location and map pins')).toBeTruthy();
     expect(screen.getByLabelText('Other note pins')).toBeTruthy();
   });
 

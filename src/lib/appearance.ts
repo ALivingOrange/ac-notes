@@ -26,7 +26,7 @@ export interface Appearance {
   lineSpacing: number;
   /** Corner roundness in px. */
   radius: number;
-  /** Map pins (#rrggbb) for location notes, character notes, and every other note. */
+  /** Map pin colors (#rrggbb): location notes and maps, character notes, and every other note. */
   pinLocationColor: string;
   pinCharacterColor: string;
   pinOtherColor: string;
@@ -106,7 +106,6 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textSize: 100,
   lineSpacing: 1.5,
   radius: 6,
-  // Location pins share the map pins' green.
   pinLocationColor: '#2e8b57',
   pinCharacterColor: '#d33f3f',
   pinOtherColor: '#2f6fdf',

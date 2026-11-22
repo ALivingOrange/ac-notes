@@ -241,8 +241,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   `DEFAULT_APPEARANCE`, and the two dark blocks (dark device, dark forced) identical. Pin colors don't follow the
   accent: pins sit on the image. Three are settings (`pinLocationColor`, `pinCharacterColor`, `pinOtherColor`, always
   `#rrggbb`; `--pin-location`, `--pin-character`, `--pin-note`): note pins are colored by their note's template
-  (location green like map pins, character red, any other blue; `map-pin-note-<template>` in `MapViewer`). Map,
-  web-link, and broken pins keep fixed colors.
+  (location green, character red, any other blue; `map-pin-note-<template>` in `MapViewer`). Map pins use the
+  location color (`--pin-map` is `var(--pin-location)`); web-link and broken pins keep fixed colors.
 - Presets: `STYLE_PRESETS` (Default, Parchment, Midnight, Typewriter); the dropdown shows "Custom" when none matches.
   Export saves `{ format: 'ac-notes-style', version: 1, style }` as a JSON file; Import reads one through
   `parseStylePreset` → `readAppearance` and applies it. No list of the user's own presets is kept.
