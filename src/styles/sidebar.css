@@ -7,7 +7,7 @@
   flex-direction: column;
   gap: 0.75rem;
   width: 17rem;
-  padding: 1rem 0.75rem;
+  padding: 0 0.75rem;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   overflow-y: auto;
@@ -15,22 +15,21 @@
 
 /*
  * The campaign name, the session box, and (while a session runs) its list come
- * first in the sidebar and stay pinned at the top of it as it scrolls. The aside has 1rem of top padding, which scrolled content
- * would show through above a sticky block, so the block sticks 1rem higher
- * (top: -1rem) and a box-shadow in the sidebar color paints that strip. Not
- * scrolled, it sits where it normally would, with no change in layout.
+ * first in the sidebar and stay pinned at the top of it as it scrolls. The aside
+ * has no top padding: the block holds the 1rem space above itself, so it looks
+ * the same scrolled or not, and nothing scrolled shows through above it.
  */
 .sidebar-session {
   position: sticky;
-  top: -1rem;
+  top: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  padding-top: 1rem;
   padding-bottom: 0.75rem;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border);
-  box-shadow: 0 -1rem 0 var(--bg-sidebar);
 }
 
 /*
@@ -203,23 +202,21 @@
 
 /*
  * The footer stays pinned at the bottom of the scrolling sidebar, the mirror
- * of the session block at the top: it sticks 1rem lower than the aside's
- * bottom padding (bottom: -1rem) and a box-shadow in the sidebar color paints
- * that strip. With little in the sidebar, margin-top: auto keeps it at the
- * bottom anyway.
+ * of the session block at the top: it holds the 1rem space below itself, so it
+ * doesn't move when scrolled to the end. With little in the sidebar,
+ * margin-top: auto keeps it at the bottom anyway.
  */
 .sidebar-footer {
   position: sticky;
-  bottom: -1rem;
+  bottom: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   margin-top: auto;
-  padding: 0.75rem 0.25rem 0;
+  padding: 0.75rem 0.25rem 1rem;
   background: var(--bg-sidebar);
   border-top: 1px solid var(--border);
-  box-shadow: 0 1rem 0 var(--bg-sidebar);
   font-size: 0.8rem;
   color: var(--text-muted);
 }
