@@ -299,10 +299,10 @@ function CollapsibleHeading({ id, collapsed, onToggle, children }: CollapsibleHe
   return (
     <h2 id={id}>
       <button type="button" className="note-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
+        <span>{children}</span>
         <span className="map-tree-toggle" aria-hidden="true">
           {collapsed ? '▸' : '▾'}
         </span>
-        {children}
       </button>
     </h2>
   );
@@ -521,10 +521,12 @@ function GroupedNotes({ notes, notesById, activeNoteId }: GroupedNotesProps) {
                 aria-expanded={open}
                 onClick={() => toggleCollapsed(group.key)}
               >
+                <span>
+                  {group.heading} <span className="count">{group.notes.length}</span>
+                </span>
                 <span className="map-tree-toggle" aria-hidden="true">
                   {open ? '▾' : '▸'}
                 </span>
-                {group.heading} <span className="count">{group.notes.length}</span>
               </button>
             </h3>
             {open && <NoteItems notes={group.notes} activeNoteId={activeNoteId} showTemplate={false} />}

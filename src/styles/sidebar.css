@@ -268,6 +268,12 @@
   color: var(--text-muted);
 }
 
+/* The Notes heading shares its row with the group-by menu. */
+.note-list-header h2 {
+  flex: 1;
+  min-width: 0;
+}
+
 .note-list-header {
   display: flex;
   align-items: center;
@@ -307,22 +313,26 @@
   text-decoration: underline;
 }
 
+/* A collapsible heading: the whole row is the button, with its title on the
+   left and the arrow on the right, on a light background that darkens on hover. */
 .note-group-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.15rem;
-  margin-left: -0.25rem;
-  padding: 0 0.25rem 0 0;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0 0 0 0.35rem;
   border: none;
   border-radius: var(--radius);
-  background: none;
+  background: var(--bg-hover);
   color: inherit;
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
 .note-group-toggle:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-hover), var(--text) 8%);
 }
 
 .note-group-toggle .map-tree-toggle {
@@ -333,10 +343,12 @@
   color: var(--broken);
 }
 
+/* Titles sit about two spaces in from their section's heading. Nested map lists
+   keep their own indent (.map-tree .map-tree, below). */
 .note-list ul {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 0.5em;
 }
 
 .note-list a {
