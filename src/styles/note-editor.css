@@ -484,6 +484,37 @@ button.wikilink {
   font-size: 0.9em;
 }
 
+.tag-title {
+  font-size: 1.75rem;
+  margin: 0.75rem 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.page-message.tag-page {
+  max-width: 64rem;
+}
+
+.tag-all {
+  margin: 0 0 1.5rem;
+}
+
+/* Two columns once each can be 22rem wide; a template's list stays in one column when it fits. */
+.tag-sections {
+  columns: 22rem 2;
+  column-gap: 3rem;
+}
+
+.tag-sections section {
+  break-inside: avoid;
+}
+
+.tag-group-heading {
+  font-size: 1.25rem;
+  color: var(--text);
+  margin: 0 0 0.25rem;
+  padding-top: 1.25rem;
+}
+
 .tag-links ul {
   margin: 0.25rem 0 1rem;
 }

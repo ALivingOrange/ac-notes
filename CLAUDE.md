@@ -66,12 +66,16 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - location: parent location (link), region map (link)
 - faction: headquarters (link), leader (link)
 - item: owner (link), location (link)
-- session: date (text), body is the log
+- session: session number (text), date (text), body is the log
 - lore: no fields; for history, legends, and anything else that fits no other template. Unlike `blank`, it is
   a deliberate choice, so it stays out of "Needs a template"
 - blank: no fields
 Every template also has Tags and a main image (see Tags, Note images); neither is in `TEMPLATES`.
 Link-typed fields use a picker (same fuzzy search as `[[`) and feed LinkIndex with `via: 'field'`.
+Note link fields search only fitting templates (`noteTemplates` on the field: Location, Parent location, Headquarters →
+location; Faction → faction; Leader → character; Owner → character or faction), and "New note" from one creates the
+first of them. A note of another template whose title or alias is typed exactly is still offered, first, and linked as
+it is (`searchFieldOptions`, `src/lib/linkOptions.ts`).
 Changing the template keeps the other templates' field values, hidden and not indexed; the editor says so in one muted
 line naming them and the templates that show them (`hiddenFieldsHint`, `src/lib/hiddenFields.ts`).
 
@@ -83,25 +87,52 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   Creating a note from a pin asks for its template so this can apply.
 - Note created while a session note is "active" → the session gets a backlink automatically: the new note's body
   ends with "Introduced during [[the session]]." (a wikilink). A session is active from Start session until End session.
-  The sidebar box under the actions shows the active session with End, or with none, the next one's title
-  (`nextSessionTitle`: "Session <n>", one past the highest numbered session note, else their count, so the first is "Session 0"; click
-  it to rename) with Start, which creates that session note and makes it active (`startNewSession`) without
-  leaving the page. Start and End are the same size.
+  The box at the top of the sidebar (under the campaign name, both always pinned) shows the active session with End,
+  or with none, the next one's title (`nextSessionTitle`: "Session <n>"; click it to rename) with Start, which
+  creates that session note and makes it active (`startNewSession`) without leaving the page. Start and End are the
+  same size.
+- Session numbers survive renames: each session note stores its number in `fields.sessionNumber`
+  (`SESSION_NUMBER_FIELD_KEY`, an editable template field), assigned by `createNote` or by switching a note to the
+  session template as the highest number + 1 (the count of sessions if none has one, so the first is 0). Deleting the
+  newest session frees its number. An older note without the field reads its number from a "Session <n>" title.
+  A gray "(n)" follows the title in the sidebar, the hover card, and the idle Next session box when the title doesn't
+  contain the number as a standalone number (`SessionNumberSuffix`). Not in wikilinks or the palette. The number alone
+  doesn't make a note non-empty, and it is never a "hidden field". Sessions are sorted by number, then those without
+  one by title (`compareSessions`), in the sidebar's By template view, on tag pages, and at the end of the sidebar's
+  All notes view (after every other note). Helpers: `src/lib/sessionNumber.ts`.
 - While a session is active, that box and an "In this session" list under it are pinned (sticky) at the top of the
-  sidebar, above Favorites. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
+  sidebar. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
   the session note links to, plus notes whose body links to it, by title. A map created during a session appends
-  "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`).
+  "- [[Map]] created" to the session note (`mapCreatedLine`, in `createMap`/`createChildMap`). The list scrolls on its
+  own, fitting its items up to 40% of the window; the handle under it (always shown, even with nothing listed yet)
+  drags (or arrow keys move) it to a fixed height, 48 px to 70% of the window, remembered per browser;
+  double-clicking the handle goes back to fitting. Clicking the list's heading collapses it to the heading alone
+  (remembered per browser); collapsed, it scrolls with the sidebar and only the session box stays pinned.
 - The bookmark button on a note's or map's page (`SessionBookmarkButton`, shown only during a session) appends
   "- [[Title]] deemed relevant" to the session note (`relevantLine`, `setSessionRelevant`); pressing it again removes
   that exact line. Something in the session for another reason shows the bookmark pressed and disabled.
+- Each note page shows a local graph, "All Links ( Fancy )" (`LocalGraph`, `src/lib/localGraph.ts`), beside
+  Backlinks (under it when narrow; beside them its heading is right-aligned, by a container query). "Fancy" is in the
+  font's decorative counterpart (`fancy` in `FONT_CHOICES`, `--font-fancy`). It shows the note and what it links to or is linked from, depth 1, nothing stored. Laid out on a ring by
+  title (two rings past 12, labels then on hover), no simulation. Nodes take the note pin colors (map nodes the map
+  pin color, deleted ones the broken style).
 - Grouped views ("Characters in Waterdeep") are queries over LinkIndex + fields, never stored folders. The sidebar
   groups by template, location (`LOCATION_FIELD_KEYS`), or faction (characters only).
+  By template is the default; clicking a template's heading collapses it. By location and By faction headings link to
+  their note, and the rest of the row collapses the group. Which groups are collapsed is one preference per browser for
+  each grouping (`useCollapsedGroups`).
+  Favorites, Recent, Maps, Needs template, and Notes each collapse to their heading when it is clicked (one
+  preference per browser each; `CollapsibleHeading`, `useCollapsedSection` in `Sidebar.tsx`).
 - Stubs with template `blank` appear in a "Needs a template" list.
 - Leaving a note with nothing in it (no title, aliases, field values, or body beyond the session line) deletes it
   (`deleteNoteIfEmpty`), unless a link or pin points at it or it is a favorite or the active session.
 - A location with no Region map gets one while it is pinned (as a note) on other maps → the editor asks whether
   those pins should point at the new map instead (`ReplacePinsDialog`): yes/no for one map, a checklist (all ticked)
   for several. Nothing changes without the user's answer.
+- A map with no location gets a search box in its side panel (`MapPage`) that lists **only** location notes (unlike
+  link fields, an exact title of another template is never offered); picking one sets its Region map to this map
+  (`setRegionMap`), asking first if it has another, and "New note" creates a location with it. The same pin question
+  follows when the location had no map before.
 
 ## Tags
 - Every template has a tags section under its fields (`TagInput`, `src/components/notes/`): chips that link to the tag's
@@ -115,9 +146,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Nesting by `/` ("weapons/slashing/longswords"): a tag counts toward its whole ancestor chain, and notes may tag a
   parent directly. `buildTagIndex` derives everything from the notes (no tag table); `tagPage` makes a page's content.
 - Routes: `#/tags` (top-level tags with counts; "Tags" link in the sidebar) and `#/tag/<encoded path>` (`TagPage`),
-  titled by the last segment. A tag page shows, top to bottom: a link to its parent ("All tags" for a top-level tag),
-  links to its children, then its notes with one heading per template ("Characters in longswords", `TEMPLATE_PLURALS`; blank
-  is "Other notes"), sorted by title; templates with none are left out. A tag with child tags has two such sections:
+  titled by its full path ("weapons/slashing/longswords", each ancestor a link). A tag page shows, top to bottom: that
+  title, "(All tags)", links to its children, then its notes with one heading per template ("Characters in longswords", `TEMPLATE_PLURALS`; blank
+  is "Other notes"), sorted by title, in two columns when the page is wide enough; templates with none are left out. A tag with child tags has two such sections:
   first the notes tagged with exactly it (left out if none), then "Characters in weapons and subtags": every note with it or
   any tag below it, each followed by the exact tags it uses there as full paths, "(weapons, weapons/slashing)". A tag
   with no children has only the first. The hierarchy is mentioned nowhere else.
@@ -181,9 +212,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Export writes one campaign to a .zip: `campaign.json` (records as stored, plus format/version) and
   `images/<id>.<ext>` (each image the campaign's maps, note bodies, and main images use). LinkIndex is not exported; import re-derives it. Import keeps ids and replaces a campaign
   with the same id (after confirming); it refuses if any id belongs to another campaign.
-- The sidebar footer says when the open campaign was last backed up ("Backed up today", "Last backed up 12 days ago",
-  "Never backed up"; `describeLastBackup` in `src/lib/backupReminder.ts`), linking to `#/campaign`, in the warning color
-  when never or over 7 days ago. It takes the later of the last online backup and the last export to a file (Export on
+- The sidebar footer (sticky at the bottom of the sidebar, so always in view) says when the open campaign was last
+  backed up ("Backed up today", "Last backed up 12 days ago", "Never backed up"; `describeLastBackup` in
+  `src/lib/backupReminder.ts`), linking to `#/campaign`, in the warning color when never or over 7 days ago. It takes the later of the last online backup and the last export to a file (Export on
   `#/campaign` and the crash screen's "Save a copy"), both kept per campaign in localStorage (`src/lib/cloudSettings.ts`,
   not backed up; logging out forgets the online times). `useLastBackup` updates it live.
 - Persistent storage is requested on startup; if denied, the sidebar warns. Usage is shown in the sidebar footer
@@ -210,18 +241,25 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Appearance (`src/lib/appearance.ts`, `AppearanceSection`): a style is only numbers, named choices, and `#rrggbb`
   colors, never CSS text: color mode (match device / light / dark), accent hue, background tint hue and strength
   (0 = the plain backgrounds, exactly), font (fixed system font stacks, no web fonts), text size, line spacing, corner
-  roundness. Sliders move in steps, shown as notches (a `<datalist>`; `APPEARANCE_RANGES`). Two ways past them: clicking
+  roundness, and the three note pin colors (below). Sliders move in steps, shown as notches (a `<datalist>`; `APPEARANCE_RANGES`). Two ways past them: clicking
   a number value turns it into a field to type in (`EditableNumber`; Enter or leaving it applies, Esc cancels), and
   clicking a color circle opens the browser's color picker for an exact color (`accentColor` / `tintColor`, used as
   it is in light and dark; moving the hue slider clears it). `APPEARANCE_LIMITS` are the wider bounds a typed, stored,
   or imported number is held to (`limitNumber`), so none can make the page unusable. Color math (hex ↔ OKLCH, which
   text color reads on a color) is `src/lib/color.ts`.
-- `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets seven custom properties and
+- `applyAppearance` (at startup in `main.tsx`, and on every settings change) sets eight custom properties (`--font-fancy` is the font's decorative counterpart) and
   `data-theme` on the root element, plus `--accent-color`, `--accent-contrast`, `--tint-color` and `data-accent` /
   `data-tint` while a custom color is set. `theme.css` builds its colors from them (`oklch` from the hue, `color-mix`
   for the tint) and holds the default values for the moment before the app starts. A test keeps those equal to
   `DEFAULT_APPEARANCE`, and the two dark blocks (dark device, dark forced) identical. Pin colors don't follow the
-  accent: pins sit on the image.
+  accent: pins sit on the image. Three are settings (`pinLocationColor`, `pinCharacterColor`, `pinOtherColor`, always
+  `#rrggbb`; `--pin-location`, `--pin-character`, `--pin-note`): note pins are colored by their note's template
+  (location green, character red, any other blue; `map-pin-note-<template>` in `MapViewer`). Map pins use the
+  location color (`--pin-map` is `var(--pin-location)`); web-link and broken pins keep fixed colors.
+  Pin colors also have color-vision palettes (`PIN_PALETTES`: red–green, blue–yellow, light/dark; `pinPalette`,
+  'none' = the style's own). While one is chosen, choosing a preset or importing a style keeps its pin colors
+  (`applyStyle`), preset matching ignores pin colors, and the exported file leaves it out with the style's own pin
+  colors (`withPinPalette(…, 'none')`). Picking a pin color by hand lets the palette go.
 - Presets: `STYLE_PRESETS` (Default, Parchment, Midnight, Typewriter); the dropdown shows "Custom" when none matches.
   Export saves `{ format: 'ac-notes-style', version: 1, style }` as a JSON file; Import reads one through
   `parseStylePreset` → `readAppearance` and applies it. No list of the user's own presets is kept.
@@ -455,7 +493,8 @@ dependencies. Primitives in `src/lib/encryption.ts`; applying them to a backup i
   field is a string too; a main image's id is one); map titles; pin labels and web links; image bytes.
   **Visible to the server** (and listed in the UI under "What the server can see"): username, email, ids, timestamps, templates,
   field names, pin positions and the notes/maps they point to, favorite/recent/active-session ids, image types,
-  sizes, counts, which key (a number) made each backup, and whether the account is paid.
+  sizes, counts, which key (a number) made each backup, and whether the account is paid (left out of the UI list, and the
+  UI mentions paid accounts nowhere, until payments exist).
 - **The server refuses plain text**: PUT runs `checkEncrypted` (`server/src/backupFormat.ts`), so every encrypted
   text must be `e1:` + base64, else 400. Image bytes can't be checked.
 - **Limits, by design**: if the database leaks, each password can be attacked offline at PBKDF2 speed; whoever controls the

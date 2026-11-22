@@ -15,6 +15,10 @@ describe('hiddenFields', () => {
     expect(hiddenFieldsHint('blank', { mainImage: 'some-id', faction: link })?.startsWith('1 hidden field')).toBe(true);
   });
 
+  it('never counts the session number as a hidden field', () => {
+    expect(hiddenFields('npc', { sessionNumber: '4' })).toBeUndefined();
+  });
+
   it('ignores empty text', () => {
     expect(hiddenFields('blank', { status: '  ' })).toBeUndefined();
   });

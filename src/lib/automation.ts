@@ -20,12 +20,14 @@
 import {
   isLinkRef,
   LOCATION_FIELD_KEYS,
+  SESSION_NUMBER_FIELD_KEY,
   type Campaign,
   type FieldValue,
   type Note,
   type TemplateType,
 } from '../db/schema';
 import { compareByTitle } from './compare';
+import { nextSessionNumber } from './sessionNumber';
 import { parseBody } from './wikilinks';
 
 /**
@@ -99,20 +101,9 @@ export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string,
   return isSessionNote(note) ? note : undefined;
 }
 
-/**
- * The title the sidebar's Start button suggests: "Session <n>", one past the
- * highest n among session notes titled "Session <n>" (case-insensitive), or
- * the number of session notes if none is titled that way, so the first is
- * "Session 0".
- */
+/** The title the sidebar's Start button suggests: "Session <n>", with n from `nextSessionNumber`. */
 export function nextSessionTitle(notes: readonly Note[]): string {
-  const sessions = notes.filter(isSessionNote);
-  const numbers = sessions.flatMap((note) => {
-    const match = /^session\s+(\d+)$/i.exec(note.title.trim());
-    return match ? [Number(match[1])] : [];
-  });
-  const next = numbers.length > 0 ? Math.max(...numbers) + 1 : sessions.length;
-  return `Session ${next}`;
+  return `Session ${nextSessionNumber(notes)}`;
 }
 
 /** The line a note created during a session ends with (stored format). */
@@ -141,7 +132,8 @@ export function isEmptyNote(note: Note): boolean {
   return (
     note.title.trim() === '' &&
     note.aliases.length === 0 &&
-    Object.values(note.fields).every((value) => value === '') &&
+    // An auto-assigned session number isn't something the user wrote.
+    Object.entries(note.fields).every(([key, value]) => value === '' || key === SESSION_NUMBER_FIELD_KEY) &&
     isUnwrittenBody(note.body)
   );
 }

@@ -23,6 +23,7 @@ describe('tag pages', () => {
     expect(screen.queryByRole('heading', { name: 'Items in slashing' })).toBeNull();
     expect(screen.getByText('(weapons/slashing/longswords)')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Locations/ })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'weapons/slashing' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'weapons' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'longswords' })).toBeTruthy();
   });
@@ -40,6 +41,7 @@ describe('tag pages', () => {
     const campaign = await createCampaign('Sword Coast');
     renderApp(campaign.id, '#/tag/nothing');
     expect(await screen.findByText('No notes have this tag.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'nothing' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'All tags' })).toBeTruthy();
   });
 });

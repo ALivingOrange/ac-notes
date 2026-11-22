@@ -4,12 +4,13 @@
 
 import { fieldsForPinnedNote, isEmptyNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
 import { compareByTitle } from '../lib/compare';
+import { nextSessionNumber } from '../lib/sessionNumber';
 import { appendLogLine, hasLogLine, relevantLine, removeLogLine } from '../lib/sessionLog';
 import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote, setActiveSession } from './campaigns';
 import { db } from './database';
 import { countLinkingRecords, deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
-import { newId, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
+import { newId, SESSION_NUMBER_FIELD_KEY, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
 
 export interface NewNote {
   campaignId: string;
@@ -53,6 +54,11 @@ async function applyCreationRules(note: Note, pinnedOnMapId: string | undefined)
     const locations = await db.notes.where('[campaignId+template]').equals([note.campaignId, 'location']).toArray();
     const location = locationOfMap(pinnedOnMapId, locations);
     fields = { ...fieldsForPinnedNote(note.template, location?.id), ...fields };
+  }
+
+  if (note.template === 'session' && (fields[SESSION_NUMBER_FIELD_KEY] ?? '') === '') {
+    const sessions = await db.notes.where('[campaignId+template]').equals([note.campaignId, 'session']).toArray();
+    fields = { ...fields, [SESSION_NUMBER_FIELD_KEY]: String(nextSessionNumber(sessions)) };
   }
 
   const campaign = await db.campaigns.get(note.campaignId);
@@ -114,6 +120,21 @@ export async function setSessionRelevant(campaignId: string, target: LinkRef, re
       relevant ? (hasLogLine(body, line) ? body : appendLogLine(body, line)) : removeLogLine(body, line),
     );
     if (!session) throw new Error('No session is running.');
+  });
+}
+
+/** Makes a map the note's Region map (a location's map field), keeping its other fields. */
+export async function setRegionMap(noteId: string, mapId: string): Promise<Note> {
+  return db.transaction('rw', db.notes, db.linkIndex, async () => {
+    const note = await db.notes.get(noteId);
+    if (!note) throw new Error('Note not found');
+    const updated: Note = {
+      ...note,
+      fields: { ...note.fields, regionMap: { kind: 'map', id: mapId } },
+      updatedAt: Date.now(),
+    };
+    await writeNote(updated);
+    return updated;
   });
 }
 

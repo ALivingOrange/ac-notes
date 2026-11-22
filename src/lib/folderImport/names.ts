@@ -234,6 +234,7 @@ export const FIELD_NAMES: Record<DetectableTemplate, Record<string, string[]>> =
     location: ['location', 'current location', 'found in', 'found at', 'kept in', 'whereabouts'],
   },
   session: {
+    sessionNumber: ['session number', 'session no', 'session num'],
     date: ['date', 'session date', 'played on', 'date played', 'real date', 'irl date'],
   },
   lore: {},

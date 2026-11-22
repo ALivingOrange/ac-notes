@@ -14,6 +14,7 @@ import {
   listNotes,
   setSessionRelevant,
   restoreNote,
+  setRegionMap,
   startNewSession,
   updateNote,
 } from './notes';
@@ -313,6 +314,28 @@ describe('notes repository', () => {
     });
   });
 
+  describe('setRegionMap', () => {
+    it('sets the Region map, keeps the other fields, and links the map', async () => {
+      const campaign = await createCampaign('Waterdeep');
+      const map = await createMap({ campaignId: campaign.id, title: 'City', image: new Blob(['c']) });
+      const city = await createNote({
+        campaignId: campaign.id,
+        title: 'Waterdeep',
+        template: 'location',
+        fields: { region: 'Sword Coast' },
+      });
+
+      const updated = await setRegionMap(city.id, map.id);
+
+      expect(updated.fields).toEqual({ region: 'Sword Coast', regionMap: { kind: 'map', id: map.id } });
+      expect((await getNote(city.id))?.fields.regionMap).toEqual({ kind: 'map', id: map.id });
+      const links = await getOutgoingLinks('note', city.id);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toMatchObject({ targetKind: 'map', targetId: map.id, via: 'field' });
+      await expect(setRegionMap('missing', map.id)).rejects.toThrow('Note not found');
+    });
+  });
+
   describe('automation rules', () => {
     it("a note created from a pin starts at the map's location, if the map has one", async () => {
       const campaign = await createCampaign('Waterdeep');
@@ -413,6 +436,32 @@ describe('notes repository', () => {
       expect((await getCampaign(campaign.id))?.activeSessionId).toBeUndefined();
     });
   });
+  describe('session numbers', () => {
+    it('numbers sessions from 0, keeps numbers through renames, and reuses the highest after a delete', async () => {
+      const campaign = await createCampaign('Numbers');
+      const make = (title: string, fields?: Record<string, string>) =>
+        createNote({ campaignId: campaign.id, title, template: 'session', fields });
+      const first = await make('Session 0');
+      const second = await make('The Heist');
+      await updateNote(first.id, { title: 'Prologue' });
+      const third = await make('Anything');
+      expect([first, second, third].map((n) => n.fields.sessionNumber)).toEqual(['0', '1', '2']);
+
+      await deleteNote(third.id);
+      expect((await make('Again')).fields.sessionNumber).toBe('2');
+      expect((await make('Chosen', { sessionNumber: '10' })).fields.sessionNumber).toBe('10');
+      expect((await make('After')).fields.sessionNumber).toBe('11');
+    });
+
+    it('startNewSession assigns a number, and other templates get none', async () => {
+      const campaign = await createCampaign('Start');
+      const session = await startNewSession(campaign.id, 'Opening');
+      expect(session.fields.sessionNumber).toBe('0');
+      const npc = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+      expect(npc.fields.sessionNumber).toBeUndefined();
+    });
+  });
+
   describe('session log', () => {
     async function setup() {
       const campaign = await createCampaign('Waterdeep');

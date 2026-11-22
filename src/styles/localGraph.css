@@ -1,0 +1,125 @@
+/* ---------------------------------------------------------------------------
+   Local link graph (a note's "All Links")
+   --------------------------------------------------------------------------- */
+
+.note-connections {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 32px;
+  /* For the heading's side: see .local-graph h2 below. */
+  container-type: inline-size;
+}
+
+.note-connections > .backlinks {
+  flex: 1 1 280px;
+}
+
+.local-graph {
+  flex: 0 1 340px;
+  min-width: 260px;
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.local-graph h2 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+/* Beside the backlinks (which wrap under it below 280 + 32 + 340 px), the heading sits on the graph's right edge. */
+@container (min-width: 652px) {
+  .local-graph h2 {
+    text-align: right;
+  }
+}
+
+/* Italic only where the font has one: a script font stays upright rather than slanted twice. */
+.local-graph-fancy {
+  font-family: var(--font-fancy);
+  font-style: italic;
+  font-synthesis-style: none;
+  font-weight: normal;
+  font-size: 1.25em;
+  line-height: 1;
+}
+
+.local-graph .count {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.local-graph-svg {
+  display: block;
+  max-width: 340px;
+}
+
+.local-graph-edge {
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.local-graph-dot {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.local-graph-node-location .local-graph-dot {
+  fill: var(--pin-location);
+}
+.local-graph-node-character .local-graph-dot {
+  fill: var(--pin-character);
+}
+.local-graph-node-note .local-graph-dot {
+  fill: var(--pin-note);
+}
+.local-graph-node-map .local-graph-dot {
+  fill: var(--pin-map);
+}
+
+.local-graph-node-broken .local-graph-dot {
+  fill: none;
+  stroke: var(--pin-broken);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.local-graph-center .local-graph-dot {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.local-graph-label {
+  font-size: 11px;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.local-graph-node-broken .local-graph-label {
+  fill: var(--pin-broken);
+  text-decoration: line-through;
+}
+
+.local-graph a.local-graph-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.local-graph-node:hover .local-graph-dot,
+.local-graph a.local-graph-node:focus-visible .local-graph-dot {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+/* With many neighbors, only the hovered or focused one is named. */
+.local-graph-crowded .local-graph-node:not(.local-graph-center) .local-graph-label {
+  display: none;
+}
+
+.local-graph-crowded .local-graph-node:not(.local-graph-center):hover .local-graph-label,
+.local-graph-crowded .local-graph-node:not(.local-graph-center):focus-visible .local-graph-label {
+  display: inline;
+}

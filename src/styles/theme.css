@@ -2,7 +2,7 @@
    Theme
 
    applyAppearance (src/lib/appearance.ts) sets these on the root element at
-   startup: --accent-hue, --tint-hue, --tint-strength, --font-body,
+   startup: --accent-hue, --tint-hue, --tint-strength, --font-body, --font-fancy,
    --text-scale, --line-height, --radius, and data-theme when light or dark is
    forced from Settings.
    --------------------------------------------------------------------------- */
@@ -16,6 +16,7 @@
   --tint-hue: 85;
   --tint-strength: 0%;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-fancy: 'Segoe Script', 'Snell Roundhand', 'URW Chancery L', Z003, cursive;
   --text-scale: 1;
   --line-height: 1.5;
   --radius: 6px;
@@ -43,9 +44,13 @@
   --tutorial-red: #e3241b;
 
   /* Map pins sit on the map's image, which looks the same in dark mode, so
-     these aren't redefined below. They match the light --accent and --danger. */
+     these aren't redefined below. The three note pin colors are settings
+     (applyAppearance); --pin-note is for notes that aren't locations or characters,
+     and map pins share the location color. */
+  --pin-location: #2e8b57;
+  --pin-character: #d33f3f;
   --pin-note: #2f6fdf;
-  --pin-map: #2e8b57;
+  --pin-map: var(--pin-location);
   --pin-url: #7b4fc9;
   --pin-broken: #c0392b;
   --pin-edge: #ffffff;

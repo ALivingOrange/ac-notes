@@ -373,8 +373,8 @@ flowchart LR
 - **Encrypted**: the campaign name; note titles, aliases, bodies, and field values (links too); map titles; pin
   labels and web links; image bytes. **Not encrypted**: the username and email, ids, timestamps, templates, field names, pin positions and
   what they point to, the favorites, recent notes, and active session, image types, sizes, and counts, which key (a
-  number) encrypted each campaign, and whether the account is paid. The app lists
-  these under "What the server can see". This kept the tables, the zip format, and the server's checks as they were.
+  number) encrypted each campaign, and whether the account is paid (not listed in the app while there are no
+  paid accounts). The app lists the rest under "What the server can see". This kept the tables, the zip format, and the server's checks as they were.
 - **The server refuses plain text.** It can't decrypt, but it checks that every encrypted value looks like the
   app's ciphertext (`e1:` + base64), so a stale or broken copy of the app can never get plain text stored.
 - Exporting a campaign to a file stays plain text: that is the user's own copy, on their own computer.

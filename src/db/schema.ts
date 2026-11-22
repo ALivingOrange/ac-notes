@@ -84,6 +84,13 @@ export const MAIN_IMAGE_FIELD_KEY = 'mainImage';
  */
 export const TAGS_FIELD_KEY = 'tags';
 
+/**
+ * The key in a session note's `fields` that holds its number, as text ("0", "12").
+ * It is a normal template field (the user can edit it); the app assigns it when
+ * the session is created or the template is switched. See src/lib/sessionNumber.ts.
+ */
+export const SESSION_NUMBER_FIELD_KEY = 'sessionNumber';
+
 /** A template field holds either plain text or a link to a note/map. */
 export type FieldValue = string | LinkRef;
 
@@ -112,28 +119,44 @@ export interface FieldDef {
   type: 'text' | 'link';
   /** For link fields: what kind of record the picker should offer. */
   linkKind?: LinkKind;
+  /**
+   * For note link fields: the templates the picker searches, and (the first)
+   * the template a note created from it gets. Left out: every note, and new
+   * notes are blank. A note of another template still matches when its title
+   * or alias is typed exactly.
+   */
+  noteTemplates?: readonly TemplateType[];
 }
 
 /** The fixed MVP templates from CLAUDE.md. */
 export const TEMPLATES: Record<TemplateType, FieldDef[]> = {
   npc: [
-    { key: 'location', label: 'Location', type: 'link', linkKind: 'note' },
-    { key: 'faction', label: 'Faction', type: 'link', linkKind: 'note' },
+    { key: 'location', label: 'Location', type: 'link', linkKind: 'note', noteTemplates: ['location'] },
+    { key: 'faction', label: 'Faction', type: 'link', linkKind: 'note', noteTemplates: ['faction'] },
     { key: 'status', label: 'Status', type: 'text' },
   ],
   location: [
-    { key: 'parentLocation', label: 'Parent location', type: 'link', linkKind: 'note' },
+    {
+      key: 'parentLocation',
+      label: 'Parent location',
+      type: 'link',
+      linkKind: 'note',
+      noteTemplates: ['location'],
+    },
     { key: 'regionMap', label: 'Region map', type: 'link', linkKind: 'map' },
   ],
   faction: [
-    { key: 'headquarters', label: 'Headquarters', type: 'link', linkKind: 'note' },
-    { key: 'leader', label: 'Leader', type: 'link', linkKind: 'note' },
+    { key: 'headquarters', label: 'Headquarters', type: 'link', linkKind: 'note', noteTemplates: ['location'] },
+    { key: 'leader', label: 'Leader', type: 'link', linkKind: 'note', noteTemplates: ['npc'] },
   ],
   item: [
-    { key: 'owner', label: 'Owner', type: 'link', linkKind: 'note' },
-    { key: 'location', label: 'Location', type: 'link', linkKind: 'note' },
+    { key: 'owner', label: 'Owner', type: 'link', linkKind: 'note', noteTemplates: ['npc', 'faction'] },
+    { key: 'location', label: 'Location', type: 'link', linkKind: 'note', noteTemplates: ['location'] },
   ],
-  session: [{ key: 'date', label: 'Date', type: 'text' }],
+  session: [
+    { key: 'sessionNumber', label: 'Session number', type: 'text' },
+    { key: 'date', label: 'Date', type: 'text' },
+  ],
   lore: [],
   blank: [],
 };

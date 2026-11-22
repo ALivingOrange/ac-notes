@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_APPEARANCE, STYLE_PRESETS } from '../../lib/appearance';
+import { DEFAULT_APPEARANCE, PIN_PALETTES, STYLE_PRESETS, withPinPalette } from '../../lib/appearance';
 import { AppearanceSection } from './AppearanceSection';
 
 afterEach(cleanup);
@@ -72,6 +72,15 @@ describe('AppearanceSection', () => {
     expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
+  it('sets the three pin colors', () => {
+    const onChange = vi.fn();
+    render(<AppearanceSection appearance={DEFAULT_APPEARANCE} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Character pins'), { target: { value: '#00ff00' } });
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_APPEARANCE, pinCharacterColor: '#00ff00' });
+    expect(screen.getByLabelText('Location and map pins')).toBeTruthy();
+    expect(screen.getByLabelText('Other note pins')).toBeTruthy();
+  });
+
   it('sets an exact accent color and moves the hue to match', () => {
     const onChange = vi.fn();
     render(<AppearanceSection appearance={DEFAULT_APPEARANCE} onChange={onChange} />);
@@ -96,5 +105,23 @@ describe('AppearanceSection', () => {
     );
     expect(screen.getByText('Custom', { selector: 'span' })).toBeTruthy();
     expect((screen.getByLabelText('Preset') as HTMLSelectElement).value).toBe('custom');
+  });
+
+  it('keeps a chosen pin palette when a preset is chosen', async () => {
+    const onChange = vi.fn();
+    const current = withPinPalette(DEFAULT_APPEARANCE, 'redGreen');
+    render(<AppearanceSection appearance={current} onChange={onChange} />);
+    await userEvent.selectOptions(screen.getByLabelText('Preset'), 'Parchment');
+    const parchment = STYLE_PRESETS.find((preset) => preset.id === 'parchment')!.appearance;
+    const colors = PIN_PALETTES.find((palette) => palette.id === 'redGreen')!.colors;
+    expect(onChange).toHaveBeenCalledWith({ ...parchment, ...colors, pinPalette: 'redGreen' });
+  });
+
+  it('lets go of the pin palette when a pin color is picked by hand', () => {
+    const onChange = vi.fn();
+    const current = withPinPalette(DEFAULT_APPEARANCE, 'redGreen');
+    render(<AppearanceSection appearance={current} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Character pins'), { target: { value: '#123456' } });
+    expect(onChange).toHaveBeenCalledWith({ ...current, pinCharacterColor: '#123456', pinPalette: 'none' });
   });
 });

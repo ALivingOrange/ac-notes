@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { TEMPLATE_LABELS, type Note } from '../../db/schema';
 import { useNoteImages, useNoteImageUrl } from '../../hooks/useNoteImages';
 import { mainImageId } from '../../lib/noteImages';
+import { SessionNumberSuffix } from './SessionNumberSuffix';
 import { renderBody } from '../../lib/markdown';
 import { fieldTexts, type TitleLookup } from '../../lib/noteSummary';
 import type { NamedMap } from '../../lib/wikilinks';
@@ -26,7 +27,10 @@ export function NotePreview({ note, notesById, mapsById, titleOf, showMainImage 
   return (
     <div className="note-preview">
       <div className="note-preview-header">
-        <strong>{note.title || 'Untitled'}</strong>
+        <strong>
+          {note.title || 'Untitled'}
+          <SessionNumberSuffix note={note} />
+        </strong>
         <span className="template-tag">{TEMPLATE_LABELS[note.template]}</span>
       </div>
       {imageUrl && <img className="note-preview-image" src={imageUrl} alt="" draggable={false} />}

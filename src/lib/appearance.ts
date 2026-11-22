@@ -26,7 +26,47 @@ export interface Appearance {
   lineSpacing: number;
   /** Corner roundness in px. */
   radius: number;
+  /** Map pin colors (#rrggbb): location notes and maps, character notes, and every other note. */
+  pinLocationColor: string;
+  pinCharacterColor: string;
+  pinOtherColor: string;
+  /**
+   * A color-vision palette for the pins ('none' = the style's own colors).
+   * While one is chosen, the three pin colors are its colors, and choosing a
+   * preset or importing a style keeps them. It belongs to the viewer, so it
+   * is left out of exported style files.
+   */
+  pinPalette: PinPaletteId;
 }
+
+export type PinPaletteId = 'none' | 'redGreen' | 'blueYellow' | 'noColor';
+
+type PinColorKey = 'pinLocationColor' | 'pinCharacterColor' | 'pinOtherColor';
+type PinColors = Pick<Appearance, PinColorKey>;
+
+const PIN_COLOR_KEYS: PinColorKey[] = ['pinLocationColor', 'pinCharacterColor', 'pinOtherColor'];
+
+/**
+ * Pin colors that stay apart for common kinds of color blindness. The first
+ * two use the Okabe–Ito colors; the last tells pins apart by lightness alone.
+ */
+export const PIN_PALETTES: { id: Exclude<PinPaletteId, 'none'>; label: string; colors: PinColors }[] = [
+  {
+    id: 'redGreen',
+    label: 'Red–green safe (protanopia, deuteranopia)',
+    colors: { pinLocationColor: '#0072b2', pinCharacterColor: '#e69f00', pinOtherColor: '#cc79a7' },
+  },
+  {
+    id: 'blueYellow',
+    label: 'Blue–yellow safe (tritanopia)',
+    colors: { pinLocationColor: '#009e9e', pinCharacterColor: '#d62728', pinOtherColor: '#2b2b2b' },
+  },
+  {
+    id: 'noColor',
+    label: 'Light and dark (no color vision)',
+    colors: { pinLocationColor: '#111111', pinCharacterColor: '#7a7a7a', pinOtherColor: '#f2f2f2' },
+  },
+];
 
 type NumberKey = 'accentHue' | 'tintHue' | 'tintStrength' | 'textSize' | 'lineSpacing' | 'radius';
 
@@ -62,29 +102,43 @@ export const TINT_SHADE = { l: 0.62, c: 0.13 };
 
 const DEFAULT_STACK = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-export const FONT_CHOICES: { id: FontChoice; label: string; stack: string }[] = [
-  { id: 'system', label: 'System', stack: DEFAULT_STACK },
+/** A formal script, the "fancy" counterpart of the sans and handwritten fonts. */
+const SCRIPT_STACK = "'Segoe Script', 'Snell Roundhand', 'URW Chancery L', Z003, cursive";
+const CHANCERY_STACK = "'Apple Chancery', 'Monotype Corsiva', 'URW Chancery L', Z003, cursive";
+
+/** `fancy` is the decorative counterpart of each font, for the odd flourish (`--font-fancy`); shown in italic where the font has one. */
+export const FONT_CHOICES: { id: FontChoice; label: string; stack: string; fancy: string }[] = [
+  { id: 'system', label: 'System', stack: DEFAULT_STACK, fancy: SCRIPT_STACK },
 
   {
     id: 'humanist',
     label: 'Humanist',
     stack: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif",
+    fancy: SCRIPT_STACK,
   },
-  { id: 'serif', label: 'Serif', stack: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif" },
+  {
+    id: 'serif',
+    label: 'Serif',
+    stack: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif",
+    fancy: CHANCERY_STACK,
+  },
   {
     id: 'oldStyle',
     label: 'Old style',
     stack: "'Iowan Old Style', 'Palatino Linotype', 'URW Palladio L', P052, serif",
+    fancy: "'Old English Text MT', 'Goudy Text', UnifrakturMaguntia, " + CHANCERY_STACK,
   },
   {
     id: 'mono',
     label: 'Monospace',
     stack: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+    fancy: "'Victor Mono', 'Operator Mono', 'Cascadia Code', ui-monospace, monospace",
   },
   {
     id: 'handwritten',
     label: 'Handwritten',
     stack: "'Segoe Print', 'Bradley Hand', Chilanka, TSCu_Comic, casual, cursive",
+    fancy: "'Brush Script MT', " + SCRIPT_STACK,
   },
 ];
 
@@ -102,6 +156,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textSize: 100,
   lineSpacing: 1.5,
   radius: 6,
+  pinLocationColor: '#2e8b57',
+  pinCharacterColor: '#d33f3f',
+  pinOtherColor: '#2f6fdf',
+  pinPalette: 'none',
 };
 
 /** A number held to the limits: clamped, then rounded to the limit's step. */
@@ -128,6 +186,7 @@ export function readAppearance(value: unknown): Appearance {
   const stored = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const colorMode = COLOR_MODES.find((mode) => mode === stored.colorMode) ?? DEFAULT_APPEARANCE.colorMode;
   const font = FONT_CHOICES.find((choice) => choice.id === stored.font)?.id ?? DEFAULT_APPEARANCE.font;
+  const palette = PIN_PALETTES.find((item) => item.id === stored.pinPalette);
   return {
     colorMode,
     accentHue: readNumber(stored.accentHue, 'accentHue'),
@@ -139,6 +198,12 @@ export function readAppearance(value: unknown): Appearance {
     textSize: readNumber(stored.textSize, 'textSize'),
     lineSpacing: readNumber(stored.lineSpacing, 'lineSpacing'),
     radius: readNumber(stored.radius, 'radius'),
+    pinLocationColor: readColor(stored.pinLocationColor) ?? DEFAULT_APPEARANCE.pinLocationColor,
+    pinCharacterColor: readColor(stored.pinCharacterColor) ?? DEFAULT_APPEARANCE.pinCharacterColor,
+    pinOtherColor: readColor(stored.pinOtherColor) ?? DEFAULT_APPEARANCE.pinOtherColor,
+    // A chosen palette always wins, so the stored colors can't drift from it.
+    ...palette?.colors,
+    pinPalette: palette?.id ?? 'none',
   };
 }
 
@@ -147,15 +212,19 @@ const CUSTOM_COLOR_PROPERTIES = ['--accent-color', '--accent-contrast', '--tint-
 
 /** The custom properties theme.css reads. Every value is built from numbers, hex colors, and the fixed font stacks. */
 export function appearanceProperties(appearance: Appearance): Record<string, string> {
-  const stack = FONT_CHOICES.find((choice) => choice.id === appearance.font)?.stack ?? DEFAULT_STACK;
+  const font = FONT_CHOICES.find((choice) => choice.id === appearance.font);
   const properties: Record<string, string> = {
     '--accent-hue': String(appearance.accentHue),
     '--tint-hue': String(appearance.tintHue),
     '--tint-strength': `${appearance.tintStrength}%`,
-    '--font-body': stack,
+    '--font-body': font?.stack ?? DEFAULT_STACK,
+    '--font-fancy': font?.fancy ?? SCRIPT_STACK,
     '--text-scale': String(appearance.textSize / 100),
     '--line-height': String(appearance.lineSpacing),
     '--radius': `${appearance.radius}px`,
+    '--pin-location': appearance.pinLocationColor,
+    '--pin-character': appearance.pinCharacterColor,
+    '--pin-note': appearance.pinOtherColor,
   };
   if (appearance.accentColor) {
     properties['--accent-color'] = appearance.accentColor;
@@ -203,6 +272,9 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
       font: 'oldStyle',
       lineSpacing: 1.6,
       radius: 3,
+      pinLocationColor: '#5b7f2b',
+      pinCharacterColor: '#a3341f',
+      pinOtherColor: '#3b5a8c',
     },
   },
   {
@@ -215,12 +287,23 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
       tintHue: 285,
       tintColor: '#07050f',
       tintStrength: 30,
+      pinLocationColor: '#2fbf8f',
+      pinCharacterColor: '#e0467a',
+      pinOtherColor: '#7b7dff',
     },
   },
   {
     id: 'typewriter',
     label: 'Typewriter',
-    appearance: { ...DEFAULT_APPEARANCE, font: 'mono', radius: 0, tintStrength: 0 },
+    appearance: {
+      ...DEFAULT_APPEARANCE,
+      font: 'mono',
+      radius: 0,
+      tintStrength: 0,
+      pinLocationColor: '#2f5d3a',
+      pinCharacterColor: '#b22222',
+      pinOtherColor: '#3a4250',
+    },
   },
   {
     id: 'darknessDementia',
@@ -236,14 +319,49 @@ export const STYLE_PRESETS: { id: string; label: string; appearance: Appearance 
       textSize: 110,
       lineSpacing: 0.75,
       radius: 0,
+      pinLocationColor: '#ff00ff',
+      pinCharacterColor: '#8a0303',
+      pinOtherColor: '#2a1a8f',
+      pinPalette: 'none',
     },
   },
 ];
 
-/** The preset the style equals exactly, if any. */
+/**
+ * The preset the style equals exactly, if any. The pin palette is the
+ * viewer's, not the style's, and while one is chosen the pin colors are its,
+ * so neither counts then.
+ */
 export function matchingPresetId(appearance: Appearance): string | undefined {
-  const keys = Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[];
+  const keys = (Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[]).filter(
+    (key) => key !== 'pinPalette' && (appearance.pinPalette === 'none' || !PIN_COLOR_KEYS.includes(key as PinColorKey)),
+  );
   return STYLE_PRESETS.find((preset) => keys.every((key) => preset.appearance[key] === appearance[key]))?.id;
+}
+
+/** A new style (a preset or an imported file) put in place of the current one, keeping the current pin palette. */
+export function applyStyle(current: Appearance, style: Appearance): Appearance {
+  return withPinPalette({ ...style, pinPalette: current.pinPalette }, current.pinPalette);
+}
+
+/**
+ * The style with a pin palette chosen. 'none' gives the pins back the colors
+ * of the preset the style matches, or the default colors if it matches none.
+ */
+export function withPinPalette(appearance: Appearance, id: PinPaletteId): Appearance {
+  const palette = PIN_PALETTES.find((item) => item.id === id);
+  if (palette) return { ...appearance, ...palette.colors, pinPalette: palette.id };
+  // Without a palette the pin colors are already the style's own.
+  if (appearance.pinPalette === 'none') return appearance;
+  const presetId = matchingPresetId(appearance);
+  const preset = STYLE_PRESETS.find((item) => item.id === presetId)?.appearance ?? DEFAULT_APPEARANCE;
+  return {
+    ...appearance,
+    pinLocationColor: preset.pinLocationColor,
+    pinCharacterColor: preset.pinCharacterColor,
+    pinOtherColor: preset.pinOtherColor,
+    pinPalette: 'none',
+  };
 }
 
 /** Where each color name starts on the hue slider, in order. Past the last one it is the first again. */
@@ -294,7 +412,9 @@ const STYLE_FILE_VERSION = 1;
 
 /** A style as the text of a small JSON file, for Export. */
 export function stylePresetJson(appearance: Appearance): string {
-  return JSON.stringify({ format: STYLE_FILE_FORMAT, version: STYLE_FILE_VERSION, style: appearance }, null, 2);
+  // The pin palette is the viewer's own choice, not part of the style: the file gets the style's own pin colors.
+  const { pinPalette: _pinPalette, ...style } = withPinPalette(appearance, 'none');
+  return JSON.stringify({ format: STYLE_FILE_FORMAT, version: STYLE_FILE_VERSION, style }, null, 2);
 }
 
 /** Reads a style file. Throws an Error a user can read; unknown keys are ignored and bad values get defaults. */

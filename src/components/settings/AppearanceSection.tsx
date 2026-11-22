@@ -1,19 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ACCENT_SHADE,
   APPEARANCE_LIMITS,
+  applyStyle,
   APPEARANCE_RANGES,
   FONT_CHOICES,
   hueName,
   limitNumber,
   matchingPresetId,
   parseStylePreset,
+  PIN_PALETTES,
   STYLE_PRESETS,
   stylePresetJson,
   TINT_SHADE,
   type Appearance,
   type ColorMode,
   type FontChoice,
+  type PinPaletteId,
+  withPinPalette,
 } from '../../lib/appearance';
 import { hexToOklch, oklchToHex } from '../../lib/color';
 import { downloadFile } from '../../lib/download';
@@ -22,6 +26,13 @@ interface AppearanceSectionProps {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
 }
+
+/** The three pin colors that can be chosen; map pins share the location color, web-link pins keep theirs. */
+const PIN_COLORS: { key: 'pinLocationColor' | 'pinCharacterColor' | 'pinOtherColor'; label: string }[] = [
+  { key: 'pinLocationColor', label: 'Location and map pins' },
+  { key: 'pinCharacterColor', label: 'Character pins' },
+  { key: 'pinOtherColor', label: 'Other note pins' },
+];
 
 const COLOR_MODES: { mode: ColorMode; label: string }[] = [
   { mode: 'system', label: 'Match my device' },
@@ -161,7 +172,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
   async function importFile(file: File) {
     try {
       if (file.size > MAX_STYLE_FILE_BYTES) throw new Error('This file is too big to be a style file.');
-      onChange(parseStylePreset(await file.text()));
+      onChange(applyStyle(appearance, parseStylePreset(await file.text())));
       setImportError(undefined);
     } catch (error) {
       setImportError(error instanceof Error ? error.message : 'This file couldn’t be read.');
@@ -195,7 +206,7 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
             value={presetId ?? 'custom'}
             onChange={(event) => {
               const preset = STYLE_PRESETS.find((item) => item.id === event.target.value);
-              if (preset) onChange(preset.appearance);
+              if (preset) onChange(applyStyle(appearance, preset.appearance));
             }}
           >
             {presetId === undefined && (
@@ -356,6 +367,39 @@ export function AppearanceSection({ appearance, onChange }: AppearanceSectionPro
           after={numberValue('radius', 'Corner roundness', `${appearance.radius}px`)}
           onChange={(radius) => onChange({ ...appearance, radius })}
         />
+
+        <label htmlFor="appearance-pin-palette">Pin colors</label>
+        <select
+          id="appearance-pin-palette"
+          value={appearance.pinPalette}
+          onChange={(event) => onChange(withPinPalette(appearance, event.target.value as PinPaletteId))}
+        >
+          <option value="none">Style colors</option>
+          {PIN_PALETTES.map((palette) => (
+            <option key={palette.id} value={palette.id}>
+              {palette.label}
+            </option>
+          ))}
+        </select>
+        <div className="appearance-pin-colors">
+          {PIN_COLORS.map(({ key, label }) => (
+            <Fragment key={key}>
+              <label htmlFor={`appearance-${key}`}>{label}</label>
+              <div className="appearance-control">
+                <input
+                  id={`appearance-${key}`}
+                  type="color"
+                  className="appearance-swatch"
+                  title="Pick any color"
+                  style={{ background: appearance[key] }}
+                  value={appearance[key]}
+                  // A color picked by hand is the style's own again, so the palette is let go.
+                  onChange={(event) => onChange({ ...appearance, [key]: event.target.value, pinPalette: 'none' })}
+                />
+              </div>
+            </Fragment>
+          ))}
+        </div>
       </div>
     </section>
   );

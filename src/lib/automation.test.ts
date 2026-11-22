@@ -87,6 +87,11 @@ describe('automation rules', () => {
     expect(isUnwrittenBody('Introduced in [[id:s|the first session]].')).toBe(false);
   });
 
+  it('does not count an auto-assigned session number as content', () => {
+    expect(isEmptyNote(note({ template: 'session', fields: { sessionNumber: '3' } }))).toBe(true);
+    expect(isEmptyNote(note({ template: 'session', fields: { sessionNumber: '3', date: 'May' } }))).toBe(false);
+  });
+
   it('counts a note as empty only if nothing has been put in it', () => {
     expect(isEmptyNote(note({}))).toBe(true);
     expect(isEmptyNote(note({ template: 'npc' }))).toBe(true);

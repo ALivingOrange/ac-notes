@@ -6,6 +6,7 @@
 @import './sidebar.css';
 @import './note-editor.css';
 @import './backlinks.css';
+@import './localGraph.css';
 @import './hover-previews.css';
 @import './dialogs.css';
 @import './maps.css';

@@ -142,6 +142,19 @@
   font-weight: 600;
 }
 
+.appearance-pin-colors > label {
+  font-weight: 600;
+}
+
+/* The pin color labels are longer than the others: their own column fits the longest, with room before the circles. */
+.appearance-pin-colors {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content auto;
+  align-items: center;
+  gap: 0.6rem 3rem;
+}
+
 .appearance-grid select {
   width: 100%;
 }

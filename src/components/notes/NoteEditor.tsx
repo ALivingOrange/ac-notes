@@ -7,6 +7,7 @@ import { listPinsTo, retargetPins } from '../../db/pins';
 import {
   isLinkRef,
   MAIN_IMAGE_FIELD_KEY,
+  SESSION_NUMBER_FIELD_KEY,
   TEMPLATE_LABELS,
   TEMPLATE_TYPES,
   TEMPLATES,
@@ -27,6 +28,7 @@ import { externalChange } from '../../lib/noteConflict';
 import { draftFromNote, draftToChanges, withField, type NoteDraft } from '../../lib/noteDraft';
 import { imageMarkdown, mainImageId } from '../../lib/noteImages';
 import { isNoteOpen, openMap, openNote } from '../../lib/routes';
+import { nextSessionNumber } from '../../lib/sessionNumber';
 import { toStorage } from '../../lib/wikilinks';
 import { ActionErrorText } from '../common/ActionErrorText';
 import { SessionBookmarkButton } from '../common/SessionBookmarkButton';
@@ -34,6 +36,7 @@ import { useConfirm } from '../common/ConfirmDialog';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { useRecordNoteDelete } from './NoteUndo';
 import { BacklinksPanel } from './BacklinksPanel';
+import { LocalGraph } from './LocalGraph';
 import { BodyEditor, BodyModeTabs } from './BodyEditor';
 import { LinkFieldInput } from './LinkFieldInput';
 import { MainImageField } from './MainImageField';
@@ -161,6 +164,17 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
     autosave.schedule(next);
   }
 
+  /** Switching to Session gives the note the next session number, unless it already has one. */
+  function changeTemplate(template: TemplateType) {
+    const fields = draftRef.current.fields;
+    if (template === 'session' && (fields[SESSION_NUMBER_FIELD_KEY] ?? '') === '') {
+      const number = String(nextSessionNumber(lookup.notes, note.id));
+      change({ template, fields: { ...fields, [SESSION_NUMBER_FIELD_KEY]: number } });
+    } else {
+      change({ template });
+    }
+  }
+
   // Values kept from an earlier template; not shown or indexed until the note is switched back.
   const hiddenHint = hiddenFieldsHint(draft.template, draft.fields);
 
@@ -171,8 +185,8 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
     [lookup.noteOptions, lookup.mapOptions],
   );
 
-  async function createLinkedStub(title: string): Promise<LinkRef> {
-    const stub = await createNote({ campaignId: note.campaignId, title, template: 'blank' });
+  async function createLinkedStub(title: string, template: TemplateType): Promise<LinkRef> {
+    const stub = await createNote({ campaignId: note.campaignId, title, template });
     return { kind: 'note', id: stub.id };
   }
 
@@ -259,6 +273,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
             value={isLinkRef(value) ? value : undefined}
             options={field.linkKind === 'map' ? lookup.mapOptions : lookup.noteOptions}
             excludeId={note.id}
+            templates={field.noteTemplates}
             onChange={setValue}
             onCreate={field.linkKind === 'map' ? undefined : createLinkedStub}
           />
@@ -335,7 +350,7 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
           <select
             id="note-template"
             value={draft.template}
-            onChange={(event) => change({ template: event.target.value as TemplateType })}
+            onChange={(event) => changeTemplate(event.target.value as TemplateType)}
           >
             {TEMPLATE_TYPES.map((template) => (
               <option key={template} value={template}>
@@ -401,7 +416,14 @@ export function NoteEditor({ note, lookup, favorite, sessionActive, session, inS
         )}
       </section>
 
-      <BacklinksPanel target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
+      <div className="note-connections">
+        <BacklinksPanel
+          target={{ kind: 'note', id: note.id }}
+          notesById={lookup.notesById}
+          mapsById={lookup.mapsById}
+        />
+        <LocalGraph target={{ kind: 'note', id: note.id }} notesById={lookup.notesById} mapsById={lookup.mapsById} />
+      </div>
       <ReplacePinsDialog request={replacePins} onReplace={replacePinsWithMap} onClose={() => setReplacePins(null)} />
     </article>
   );

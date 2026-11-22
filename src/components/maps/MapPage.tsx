@@ -2,8 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState, type MouseEvent } from 'react';
 import { countLinkingRecords } from '../../db/linkIndex';
 import { deleteMap, getMap, getMapContext, updateMap } from '../../db/maps';
-import { createNote } from '../../db/notes';
-import { listPinsForMap } from '../../db/pins';
+import { createNote, getNote, setRegionMap } from '../../db/notes';
+import { listPinsForMap, listPinsTo, retargetPins } from '../../db/pins';
 import { isLinkRef, type CampaignMap, type LinkRef, type Note, type Pin, type TemplateType } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
 import { useAutosave } from '../../hooks/useAutosave';
@@ -11,7 +11,7 @@ import { useMapDrawing } from '../../hooks/useMapDrawing';
 import type { NoteLookup } from '../../hooks/useCampaignData';
 import { preloadMapImage, useMapImage } from '../../hooks/useMapImage';
 import { usePanelOpen } from '../../hooks/usePreference';
-import { locationOfMap } from '../../lib/automation';
+import { locationOfMap, newRegionMapId } from '../../lib/automation';
 import type { Drawing } from '../../lib/drawing';
 import { brokenLinksWarning, DELETED_LABEL } from '../../lib/format';
 import { isWebUrl } from '../../lib/webUrl';
@@ -24,7 +24,9 @@ import { OtherCampaignMessage } from '../common/OtherCampaignMessage';
 import { SaveStatusText } from '../common/SaveStatusText';
 import { PanelHideButton, PanelRail } from '../layout/PanelToggle';
 import { BacklinksPanel } from '../notes/BacklinksPanel';
+import { LinkFieldInput } from '../notes/LinkFieldInput';
 import { LocationPanel } from '../notes/LocationPanel';
+import { ReplacePinsDialog, type ReplacePinsRequest } from '../notes/ReplacePinsDialog';
 import { EditDrawingDialog } from './EditDrawingDialog';
 import { isInSession, type SessionItem } from '../../lib/sessionLog';
 import { SessionBookmarkButton } from '../common/SessionBookmarkButton';
@@ -111,6 +113,7 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
   const [detailsOpen, setDetailsOpen] = usePanelOpen('mapDetailsPanel', true);
   const action = useActionError();
   const confirm = useConfirm();
+  const [replacePins, setReplacePins] = useState<ReplacePinsRequest | null>(null);
 
   const autosave = useAutosave(async (value: string) => {
     await updateMap(map.id, { title: value });
@@ -122,6 +125,44 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
     () => [...lookup.noteOptions, ...lookup.mapOptions.filter((option) => option.ref.id !== map.id)],
     [lookup.noteOptions, lookup.mapOptions, map.id],
   );
+
+  // Only locations: any other template could not have a Region map.
+  const locationOptions = useMemo(
+    () => lookup.noteOptions.filter((option) => option.template === 'location'),
+    [lookup.noteOptions],
+  );
+
+  async function createLocation(title: string): Promise<LinkRef> {
+    const note = await createNote({
+      campaignId: map.campaignId,
+      title,
+      template: 'location',
+      fields: { regionMap: { kind: 'map', id: map.id } },
+    });
+    return { kind: 'note', id: note.id };
+  }
+
+  /** Makes this map the Region map of the chosen location, asking first if it has another one. */
+  async function assignLocation(noteId: string) {
+    const note = await getNote(noteId);
+    if (!note || note.template !== 'location') return;
+    const previous = note.fields.regionMap;
+    if (isLinkRef(previous) && previous.id === map.id) return;
+    const other = isLinkRef(previous) ? mapsById.get(previous.id) : undefined;
+    if (other) {
+      const ok = await confirm({
+        title: `Make this the Region map of “${note.title || 'Untitled'}”?`,
+        message: `Its Region map is “${other.title || 'Untitled'}” now. That map stays, but the location won’t show on it.`,
+        confirmLabel: 'Use this map',
+      });
+      if (!ok) return;
+    }
+    await setRegionMap(note.id, map.id);
+    if (newRegionMapId('location', 'regionMap', previous, { kind: 'map', id: map.id }, (id) => mapsById.has(id))) {
+      const groups = (await listPinsTo({ kind: 'note', id: note.id })).filter((group) => group.map.id !== map.id);
+      if (groups.length > 0) setReplacePins({ locationTitle: note.title.trim(), mapTitle: map.title, groups });
+    }
+  }
 
   /**
    * Opens another map or a note. A note: this map blurs, then the note pops up
@@ -270,6 +311,12 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
         />
       )}
 
+      <ReplacePinsDialog
+        request={replacePins}
+        onReplace={(pinIds) => retargetPins(pinIds, { kind: 'map', id: map.id }).then(() => setReplacePins(null))}
+        onClose={() => setReplacePins(null)}
+      />
+
       <div className="map-body">
         {image === undefined || pins === undefined ? (
           <MapLoading mapId={map.id} />
@@ -307,7 +354,22 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
             {mapLocation ? (
               <LocationPanel location={mapLocation} lookup={lookup} currentMapId={map.id} />
             ) : (
-              <p className="field-hint">None. Set this map as a location’s Region map to show that location here.</p>
+              <div className="field">
+                <label htmlFor="map-location" className="field-hint">
+                  None. Set as map of location note:
+                </label>
+                <LinkFieldInput
+                  id="map-location"
+                  kind="note"
+                  value={undefined}
+                  options={locationOptions}
+                  templates={['location']}
+                  onCreate={createLocation}
+                  onChange={(ref) => {
+                    if (ref) action.run(() => assignLocation(ref.id));
+                  }}
+                />
+              </div>
             )}
             <div className="field map-parent-field">
               <label htmlFor="map-parent">Zoom out to</label>

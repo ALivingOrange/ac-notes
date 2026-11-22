@@ -12,6 +12,7 @@ import {
 } from '../db/schema';
 import { compareNames } from './compare';
 import { DELETED_LABEL } from './format';
+import { compareSessions } from './sessionNumber';
 
 export type GroupBy = 'none' | 'template' | 'location' | 'faction';
 
@@ -22,14 +23,6 @@ export const GROUP_BY_LABELS: Record<GroupBy, string> = {
   template: 'By template',
   location: 'By location',
   faction: 'By faction',
-};
-
-/** Which notes each view includes, shown under the switch. */
-export const GROUP_BY_HINTS: Record<GroupBy, string> = {
-  none: '',
-  template: '',
-  location: 'Current sort: location',
-  faction: 'Current sort: faction',
 };
 
 /** Shown when a view has no notes to group. */
@@ -60,10 +53,17 @@ function compareHeadings(a: NoteGroup, b: NoteGroup): number {
   return compareNames(a.heading, b.heading) || a.key.localeCompare(b.key);
 }
 
-/** One group per template that has notes, in template-picker order. */
+/** The notes in their order, but with the sessions moved to the end, sorted by number. */
+function sessionsLast(notes: readonly Note[]): Note[] {
+  const sessions = notes.filter((note) => note.template === 'session').sort(compareSessions);
+  return [...notes.filter((note) => note.template !== 'session'), ...sessions];
+}
+
+/** One group per template that has notes, in template-picker order. Sessions are sorted by number. */
 function groupByTemplate(notes: readonly Note[]): NoteGroup[] {
   const groups = new Map<TemplateType, Note[]>(TEMPLATE_TYPES.map((template) => [template, []]));
   for (const note of notes) groups.get(note.template)?.push(note);
+  groups.get('session')?.sort(compareSessions);
   return TEMPLATE_TYPES.flatMap((template) => {
     const members = groups.get(template) ?? [];
     return members.length > 0 ? [{ key: template, heading: TEMPLATE_LABELS[template], notes: members }] : [];
@@ -113,6 +113,7 @@ function groupByField(
 /**
  * The sidebar's notes, grouped. `notes` should already be sorted (by title);
  * each group keeps that order.
+ * - none: every note, with the sessions last, by number.
  * - template: every note, under its template.
  * - location: characters, items, locations, and factions, under the note in their
  *   location field (see LOCATION_FIELD_KEYS).
@@ -125,7 +126,7 @@ export function groupNotes(
 ): NoteGroup[] {
   switch (groupBy) {
     case 'none':
-      return [{ key: 'all', heading: 'Notes', notes: [...notes] }];
+      return [{ key: 'all', heading: 'Notes', notes: sessionsLast(notes) }];
     case 'template':
       return groupByTemplate(notes);
     case 'location':

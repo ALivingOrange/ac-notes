@@ -1,0 +1,11 @@
+// Cloudflare Workers config: the app is static files only (the built `dist/`), no Worker code.
+// See "Moving the app to Cloudflare" in docs/deployment.md.
+{
+  "name": "ac-notes",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./dist",
+  },
+  // Needed by `wrangler preview`, which Cloudflare's builds run for branches other than main. It may stay empty.
+  "previews": {},
+}

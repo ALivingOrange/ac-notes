@@ -88,14 +88,21 @@ describe('tagPage', () => {
     expect(page.direct.map((g) => g.template)).toEqual(['npc', 'item']);
     expect(page.direct[0]?.entries.map((e) => e.note.title)).toEqual(['Amy', 'Zed']);
     expect(page.withSubtags).toEqual([]);
-    expect(page.parent).toBeUndefined();
+    expect(page.ancestors).toEqual([]);
   });
 
-  it('gives the parent and children', () => {
+  it('gives the ancestors and children', () => {
+    const notes = [note('1', 'A', 'npc', ['w/s/l/x'])];
+    const page = tagPage(buildTagIndex(notes), notes, 'w/s/l');
+    expect(page.name).toBe('l');
+    expect(page.ancestors).toEqual(['w', 'w/s']);
+    expect(page.children.map((c) => c.path)).toEqual(['w/s/l/x']);
+  });
+
+  it('gives the children of a tag with one ancestor', () => {
     const notes = [note('1', 'A', 'npc', ['w/s/l'])];
     const page = tagPage(buildTagIndex(notes), notes, 'w/s');
-    expect(page.name).toBe('s');
-    expect(page.parent).toBe('w');
+    expect(page.ancestors).toEqual(['w']);
     expect(page.children.map((c) => c.path)).toEqual(['w/s/l']);
   });
 });

@@ -186,4 +186,16 @@ describe('round trip', () => {
     expect(port?.body).toBe(`A view: ![the quay](image:${again.images[0]?.id})`);
     expect(again.images).toHaveLength(1);
   });
+
+  it('keeps a session number, even when the title has none', () => {
+    const session = note({
+      id: 's',
+      title: 'The Heist',
+      template: 'session',
+      fields: { sessionNumber: '7', date: 'May' },
+    });
+    const files = campaignToMarkdown(backupOf([session]));
+    expect(text(files, 'Sessions/The Heist.md')).toContain('Session number: "7"');
+    expect(importFiles(files).backup.notes[0]?.fields).toEqual({ sessionNumber: '7', date: 'May' });
+  });
 });

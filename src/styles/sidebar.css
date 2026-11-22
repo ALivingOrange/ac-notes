@@ -7,35 +7,95 @@
   flex-direction: column;
   gap: 0.75rem;
   width: 17rem;
-  padding: 1rem 0.75rem;
+  padding: 0 0.75rem;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
 
 /*
- * While a session runs, its notice and list stay pinned at the top of the
- * scrolling sidebar. The aside has 1rem of top padding, which scrolled content
- * would show through above a sticky block, so the block sticks 1rem higher
- * (top: -1rem) and a box-shadow in the sidebar color paints that strip. Not
- * scrolled, it sits where it normally would, with no change in layout.
+ * The campaign name, the session box, and (while a session runs) its list come
+ * first in the sidebar and stay pinned at the top of it as it scrolls. The aside
+ * has no top padding: the block holds the 1rem space above itself, so it looks
+ * the same scrolled or not, and nothing scrolled shows through above it.
  */
 .sidebar-session {
   position: sticky;
-  top: -1rem;
+  top: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  padding-top: 1rem;
   padding-bottom: 0.75rem;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border);
-  box-shadow: 0 -1rem 0 var(--bg-sidebar);
 }
 
-.session-items ul {
+/*
+ * With the list collapsed, its heading sits below the pinned block on its own.
+ * The sidebar's 0.75rem gap on both sides is cancelled and the heading's margins
+ * trimmed, so it stays close to the session box above and the buttons below.
+ */
+.sidebar-session-collapsed {
+  padding-bottom: 0.5rem;
+}
+
+.session-items-collapsed {
+  margin: -0.75rem 0;
+}
+
+/* .note-list too, to outrank the plain .note-list h2 rule further down. */
+.note-list.session-items-collapsed h2 {
+  margin: 0.35rem 0.25rem;
+}
+
+/*
+ * Expanded, the heading sits exactly where it does collapsed, so it doesn't jump
+ * when toggled: 0.5rem padding + 1px border + 0.35rem there, the 0.75rem gap
+ * + (1px - 0.25rem) + 0.35rem here.
+ */
+.sidebar-session .session-items {
+  margin-top: calc(1px - 0.25rem);
+}
+
+.sidebar-session .note-list.session-items h2 {
+  margin-top: 0.35rem;
+}
+
+/* The session list scrolls on its own; until resized it fits its items, up to 40% of the window. */
+.session-items-scroll {
   max-height: 40vh;
   overflow-y: auto;
+}
+
+/* Resized by the handle: a fixed height (inline), held to MAX_SESSION_LIST_SHARE in Sidebar.tsx. */
+.session-items-scroll.session-items-sized {
+  max-height: 70vh;
+}
+
+/* The bar under the session list that drags its height. */
+.session-items-resize {
+  height: 0.5rem;
+  margin: 0.15rem 0.25rem -0.4rem;
+  border-radius: 999px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.session-items-resize::after {
+  content: '';
+  display: block;
+  width: 3rem;
+  height: 0.25rem;
+  margin: 0.125rem auto 0;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+
+.session-items-resize:hover::after,
+.session-items-resize:focus-visible::after {
+  background: var(--text);
 }
 
 .sidebar-header {
@@ -140,12 +200,22 @@
   color: var(--text-muted);
 }
 
+/*
+ * The footer stays pinned at the bottom of the scrolling sidebar, the mirror
+ * of the session block at the top: it holds the 1rem space below itself, so it
+ * doesn't move when scrolled to the end. With little in the sidebar,
+ * margin-top: auto keeps it at the bottom anyway.
+ */
 .sidebar-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   margin-top: auto;
-  padding: 0.75rem 0.25rem 0;
+  padding: 0.75rem 0.25rem 1rem;
+  background: var(--bg-sidebar);
   border-top: 1px solid var(--border);
   font-size: 0.8rem;
   color: var(--text-muted);
@@ -167,84 +237,129 @@
   align-items: center;
 }
 
+/* A little shorter than the buttons elsewhere, so the four fit snugly. */
+.sidebar-button.primary-button {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
 .sidebar-button.small-button {
-  padding: 0.35rem 0.75rem;
+  padding: 0.25rem 0.75rem;
   font-size: inherit;
 }
 
+/* A link drawn as one of the buttons above it. */
 .sidebar-tags-link {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  text-decoration: none;
-  padding: 0 0.25rem;
-}
-
-.sidebar-tags-link:hover {
   color: var(--text);
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .note-list h2 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
   margin: 0.5rem 0.25rem 0.25rem;
 }
 
 .note-list .count {
   font-weight: normal;
+  color: var(--text-muted);
 }
 
-.note-list-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
+/* The Notes heading shares its row with the group-by menu. */
+/* Under the Notes heading, lined up with the titles below it. */
 .group-select {
+  display: block;
+  margin: 0 0 0.25rem 1em;
   padding: 0.1rem 0.3rem;
   font-size: 0.75rem;
 }
 
-.note-list-hint {
-  margin: 0 0.25rem 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
 .note-group h3 {
   margin: 0.6rem 0.25rem 0.1rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
 }
 
 .note-group h3 a {
   display: inline;
   padding: 0;
-  color: var(--text);
+  color: inherit;
 }
 
 .note-group h3 a:hover {
   background: none;
+  color: var(--text);
   text-decoration: underline;
 }
 
-.note-group h3 .count {
-  color: var(--text-muted);
+/* A collapsible heading: the whole row is the button, with its title on the
+   left and the arrow on the right, on a light background that darkens on hover. */
+.note-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0 0 0 0.35rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.note-group-toggle:hover {
+  background: color-mix(in srgb, var(--bg-hover), var(--text) 8%);
+}
+
+.note-group-toggle .map-tree-toggle {
+  height: auto;
+}
+
+/* A location or faction heading: its link, then the toggle filling the rest of
+   the row, with the same background as a collapsible heading. */
+.note-group-row {
+  display: flex;
+  align-items: center;
+  padding-left: 0.35rem;
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+}
+
+.note-group-row:hover {
+  background: color-mix(in srgb, var(--bg-hover), var(--text) 8%);
+}
+
+.note-group-row a,
+.note-group-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-group-row .note-group-toggle {
+  flex: 1;
+  width: auto;
+  padding-left: 0.3em;
+  background: none;
 }
 
 .note-group-broken {
   color: var(--broken);
 }
 
+/* Titles sit about two spaces in from their section's heading. Nested map lists
+   keep their own indent (.map-tree .map-tree, below). */
 .note-list ul {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 0.5em;
 }
 
 .note-list a {
@@ -320,4 +435,11 @@ button.map-tree-toggle:hover {
 /* "Tutorial" is a button, but looks like the links next to it. */
 .sidebar-footer .link-button {
   text-decoration: underline;
+}
+
+/* The "(n)" after a session title that doesn't show its number. */
+.session-number-suffix {
+  margin-left: 0.3em;
+  color: var(--text-muted);
+  font-weight: normal;
 }

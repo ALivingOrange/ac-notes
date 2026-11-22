@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyStyle,
   appearanceAttributes,
   appearanceProperties,
   DEFAULT_APPEARANCE,
@@ -8,9 +9,11 @@ import {
   limitNumber,
   matchingPresetId,
   parseStylePreset,
+  PIN_PALETTES,
   readAppearance,
   STYLE_PRESETS,
   stylePresetJson,
+  withPinPalette,
 } from './appearance';
 
 describe('readAppearance', () => {
@@ -80,6 +83,13 @@ describe('readAppearance', () => {
     }
   });
 
+  it('reads pin colors, giving the default for anything but six hex digits', () => {
+    const read = readAppearance({ pinLocationColor: '#ABCDEF', pinCharacterColor: 'red', pinOtherColor: 5 });
+    expect(read.pinLocationColor).toBe('#abcdef');
+    expect(read.pinCharacterColor).toBe(DEFAULT_APPEARANCE.pinCharacterColor);
+    expect(read.pinOtherColor).toBe(DEFAULT_APPEARANCE.pinOtherColor);
+  });
+
   it('keeps every preset unchanged', () => {
     for (const preset of STYLE_PRESETS) expect(readAppearance(preset.appearance)).toEqual(preset.appearance);
   });
@@ -92,9 +102,13 @@ describe('appearanceProperties', () => {
       '--tint-hue': '85',
       '--tint-strength': '14%',
       '--font-body': FONT_CHOICES[0]?.stack,
+      '--font-fancy': FONT_CHOICES[0]?.fancy,
       '--text-scale': '1.1',
       '--line-height': '1.5',
       '--radius': '6px',
+      '--pin-location': '#2e8b57',
+      '--pin-character': '#d33f3f',
+      '--pin-note': '#2f6fdf',
     });
   });
 });
@@ -172,5 +186,54 @@ describe('hueName', () => {
     expect(hueName(DEFAULT_APPEARANCE.accentHue)).toBe('Blue');
     expect(hueName(300)).toBe('Purple 2');
     expect(hueName(360)).toBe('Rose 0');
+  });
+});
+
+describe('pin palettes', () => {
+  const redGreen = PIN_PALETTES.find((palette) => palette.id === 'redGreen')!;
+  const parchment = STYLE_PRESETS.find((preset) => preset.id === 'parchment')!.appearance;
+  const midnight = STYLE_PRESETS.find((preset) => preset.id === 'midnight')!.appearance;
+
+  it('sets the pin colors when one is chosen', () => {
+    expect(withPinPalette(DEFAULT_APPEARANCE, 'redGreen')).toEqual({
+      ...DEFAULT_APPEARANCE,
+      ...redGreen.colors,
+      pinPalette: 'redGreen',
+    });
+  });
+
+  it('keeps a chosen palette over a preset’s pin colors', () => {
+    const current = withPinPalette(DEFAULT_APPEARANCE, 'redGreen');
+    const next = applyStyle(current, { ...parchment, pinCharacterColor: '#123456' });
+    expect(next).toEqual({ ...parchment, ...redGreen.colors, pinPalette: 'redGreen' });
+  });
+
+  it('takes the preset’s pin colors when no palette is chosen', () => {
+    const style = { ...parchment, pinCharacterColor: '#123456' };
+    expect(applyStyle(DEFAULT_APPEARANCE, style)).toEqual(style);
+  });
+
+  it('still names the preset while a palette is chosen', () => {
+    expect(matchingPresetId(withPinPalette(midnight, 'noColor'))).toBe('midnight');
+  });
+
+  it('gives back the preset’s pin colors when the palette is turned off', () => {
+    const withPalette = withPinPalette({ ...midnight, pinLocationColor: '#abcdef' }, 'blueYellow');
+    expect(withPinPalette(withPalette, 'none')).toEqual(midnight);
+  });
+
+  it('makes stored pin colors follow a stored palette, and drops an unknown one', () => {
+    expect(readAppearance({ pinPalette: 'redGreen', pinLocationColor: '#abcdef' })).toEqual({
+      ...DEFAULT_APPEARANCE,
+      ...redGreen.colors,
+      pinPalette: 'redGreen',
+    });
+    expect(readAppearance({ pinPalette: 'sepia' }).pinPalette).toBe('none');
+  });
+
+  it('leaves the palette out of exported style files', () => {
+    const json = stylePresetJson(withPinPalette(parchment, 'redGreen'));
+    expect(json).not.toContain('pinPalette');
+    expect(parseStylePreset(json)).toEqual(parchment);
   });
 });

@@ -150,7 +150,7 @@ export function ResetPasswordPage({ token }: { token: string }) {
       if (account.oldBackupsDeleteAt) {
         return {
           kind: 'info',
-          text: `${loggedIn} Your older online backups are locked, and will be deleted on ${formatDate(account.oldBackupsDeleteAt)} unless you enter your old recovery code on the Campaigns & backups page. Paid accounts can make new backups right away.`,
+          text: `${loggedIn} Your older online backups are locked, and will be deleted on ${formatDate(account.oldBackupsDeleteAt)} unless you enter your old recovery code on the Campaigns & backups page.`,
         };
       }
       return { kind: 'info', text: loggedIn };

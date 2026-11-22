@@ -83,6 +83,11 @@
   color: var(--text-muted);
 }
 
+label.field-hint {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
 /* A location note shown read-only in a side panel. */
 .location-panel-title {
   display: flex;
@@ -231,6 +236,27 @@
   outline: none;
 }
 
+/* Each kind of pin sets its color once; the marker, outlines, and bubble use it. */
+.map-pin {
+  --pin-color: var(--pin-note);
+}
+
+.map-pin-note-location {
+  --pin-color: var(--pin-location);
+}
+
+.map-pin-note-npc {
+  --pin-color: var(--pin-character);
+}
+
+.map-pin-map {
+  --pin-color: var(--pin-map);
+}
+
+.map-pin-url {
+  --pin-color: var(--pin-url);
+}
+
 .map-pin-marker {
   display: grid;
   place-items: center;
@@ -238,7 +264,7 @@
   height: var(--pin-marker-size);
   border: 2px solid var(--pin-edge);
   border-radius: 50%;
-  background: var(--pin-note);
+  background: var(--pin-color);
   color: var(--pin-edge);
   font-size: 12px;
   font-weight: 700;
@@ -248,7 +274,7 @@
 
 .map-pin:hover .map-pin-marker,
 .map-pin:focus-visible .map-pin-marker {
-  outline: 3px solid color-mix(in srgb, var(--pin-note) 45%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--pin-color) 45%, transparent);
 }
 
 /* The pin that scrolling in further will open. */
@@ -257,21 +283,16 @@
 }
 
 .map-pin-zoom-target .map-pin-marker {
-  outline: 4px solid color-mix(in srgb, var(--pin-note) 60%, transparent);
+  outline: 4px solid color-mix(in srgb, var(--pin-color) 60%, transparent);
 }
 
 /* Map pins lead into another map. */
 .map-pin-map .map-pin-marker {
   border-radius: 4px;
-  background: var(--pin-map);
 }
 
 .map-pin-map .map-pin-marker::after {
   content: '+';
-}
-
-.map-pin-url .map-pin-marker {
-  background: var(--pin-url);
 }
 
 .map-pin-url .map-pin-marker::after {
@@ -350,9 +371,9 @@
 }
 
 .map-pin-note .map-pin-bubble {
-  background: var(--pin-note);
+  background: var(--pin-color);
   box-shadow:
-    0 0 0 2px var(--pin-note),
+    0 0 0 2px var(--pin-color),
     0 8px 24px rgb(0 0 0 / 0.45);
 }
 

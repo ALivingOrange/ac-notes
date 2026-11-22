@@ -6,7 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from '../../db/campaigns';
 import { addNoteImage } from '../../db/images';
-import { createNote, getNote, updateNote } from '../../db/notes';
+import { createNote, getNote, listNotes, updateNote } from '../../db/notes';
 import { goTo, renderApp, SAVE_TIMEOUT } from '../../test/renderApp';
 
 /** The body's textarea (in Write mode). */
@@ -59,6 +59,38 @@ describe('NoteEditor', () => {
     const body = screen.getByRole('region', { name: 'Body' });
     const link = await within(body).findByRole('link', { name: 'City of Splendors' });
     expect(link.getAttribute('href')).toBe(`#/note/${city.id}`);
+  });
+
+  it('searches a link field’s own templates, takes an exact misfit, and creates notes of the right template', async () => {
+    const campaign = await createCampaign('Sword Coast');
+    await createNote({ campaignId: campaign.id, title: 'Harpers', template: 'faction' });
+    await createNote({ campaignId: campaign.id, title: 'Harper Hall', template: 'location' });
+    const misfit = await createNote({ campaignId: campaign.id, title: 'Zhents', template: 'blank' });
+    const npc = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+    const { user } = renderApp(campaign.id, `#/note/${npc.id}`);
+
+    const faction = await screen.findByRole('combobox', { name: 'Faction' });
+    await user.type(faction, 'harp');
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).getByText('Harpers')).toBeTruthy();
+    expect(within(listbox).queryByText('Harper Hall')).toBeNull();
+
+    // An exact name picks the note as it is, whatever its template.
+    await user.clear(faction);
+    await user.type(faction, 'zhents{Enter}');
+    await waitFor(async () => {
+      expect((await getNote(npc.id))?.fields.faction).toEqual({ kind: 'note', id: misfit.id });
+    }, SAVE_TIMEOUT);
+    expect((await getNote(misfit.id))?.template).toBe('blank');
+
+    const location = screen.getByRole('combobox', { name: 'Location' });
+    await user.type(location, 'Candlekeep');
+    expect(await screen.findByText('Creates a location')).toBeTruthy();
+    await user.keyboard('{Enter}');
+    await waitFor(async () => {
+      const created = (await listNotes(campaign.id)).find((note) => note.title === 'Candlekeep');
+      expect(created?.template).toBe('location');
+    });
   });
 
   it('deletes a new note that is left with nothing in it', async () => {
