@@ -34,7 +34,7 @@ describe('MapPage', () => {
     const city = await createNote({ campaignId: campaign.id, title: 'Neverwinter', template: 'location' });
     const { user } = renderApp(campaign.id, `#/map/${map.id}`);
 
-    const box = await screen.findByRole('combobox', { name: /None\. Choose a location/ });
+    const box = await screen.findByRole('combobox', { name: /None\. Set as map of location note/ });
     await user.type(box, 'Neverwinter');
     const options = within(await screen.findByRole('listbox')).getAllByRole('option');
     expect(options).toHaveLength(1);
@@ -52,7 +52,7 @@ describe('MapPage', () => {
     await createNote({ campaignId: campaign.id, title: 'Phandalin', template: 'npc' });
     const { user } = renderApp(campaign.id, `#/map/${map.id}`);
 
-    const box = await screen.findByRole('combobox', { name: /None\. Choose a location/ });
+    const box = await screen.findByRole('combobox', { name: /None\. Set as map of location note/ });
     await user.type(box, 'Phandalin');
     await within(await screen.findByRole('listbox')).findByRole('option', { name: /New note/ });
     await user.keyboard('{Enter}');
@@ -77,7 +77,7 @@ describe('MapPage', () => {
     });
     const { user } = renderApp(campaign.id, `#/map/${map.id}`);
 
-    const box = await screen.findByRole('combobox', { name: /None\. Choose a location/ });
+    const box = await screen.findByRole('combobox', { name: /None\. Set as map of location note/ });
     await user.type(box, 'Neverwinter');
     await user.click(within(await screen.findByRole('listbox')).getByRole('option'));
 

@@ -356,7 +356,7 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
             ) : (
               <div className="field">
                 <label htmlFor="map-location" className="field-hint">
-                  None. Choose a location to show here; this map becomes its Region map.
+                  None. Set as map of location note:
                 </label>
                 <LinkFieldInput
                   id="map-location"
