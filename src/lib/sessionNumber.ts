@@ -2,6 +2,7 @@
 // so renaming a session keeps it. Older notes fall back to a title like "Session 3".
 
 import { SESSION_NUMBER_FIELD_KEY, type Note } from '../db/schema';
+import { compareByTitle } from './compare';
 
 /** The session's number: its stored field (digits only), else a "Session <n>" title, else undefined. Undefined for other templates. */
 export function sessionNumberOf(note: Note): number | undefined {
@@ -32,4 +33,14 @@ export function titleShowsNumber(title: string, n: number): boolean {
 export function sessionNumberSuffix(note: Note): string | undefined {
   const n = sessionNumberOf(note);
   return n !== undefined && !titleShowsNumber(note.title, n) ? `(${n})` : undefined;
+}
+
+/** Orders session notes by number (lowest first), then those without one by title. Any other notes compare by title. */
+export function compareSessions(a: Note, b: Note): number {
+  const na = sessionNumberOf(a);
+  const nb = sessionNumberOf(b);
+  if (na !== undefined && nb !== undefined && na !== nb) return na - nb;
+  if (na !== undefined && nb === undefined) return -1;
+  if (na === undefined && nb !== undefined) return 1;
+  return compareByTitle(a, b);
 }

@@ -3,6 +3,7 @@
 
 import { TAGS_FIELD_KEY, TEMPLATE_TYPES, type FieldValue, type Note, type TemplateType } from '../db/schema';
 import { compareByTitle } from './compare';
+import { compareSessions } from './sessionNumber';
 
 /** Trim, drop a leading `#`, tidy every "/"-separated segment, drop empty ones. "" if nothing is left. */
 export function normalizeTag(text: string): string {
@@ -137,11 +138,13 @@ export interface TagPage {
   withSubtags: TagGroup[];
 }
 
-/** Entries by template, in template order, each sorted by title; templates with none are left out. */
+/** Entries by template, in template order, each sorted by title (sessions by number); templates with none are left out. */
 function groupByTemplate(entries: readonly TagEntry[]): TagGroup[] {
   return TEMPLATE_TYPES.map((template) => ({
     template,
-    entries: entries.filter((entry) => entry.note.template === template).sort((a, b) => compareByTitle(a.note, b.note)),
+    entries: entries
+      .filter((entry) => entry.note.template === template)
+      .sort((a, b) => compareSessions(a.note, b.note)),
   })).filter((group) => group.entries.length > 0);
 }
 

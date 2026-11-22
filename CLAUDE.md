@@ -92,7 +92,9 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   newest session frees its number. An older note without the field reads its number from a "Session <n>" title.
   A gray "(n)" follows the title in the sidebar, the hover card, and the idle Next session box when the title doesn't
   contain the number as a standalone number (`SessionNumberSuffix`). Not in wikilinks or the palette. The number alone
-  doesn't make a note non-empty, and it is never a "hidden field". Helpers: `src/lib/sessionNumber.ts`.
+  doesn't make a note non-empty, and it is never a "hidden field". Sessions are sorted by number, then those without
+  one by title (`compareSessions`), in the sidebar's By template view, on tag pages, and at the end of the sidebar's
+  All notes view (after every other note). Helpers: `src/lib/sessionNumber.ts`.
 - While a session is active, that box and an "In this session" list under it are pinned (sticky) at the top of the
   sidebar, above Favorites. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
   the session note links to, plus notes whose body links to it, by title. A map created during a session appends

@@ -101,3 +101,23 @@ describe('grouped views', () => {
     expect(headings).toEqual(['Deepwater', 'Yawning Portal', 'Deleted note', 'No location']);
   });
 });
+
+describe('sessions in the template view', () => {
+  it('sorts sessions by number, not by title', () => {
+    const s2 = note({ id: 's2', title: 'Session 2', template: 'session' });
+    const s10 = note({ id: 's10', title: 'Session 10', template: 'session' });
+    const heist = note({ id: 'heist', title: 'A Heist', template: 'session', fields: { sessionNumber: '5' } });
+    const byTitle = [heist, s10, s2];
+    const group = groupNotes(byTitle, new Map(), 'template').find((g) => g.key === 'session');
+    expect(group?.notes.map((n) => n.id)).toEqual(['s2', 'heist', 's10']);
+  });
+
+  it('puts sessions last, by number, in the All notes view', () => {
+    const s2 = note({ id: 's2', title: 'Session 2', template: 'session' });
+    const s10 = note({ id: 's10', title: 'Session 10', template: 'session' });
+    const zed = note({ id: 'zed', title: 'Zed', template: 'npc' });
+    const amber = note({ id: 'amber', title: 'Amber', template: 'item' });
+    const [all] = groupNotes([amber, s10, s2, zed], new Map(), 'none');
+    expect(all?.notes.map((n) => n.id)).toEqual(['amber', 'zed', 's2', 's10']);
+  });
+});

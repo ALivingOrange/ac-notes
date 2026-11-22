@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Note } from '../db/schema';
-import { nextSessionNumber, sessionNumberOf, sessionNumberSuffix, titleShowsNumber } from './sessionNumber';
+import {
+  compareSessions,
+  nextSessionNumber,
+  sessionNumberOf,
+  sessionNumberSuffix,
+  titleShowsNumber,
+} from './sessionNumber';
 
 function note(overrides: Partial<Note>): Note {
   return {
@@ -65,5 +71,18 @@ describe('sessionNumberSuffix', () => {
     expect(
       sessionNumberSuffix(note({ title: 'The Heist', template: 'npc', fields: { sessionNumber: '4' } })),
     ).toBeUndefined();
+  });
+});
+
+describe('compareSessions', () => {
+  it('orders by number, then sessions without one by title', () => {
+    const sessions = [
+      note({ id: 'a', title: 'Session 10' }),
+      note({ id: 'b', title: 'Zebra', fields: { sessionNumber: '2' } }),
+      note({ id: 'c', title: 'Session 9' }),
+      note({ id: 'd', title: 'Untitled bit' }),
+      note({ id: 'e', title: 'Another bit' }),
+    ];
+    expect([...sessions].sort(compareSessions).map((n) => n.id)).toEqual(['b', 'c', 'a', 'e', 'd']);
   });
 });
