@@ -246,29 +246,26 @@
 }
 
 .sidebar-tags-link {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
   text-decoration: none;
   padding: 0 0.25rem;
 }
 
 .sidebar-tags-link:hover {
-  color: var(--text);
   text-decoration: underline;
 }
 
 .note-list h2 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
   margin: 0.5rem 0.25rem 0.25rem;
 }
 
 .note-list .count {
   font-weight: normal;
+  color: var(--text-muted);
 }
 
 .note-list-header {
@@ -291,23 +288,23 @@
 
 .note-group h3 {
   margin: 0.6rem 0.25rem 0.1rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
 }
 
 .note-group h3 a {
   display: inline;
   padding: 0;
-  color: var(--text);
+  color: inherit;
 }
 
 .note-group h3 a:hover {
   background: none;
+  color: var(--text);
   text-decoration: underline;
-}
-
-.note-group h3 .count {
-  color: var(--text-muted);
 }
 
 .note-group-toggle {
@@ -319,18 +316,13 @@
   border: none;
   border-radius: var(--radius);
   background: none;
-  color: var(--text);
+  color: inherit;
   font: inherit;
   cursor: pointer;
 }
 
 .note-group-toggle:hover {
   background: var(--bg-hover);
-}
-
-/* The session list's heading keeps the muted list-heading color. */
-.note-list h2 .note-group-toggle {
-  color: inherit;
 }
 
 .note-group-toggle .map-tree-toggle {
