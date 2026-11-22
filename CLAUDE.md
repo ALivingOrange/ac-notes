@@ -66,7 +66,7 @@ that opens online backups in this browser (`src/db/dataKeyStore.ts`).
 - location: parent location (link), region map (link)
 - faction: headquarters (link), leader (link)
 - item: owner (link), location (link)
-- session: date (text), body is the log
+- session: session number (text), date (text), body is the log
 - lore: no fields; for history, legends, and anything else that fits no other template. Unlike `blank`, it is
   a deliberate choice, so it stays out of "Needs a template"
 - blank: no fields
@@ -84,9 +84,15 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
 - Note created while a session note is "active" → the session gets a backlink automatically: the new note's body
   ends with "Introduced during [[the session]]." (a wikilink). A session is active from Start session until End session.
   The sidebar box under the actions shows the active session with End, or with none, the next one's title
-  (`nextSessionTitle`: "Session <n>", one past the highest numbered session note, else their count, so the first is "Session 0"; click
-  it to rename) with Start, which creates that session note and makes it active (`startNewSession`) without
-  leaving the page. Start and End are the same size.
+  (`nextSessionTitle`: "Session <n>"; click it to rename) with Start, which creates that session note and makes it
+  active (`startNewSession`) without leaving the page. Start and End are the same size.
+- Session numbers survive renames: each session note stores its number in `fields.sessionNumber`
+  (`SESSION_NUMBER_FIELD_KEY`, an editable template field), assigned by `createNote` or by switching a note to the
+  session template as the highest number + 1 (the count of sessions if none has one, so the first is 0). Deleting the
+  newest session frees its number. An older note without the field reads its number from a "Session <n>" title.
+  A gray "(n)" follows the title in the sidebar, the hover card, and the idle Next session box when the title doesn't
+  contain the number as a standalone number (`SessionNumberSuffix`). Not in wikilinks or the palette. The number alone
+  doesn't make a note non-empty, and it is never a "hidden field". Helpers: `src/lib/sessionNumber.ts`.
 - While a session is active, that box and an "In this session" list under it are pinned (sticky) at the top of the
   sidebar, above Favorites. The list is derived, nothing stored (`sessionItems`, `src/lib/sessionLog.ts`): everything
   the session note links to, plus notes whose body links to it, by title. A map created during a session appends

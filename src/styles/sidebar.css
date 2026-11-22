@@ -321,3 +321,10 @@ button.map-tree-toggle:hover {
 .sidebar-footer .link-button {
   text-decoration: underline;
 }
+
+/* The "(n)" after a session title that doesn't show its number. */
+.session-number-suffix {
+  margin-left: 0.3em;
+  color: var(--text-muted);
+  font-weight: normal;
+}

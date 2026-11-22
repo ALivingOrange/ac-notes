@@ -84,6 +84,13 @@ export const MAIN_IMAGE_FIELD_KEY = 'mainImage';
  */
 export const TAGS_FIELD_KEY = 'tags';
 
+/**
+ * The key in a session note's `fields` that holds its number, as text ("0", "12").
+ * It is a normal template field (the user can edit it); the app assigns it when
+ * the session is created or the template is switched. See src/lib/sessionNumber.ts.
+ */
+export const SESSION_NUMBER_FIELD_KEY = 'sessionNumber';
+
 /** A template field holds either plain text or a link to a note/map. */
 export type FieldValue = string | LinkRef;
 
@@ -133,7 +140,10 @@ export const TEMPLATES: Record<TemplateType, FieldDef[]> = {
     { key: 'owner', label: 'Owner', type: 'link', linkKind: 'note' },
     { key: 'location', label: 'Location', type: 'link', linkKind: 'note' },
   ],
-  session: [{ key: 'date', label: 'Date', type: 'text' }],
+  session: [
+    { key: 'sessionNumber', label: 'Session number', type: 'text' },
+    { key: 'date', label: 'Date', type: 'text' },
+  ],
   lore: [],
   blank: [],
 };

@@ -413,6 +413,32 @@ describe('notes repository', () => {
       expect((await getCampaign(campaign.id))?.activeSessionId).toBeUndefined();
     });
   });
+  describe('session numbers', () => {
+    it('numbers sessions from 0, keeps numbers through renames, and reuses the highest after a delete', async () => {
+      const campaign = await createCampaign('Numbers');
+      const make = (title: string, fields?: Record<string, string>) =>
+        createNote({ campaignId: campaign.id, title, template: 'session', fields });
+      const first = await make('Session 0');
+      const second = await make('The Heist');
+      await updateNote(first.id, { title: 'Prologue' });
+      const third = await make('Anything');
+      expect([first, second, third].map((n) => n.fields.sessionNumber)).toEqual(['0', '1', '2']);
+
+      await deleteNote(third.id);
+      expect((await make('Again')).fields.sessionNumber).toBe('2');
+      expect((await make('Chosen', { sessionNumber: '10' })).fields.sessionNumber).toBe('10');
+      expect((await make('After')).fields.sessionNumber).toBe('11');
+    });
+
+    it('startNewSession assigns a number, and other templates get none', async () => {
+      const campaign = await createCampaign('Start');
+      const session = await startNewSession(campaign.id, 'Opening');
+      expect(session.fields.sessionNumber).toBe('0');
+      const npc = await createNote({ campaignId: campaign.id, title: 'Volo', template: 'npc' });
+      expect(npc.fields.sessionNumber).toBeUndefined();
+    });
+  });
+
   describe('session log', () => {
     async function setup() {
       const campaign = await createCampaign('Waterdeep');

@@ -4,6 +4,8 @@ import { useLastBackup } from '../../hooks/useLastBackup';
 import { useMapTree } from '../../hooks/useCampaignData';
 import { usePreference } from '../../hooks/usePreference';
 import { nextSessionTitle } from '../../lib/automation';
+import { nextSessionNumber, titleShowsNumber } from '../../lib/sessionNumber';
+import { SessionNumberSuffix } from '../notes/SessionNumberSuffix';
 import { plural } from '../../lib/format';
 import type { StorageStatus } from '../../hooks/useStorageStatus';
 import { describeLastBackup } from '../../lib/backupReminder';
@@ -303,6 +305,7 @@ function NoteItems({ notes, activeNoteId, showTemplate }: NoteItemsProps) {
             onDragStart={dragLink({ kind: 'note', id: note.id })}
           >
             <span className="note-list-title">{note.title || 'Untitled'}</span>
+            <SessionNumberSuffix note={note} />
             {showTemplate && <span className="template-tag">{TEMPLATE_LABELS[note.template]}</span>}
           </a>
         </li>
@@ -499,6 +502,7 @@ function SessionNotice({
   const [editing, setEditing] = useState(false);
   const defaultTitle = useMemo(() => nextSessionTitle(notes), [notes]);
   const title = customTitle ?? defaultTitle;
+  const nextNumber = useMemo(() => nextSessionNumber(notes), [notes]);
 
   if (activeSession) {
     return (
@@ -506,6 +510,7 @@ function SessionNotice({
         <p>
           <span className="session-notice-label">Session in progress</span>
           <a href={noteHref(activeSession.id)}>{activeSession.title || 'Untitled'}</a>
+          <SessionNumberSuffix note={activeSession} />
         </p>
         <button
           type="button"
@@ -562,6 +567,9 @@ function SessionNotice({
           >
             {title}
           </button>
+        )}
+        {!editing && !titleShowsNumber(title, nextNumber) && (
+          <span className="session-number-suffix">({nextNumber})</span>
         )}
       </p>
       <button
