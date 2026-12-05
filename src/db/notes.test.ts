@@ -110,10 +110,14 @@ describe('notes repository', () => {
     expect(await getAllLinks()).toEqual(incremental);
   });
 
-  it('starts a new session note and makes it the active session', async () => {
+  it('starts a new session note, dated today, and makes it the active session', async () => {
+    // Fake only Date so IndexedDB's own timers keep running.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 28, 19, 30));
     const campaign = await createCampaign('Waterdeep');
     const session = await startNewSession(campaign.id, 'Session 4');
     expect(session).toMatchObject({ title: 'Session 4', template: 'session', body: '' });
+    expect(session.fields.date).toBe('2026-11-28');
     expect(await getNote(session.id)).toEqual(session);
     expect((await getCampaign(campaign.id))?.activeSessionId).toBe(session.id);
   });

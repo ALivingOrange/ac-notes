@@ -16,6 +16,8 @@
 // 5. A map created during a session is logged in the session note
 //    ("- [[Map]] created"), and marking a note or map as relevant adds
 //    "- [[Title]] deemed relevant" to it (see src/lib/sessionLog.ts).
+// 6. Start session fills the new session's date field with today's local
+//    date (sessionDateText).
 
 import {
   isLinkRef,
@@ -104,6 +106,13 @@ export function activeSession(campaign: Campaign, notesById: ReadonlyMap<string,
 /** The title the sidebar's Start button suggests: "Session <n>", with n from `nextSessionNumber`. */
 export function nextSessionTitle(notes: readonly Note[]): string {
   return `Session ${nextSessionNumber(notes)}`;
+}
+
+/** A day as the session date field shows it: the local date as YYYY-MM-DD. */
+export function sessionDateText(day: Date): string {
+  const month = String(day.getMonth() + 1).padStart(2, '0');
+  const date = String(day.getDate()).padStart(2, '0');
+  return `${day.getFullYear()}-${month}-${date}`;
 }
 
 /** The line a note created during a session ends with (stored format). */

@@ -2,7 +2,14 @@
 // LinkIndex, in the same transaction, so the index can't fall out of date.
 // Every new note goes through the automation rules in src/lib/automation.ts.
 
-import { fieldsForPinnedNote, isEmptyNote, isSessionNote, locationOfMap, withSessionIntro } from '../lib/automation';
+import {
+  fieldsForPinnedNote,
+  isEmptyNote,
+  isSessionNote,
+  locationOfMap,
+  sessionDateText,
+  withSessionIntro,
+} from '../lib/automation';
 import { compareByTitle } from '../lib/compare';
 import { nextSessionNumber } from '../lib/sessionNumber';
 import { appendLogLine, hasLogLine, relevantLine, removeLogLine } from '../lib/sessionLog';
@@ -10,7 +17,15 @@ import { buildNameIndex, resolveName, toStorage } from '../lib/wikilinks';
 import { forgetNote, setActiveSession } from './campaigns';
 import { db } from './database';
 import { countLinkingRecords, deleteLinksForSource, linksFromNote, setLinksForSource } from './linkIndex';
-import { newId, SESSION_NUMBER_FIELD_KEY, type FieldValue, type LinkRef, type Note, type TemplateType } from './schema';
+import {
+  newId,
+  SESSION_DATE_FIELD_KEY,
+  SESSION_NUMBER_FIELD_KEY,
+  type FieldValue,
+  type LinkRef,
+  type Note,
+  type TemplateType,
+} from './schema';
 
 export interface NewNote {
   campaignId: string;
@@ -84,10 +99,15 @@ export async function createNote(input: NewNote): Promise<Note> {
   });
 }
 
-/** Creates a session note with this title and makes it the active session, in one transaction. */
+/** Creates a session note with this title, dated today, and makes it the active session, in one transaction. */
 export async function startNewSession(campaignId: string, title: string): Promise<Note> {
   return db.transaction('rw', db.campaigns, db.notes, db.linkIndex, async () => {
-    const note = await createNote({ campaignId, title, template: 'session' });
+    const note = await createNote({
+      campaignId,
+      title,
+      template: 'session',
+      fields: { [SESSION_DATE_FIELD_KEY]: sessionDateText(new Date()) },
+    });
     await setActiveSession(campaignId, note.id);
     return note;
   });

@@ -9,6 +9,7 @@ import {
   locationOfMap,
   newRegionMapId,
   nextSessionTitle,
+  sessionDateText,
   sessionIntroLine,
   withSessionIntro,
 } from './automation';
@@ -119,6 +120,13 @@ describe('automation rules', () => {
     // Only a location's Region map.
     expect(newRegionMapId('npc', 'regionMap', undefined, city, exists)).toBeUndefined();
     expect(newRegionMapId('location', 'parentLocation', undefined, { kind: 'note', id: 'n' }, exists)).toBeUndefined();
+  });
+});
+
+describe('sessionDateText', () => {
+  it('gives the local date as YYYY-MM-DD, zero-padded', () => {
+    expect(sessionDateText(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+    expect(sessionDateText(new Date(2026, 10, 28, 0, 0))).toBe('2026-11-28');
   });
 });
 

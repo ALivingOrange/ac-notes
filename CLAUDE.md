@@ -89,7 +89,8 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   ends with "Introduced during [[the session]]." (a wikilink). A session is active from Start session until End session.
   The box at the top of the sidebar (under the campaign name, both always pinned) shows the active session with End,
   or with none, the next one's title (`nextSessionTitle`: "Session <n>"; click it to rename) with Start, which
-  creates that session note and makes it active (`startNewSession`) without leaving the page. Start and End are the
+  creates that session note, its Date field set to today's local date as YYYY-MM-DD (`sessionDateText`), and makes it
+  active (`startNewSession`) without leaving the page. Start and End are the
   same size.
 - Session numbers survive renames: each session note stores its number in `fields.sessionNumber`
   (`SESSION_NUMBER_FIELD_KEY`, an editable template field), assigned by `createNote` or by switching a note to the

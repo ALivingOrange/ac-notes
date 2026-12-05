@@ -91,6 +91,9 @@ export const TAGS_FIELD_KEY = 'tags';
  */
 export const SESSION_NUMBER_FIELD_KEY = 'sessionNumber';
 
+/** The session template's date field; Start session fills it with the day it was pressed (sessionDateText). */
+export const SESSION_DATE_FIELD_KEY = 'date';
+
 /** A template field holds either plain text or a link to a note/map. */
 export type FieldValue = string | LinkRef;
 
