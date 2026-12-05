@@ -47,6 +47,22 @@ export function isInSession(items: readonly SessionItem[], target: LinkRef): boo
   return items.some((item) => item.kind === target.kind && itemRecord(item).id === target.id);
 }
 
+/**
+ * What the "relevant to this session" control shows for a note or map:
+ * `hidden` with no session (or for the session note itself), `bookmarked` when
+ * the session's log marks it, `locked` when it is in the session for another
+ * reason (so it can't be changed), else `available`.
+ */
+export function sessionBookmarkState(
+  session: Note | undefined,
+  target: LinkRef,
+  inSession: boolean,
+): 'hidden' | 'bookmarked' | 'locked' | 'available' {
+  if (!session || (target.kind === 'note' && target.id === session.id)) return 'hidden';
+  if (hasLogLine(session.body, relevantLine(target))) return 'bookmarked';
+  return inSession ? 'locked' : 'available';
+}
+
 function itemRecord(item: SessionItem): { title: string; id: string } {
   return item.kind === 'note' ? item.note : item.map;
 }

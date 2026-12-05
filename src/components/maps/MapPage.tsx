@@ -13,7 +13,7 @@ import { preloadMapImage, useMapImage } from '../../hooks/useMapImage';
 import { usePanelOpen } from '../../hooks/usePreference';
 import { locationOfMap, newRegionMapId } from '../../lib/automation';
 import type { Drawing } from '../../lib/drawing';
-import { brokenLinksWarning, DELETED_LABEL } from '../../lib/format';
+import { DELETED_LABEL, deleteMapMessage } from '../../lib/format';
 import { isWebUrl } from '../../lib/webUrl';
 import { peekMapTransition, prefersReducedMotion, startMapTransition } from '../../lib/mapTransition';
 import { goHome, mapHref, openMap, openNote } from '../../lib/routes';
@@ -118,6 +118,13 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
   const autosave = useAutosave(async (value: string) => {
     await updateMap(map.id, { title: value });
   });
+  // A stored title that changed to something other than what is typed here came
+  // from elsewhere (the sidebar's Rename). With nothing unsaved it is adopted quietly.
+  const [storedTitle, setStoredTitle] = useState(map.title);
+  if (map.title !== storedTitle) {
+    setStoredTitle(map.title);
+    if (!autosave.isPending()) setTitle(map.title);
+  }
 
   const { maps, mapsById } = lookup;
   // Any note, or another map.
@@ -224,11 +231,8 @@ function MapEditor({ map, lookup, session, sessionItems, onNewMap }: MapEditorPr
   }
 
   async function handleDelete() {
-    const pinCount = pins?.length ?? 0;
     const name = title.trim() || 'Untitled';
-    const pinWarning = pinCount > 0 ? '\n\nDon’t worry, the notes pinned on it will continue to exist.' : '';
-    const linkWarning = brokenLinksWarning(await countLinkingRecords('map', map.id));
-    const message = `${pinWarning}${linkWarning}`;
+    const message = deleteMapMessage(pins?.length ?? 0, await countLinkingRecords('map', map.id));
     if (!(await confirm({ title: `Delete the map “${name}”?`, message, confirmLabel: 'Delete map', danger: true })))
       return;
 

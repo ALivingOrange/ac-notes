@@ -1,7 +1,7 @@
 import { setSessionRelevant } from '../../db/notes';
 import type { LinkRef, Note } from '../../db/schema';
 import { useActionError } from '../../hooks/useActionError';
-import { hasLogLine, relevantLine } from '../../lib/sessionLog';
+import { sessionBookmarkState } from '../../lib/sessionLog';
 import { ActionErrorText } from './ActionErrorText';
 
 interface SessionBookmarkButtonProps {
@@ -21,11 +21,12 @@ interface SessionBookmarkButtonProps {
  */
 export function SessionBookmarkButton({ campaignId, target, session, inSession }: SessionBookmarkButtonProps) {
   const action = useActionError();
-  if (!session || (target.kind === 'note' && target.id === session.id)) return null;
+  const state = sessionBookmarkState(session, target, inSession);
+  if (state === 'hidden') return null;
 
-  const bookmarked = hasLogLine(session.body, relevantLine(target));
-  const pressed = bookmarked || inSession;
-  const locked = !bookmarked && inSession;
+  const bookmarked = state === 'bookmarked';
+  const locked = state === 'locked';
+  const pressed = bookmarked || locked;
   const title = bookmarked
     ? 'Remove from this session'
     : locked

@@ -23,6 +23,15 @@ export function brokenLinksWarning(count: number): string {
   return `\n\n${count} other ${who} here. Those links will show as broken.`;
 }
 
+/**
+ * The body of the "Delete the map?" question: reassurance if pins sit on it,
+ * and a warning if `linkCount` other notes or maps link to it.
+ */
+export function deleteMapMessage(pinCount: number, linkCount: number): string {
+  const pinWarning = pinCount > 0 ? '\n\nDon’t worry, the notes pinned on it will continue to exist.' : '';
+  return `${pinWarning}${brokenLinksWarning(linkCount)}`;
+}
+
 /** "2026-10-13T18:04:00.000Z" → "Oct 13, 2026, 11:04 AM" (in the user's locale) */
 export function formatDate(iso: string): string {
   const date = new Date(iso);
