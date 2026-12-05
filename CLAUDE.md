@@ -124,6 +124,13 @@ Rules live in `src/lib/automation.ts` and are applied by `createNote` in the rep
   each grouping (`useCollapsedGroups`).
   Favorites, Recent, Maps, Needs template, and Notes each collapse to their heading when it is clicked (one
   preference per browser each; `CollapsibleHeading`, `useCollapsedSection` in `Sidebar.tsx`).
+- Right-clicking a note or map link in the sidebar (any list, the location/faction headings, "In this session"; not
+  the session box) opens its menu (`SidebarItemMenu`, `src/components/layout/SidebarItemMenu.tsx`): Rename (an inline
+  field in that row; Enter or leaving saves, Esc cancels), Add to / Remove from favorites (notes), the session bookmark
+  while a session runs (`sessionBookmarkState` in `src/lib/sessionLog.ts`, shared with `SessionBookmarkButton`), Start
+  this session / End session (session notes), and Delete, with the same confirmation as the page's own button (note
+  deletes get the undo toast). Deleting the open note or map leaves it as its page's button does. An open map's title
+  follows a rename made elsewhere when nothing is unsaved.
 - Stubs with template `blank` appear in a "Needs a template" list.
 - Leaving a note with nothing in it (no title, aliases, field values, or body beyond the session line) deletes it
   (`deleteNoteIfEmpty`), unless a link or pin points at it or it is a favorite or the active session.
