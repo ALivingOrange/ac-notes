@@ -14,47 +14,66 @@ works offline.
 - Create a note with **New note** (Ctrl+N or Alt+N) and pick a template: character, location, faction, item, session,
   lore, or blank (number keys pick one).
 - Fill in the template's fields. Link fields (a character's location and faction, a location's parent location and
-  region map, a faction's headquarters and leader, an item's owner and location) use a search picker, which can
-  also create the note you typed.
+  region map, a faction's headquarters and leader, an item's owner and location) use a search picker that suggests
+  notes that fit (only locations for a location, only factions for a faction), and can also create the note you
+  typed with the right template.
+- Give any note **tags**: type one and press Enter, comma, or Tab; the campaign's tags are suggested as you type.
+  Nest them with `/`, like `weapons/slashing/longswords`. Click a tag to see its page, which lists its notes by
+  template and, for a tag with tags under it, every note in the whole branch. **Tags** in the sidebar lists them all.
 - Write the body in Markdown, and switch between **Write** and **Preview** (Ctrl+E, even while typing).
-- Put pictures in a note, such as a character's portrait: paste or drop them into the text, or press **Add image**.
+- Put pictures in a note: paste or drop them into the text, or press **Add image**. Large pictures are shrunk to save
+  space.
+- Give a note a **main image**, such as a character's portrait or a view of a place. It shows at the top of the
+  note's preview, and on a map, that note's pin opens into a round picture.
 - Link to a note or map by typing `[[`, which suggests matches, or by writing `[[Title]]` or
   `[[Title|other text]]`. Links match titles and aliases, ignoring case.
 - Give a note **aliases** (other names) so links and search find it under those too.
 - Rename anything freely: links follow the note, and their text updates everywhere.
 - Click a link to a note that doesn't exist yet to create it as a blank stub.
 - Hover a link to see a preview of the note or map.
-- See every note and map that links to the current note in its backlinks panel.
+- See every note and map that links to the current note in its backlinks panel, and beside it a small graph of
+  everything the note links to or is linked from.
 - See a note's location (its fields, maps, and text) in a side panel beside it.
 - Change a note's template at any time (fields the new template doesn't have are kept, and the note says where to
-  find them), star it as a favorite, or delete it. Deleting takes you back to where you were. Links to a deleted
-  note show as broken ("Deleted note"); nothing else is deleted with it.
+  find them), star it as a favorite, or delete it. Deleting takes you back to where you were, and **Undo** (or
+  Ctrl+Z) brings the note back. Links to a deleted note show as broken ("Deleted note"); nothing else is deleted
+  with it.
 - Everything saves automatically as you type. There is no save button.
+- Have the same note open in two windows? If it changes in the other one while you have unsaved edits, the app
+  asks which version to keep instead of overwriting either.
 
 ### Finding things
 
 - Search everything with Ctrl+K: note titles, aliases, field values, and the text of your notes, plus map titles.
   Remember a phrase but not where you wrote it? Type it, and each matching note shows the line it's in, with your
   words highlighted. Press Enter on a new title to create that note.
-- The sidebar lists favorites, recently opened notes, and all notes, grouped by template, by location, or (for
-  characters) by faction, or not grouped at all.
+- The sidebar lists favorites, recently opened notes, maps (as a tree of which map is inside which), and all notes,
+  grouped by template, by location, or (for characters) by faction, or not grouped at all. Click a heading to fold
+  that section or group away; the sidebar remembers.
 - Notes still waiting for a template are collected under **Needs a template**.
 - Hide or show the sidebar and side panels.
 - The browser tab shows the open note's or map's title, so tabs and the back button's history say where they lead.
 
 ### Sessions
 
-- Press **Start session** on a session note while you play. Every note you create until **End session** ends with
-  "Introduced during [[that session]]", so you can see later what came up when.
-- The sidebar shows which session is running and can end it.
+- Press **Start** in the box at the top of the sidebar to create the next session note ("Session 4"; click the
+  title first to name it something else) and start playing, or **Start session** on an existing session note.
+- Every note you create until **End** ends with "Introduced during [[that session]]", so you can see later what
+  came up when. Maps you make are noted in the session too.
+- While a session runs, the sidebar keeps an **In this session** list at the top: everything the session links to
+  or that was introduced during it. Drag its edge to resize it, or click its heading to fold it.
+- Press the bookmark on a note or map to mark it as relevant to the session; press it again to take it back off.
+- Sessions keep their numbers when you rename them, and are listed in order.
 
 ### Maps
 
 - Make a map from an image: drop it, paste it, or choose a file. If the image is very large, the app offers to use a
   smaller copy (you see both sizes and can keep the original), so it takes less of your online backup space.
-- Or draft one in the app (**Draft one**): rectangles, freehand areas, and lines (hold Shift for straight ones) and
-  text labels, in fixed styles such as grass, forest, water, building, road, river, and wall. Optional grid to snap
-  rectangles to, select and move, undo and redo. Edit the drawing later with **Edit drawing**; pins stay put.
+- Or draft one in the app (**Draft one**): rectangles, ellipses (hold Shift for circles), freehand areas, lines
+  (hold Shift for straight ones), and text labels, in fixed styles such as grass, forest, water, building, road,
+  river, and wall, with textured grass, forest, water, and mountains. Optional grid to snap rectangles to, select and
+  move, bring forward or send back (Ctrl+↑ / Ctrl+↓), zoom in to work on details, undo and redo. Edit the drawing
+  later with **Edit drawing**; pins stay put.
 - Zoom in on part of a drafted map with **New map from area**: drag a box over, say, an island, and a new map starts
   as a scaled-up copy of what is inside, pinned at that spot. Pins to notes inside the box can come along.
 - Pan by dragging and zoom with the scroll wheel, or use the **+**, **−**, and **Fit to screen** buttons in the
@@ -65,6 +84,8 @@ works offline.
 - Drag pins to move them. Right-click a pin to give it a label, change what it points to, delete it, or stop
   scrolling from opening it.
 - Moved or deleted a pin by mistake? Click **Undo** in the message that appears, or press Ctrl+Z.
+- Pins are colored by what they point to: locations (and other maps) green, characters red, other notes blue. The
+  colors can be changed in Settings.
 - Hover a pin to preview its note; a pin to another map opens a round preview of that map.
 - Click a pin to open its note over the map; close it (Esc) to go back to the map.
 - Nest maps: zoom into a pinned map by scrolling in past the closest zoom (or scrolling on its preview), and zoom
@@ -72,6 +93,7 @@ works offline.
   clicking the blurred parent map around the edge, or using the breadcrumbs. Choose which map a map zooms out to, or
   leave it automatic.
 - Create a note from a pin, and its location is filled in from the map's location.
+- Tie a map to its location from the map's side panel: search for the location note, or create one.
 - When a location gets a region map while it's pinned on other maps, the app asks whether those pins should open
   the new map instead.
 - A broken pin (its note or map was deleted) shows as broken; click it to fix it.
@@ -111,7 +133,11 @@ works offline.
 ### Settings
 
 - Change the keyboard shortcuts for New note, Search notes, Close current note, and Write / Preview.
-- Turn scroll-to-navigate on maps off, so scrolling only zooms.
+- Turn scroll-to-navigate on maps off, so scrolling only zooms, or switch scrolling to panning for a trackpad.
+- Change how the app looks: light or dark (or match your device), accent and background colors, font, text size,
+  line spacing, and corner roundness. Start from a preset (Default, Parchment, Midnight, Typewriter), and export a
+  style to a file to use it in another browser.
+- Pick the three pin colors yourself, or a palette made for red–green or blue–yellow color blindness.
 
 ### When something goes wrong
 
